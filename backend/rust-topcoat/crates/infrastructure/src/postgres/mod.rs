@@ -5,6 +5,7 @@ mod accounts;
 mod admins;
 mod app_status;
 mod audit;
+mod devices;
 mod files;
 mod jobs;
 mod roles;
@@ -18,6 +19,7 @@ pub use accounts::{PgAccountRepository, PgAppCodeRepository, PgAppTokenRepositor
 pub use admins::PgAdminRepository;
 pub use app_status::PgAppStatusRepository;
 pub use audit::PgAuditRepository;
+pub use devices::PgDeviceRepository;
 pub use files::PgFileRepository;
 pub use jobs::PgJobRepository;
 pub use roles::PgRoleRepository;

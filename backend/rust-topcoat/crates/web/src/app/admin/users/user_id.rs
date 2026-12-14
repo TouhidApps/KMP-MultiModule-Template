@@ -39,6 +39,41 @@ pub async fn detail(cx: &Cx) -> Result<impl View> {
             </dl>
             status_card(user: &user, notice: None)
         </div>
+        if crate::auth::can(cx, app_domain::devices::permissions::VIEW) {
+            devices_card(user_id: user.id)
+        }
+    })
+}
+
+/// The user's app installs, newest first. Only for admins who may see devices.
+#[component]
+async fn devices_card(cx: &Cx, user_id: Uuid) -> Result<impl View> {
+    let devices = state(cx).devices.for_user(user_id).await.or_http()?;
+
+    Ok(view! {
+        <section class="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <h2 class="text-sm font-semibold">"Devices"</h2>
+            if devices.is_empty() {
+                <p class="mt-2 text-sm text-slate-500">"Not signed in on any device right now."</p>
+            } else {
+                <ul class="mt-3 divide-y divide-slate-100">
+                    #[key(device.id.as_u128())]
+                    for device in &devices {
+                        <li class="flex flex-wrap items-center justify-between gap-2 py-3">
+                            <div>
+                                <p class="text-sm font-medium">(device.model.as_deref().unwrap_or("Unknown model"))</p>
+                                <p class="text-xs text-slate-500">(device.summary()) " · seen " (date_time(device.last_seen_at))</p>
+                            </div>
+                            if device.push_token.is_some() {
+                                badge(label: "Push on", tone: Tone::Success)
+                            } else {
+                                badge(label: "No push", tone: Tone::Neutral)
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
     })
 }
 

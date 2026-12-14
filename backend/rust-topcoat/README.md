@@ -91,6 +91,8 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/health` | `{"ok": true}` or 503 when the DB is down |
 | GET | `/api/v1/app/status?platform=android&build=12` | KMP app: maintenance + soft/force update (matches `feature/appStatus`) |
 | POST | `/api/v1/auth/register`, `sign-in`, `code`, `verify-code`, `google`, `apple`, `refresh`, `sign-out` | KMP app sign-in: bearer access token + rotating refresh token ([docs](../../docs/features/app-auth.md)) |
+| POST | `/api/v1/devices` | The app checks in: install, version, language, push token ([docs](../../docs/features/devices.md)) |
+| GET | `/admin/devices` | App installs, search and platform filter ([docs](../../docs/features/devices.md)) |
 | GET | `/api/v1/me`; POST `./delete-code`, `./delete` | The signed-in app user; delete account ([docs](../../docs/features/app-auth.md)) |
 | GET/POST | `/auth/login` | Branded sign-in with a password |
 | GET | `/auth/email-code`, POST `./send`, `./verify` | Sign in with a 6-digit code sent by email |

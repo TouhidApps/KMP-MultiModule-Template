@@ -90,7 +90,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 | # | Step | What | Status |
 |---|---|---|---|
 | 1.1 | App user auth | Email + password, email code, Google and Apple ID-token sign-in (keys, audience, nonce checked; linked by verified email), short-lived access token + rotating refresh token with reuse detection, sign out, **delete account** (store requirement). See `docs/features/app-auth.md` | ☑ |
-| 1.2 | Devices | Register device (platform, app version, build, locale, FCM token), last seen; admin device list | ☐ |
+| 1.2 | Devices | `POST /api/v1/devices` check-in (installation id, platform, app version, build, OS, model, locale, FCM token; signed-in user from the bearer token), push token unique per install; admin **Devices** list with search, platform filter and counts; devices on the user page. See `docs/features/devices.md` | ☑ |
 | 1.3 | Remote config | `GET /api/v1/app/config`: public settings + **feature switches** + app status (maintenance, soft/force update) in one call, per platform and environment | ☐ |
 | 1.4 | Users admin | Extend `/admin/users`: profile, devices, login history, suspend/reactivate, export CSV | ☐ |
 

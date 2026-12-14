@@ -41,13 +41,15 @@ async fn main() {
     telemetry::init(AppEnv::Uat);
     let mut fakes = InMemory::new();
     fakes.site.app_name = "KMP.BD".into();
+    let mut demo_users = Vec::new();
     for index in 1..=80 {
         let name = format!("Demo User {index}");
-        fakes.add_user(
+        demo_users.push(fakes.add_user(
             &format!("user{index}@example.com"),
             (index % 3 != 0).then_some(name.as_str()),
-        );
+        ));
     }
+    seed_devices(&fakes, &demo_users).await;
 
     let mut deps = fakes.auth_deps();
     deps.mailer = Arc::new(LogMailer);
@@ -59,6 +61,7 @@ async fn main() {
         jobs: Arc::new(fakes.jobs_service()),
         two_factor: fakes.two_factor.clone(),
         accounts: Arc::new(fakes.account_service()),
+        devices: Arc::new(fakes.devices_service()),
         health: Arc::new(AlwaysHealthy),
     };
     let state = AppState::new(AppEnv::Uat, deps, features).expect("state");
@@ -138,4 +141,40 @@ async fn seed_jobs(fakes: &InMemory) {
         Some(chrono::Duration::hours(1)),
     )
     .await;
+}
+
+/// Demo installs: a mix of platforms, versions, languages and push states.
+async fn seed_devices(fakes: &InMemory, users: &[app_domain::users::AppUser]) {
+    use app_domain::{app_status::Platform, devices::DeviceCheckIn};
+
+    let service = fakes.devices_service();
+    let models = [
+        (Platform::Android, "Pixel 9", "15"),
+        (Platform::Ios, "iPhone 17", "26.1"),
+        (Platform::Android, "Galaxy A55", "14"),
+        (Platform::Ios, "iPad Air", "26.0"),
+        (Platform::Android, "Redmi Note 14", "15"),
+        (Platform::Desktop, "MacBook Pro", "macOS 26"),
+    ];
+    for index in 0..40_usize {
+        let (platform, model, os) = models[index % models.len()];
+        let user = (index % 4 != 3).then(|| users[index].id);
+        service
+            .check_in(
+                DeviceCheckIn {
+                    installation_id: uuid::Uuid::now_v7(),
+                    platform,
+                    app_version: if index % 5 == 0 { "1.1.0" } else { "1.2.0" }.into(),
+                    build: if index % 5 == 0 { 11 } else { 12 },
+                    os_version: Some(os.into()),
+                    model: Some(model.into()),
+                    locale: Some(if index % 2 == 0 { "bn-BD" } else { "en-US" }.into()),
+                    push_token: (index % 3 != 0).then(|| format!("demo-fcm-token-{index}")),
+                },
+                user,
+            )
+            .await
+            .expect("in-memory");
+        fakes.clock.advance(chrono::Duration::minutes(7));
+    }
 }

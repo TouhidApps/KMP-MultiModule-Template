@@ -859,3 +859,87 @@ async fn app_accounts_tokens_and_codes_are_stored(pool: PgPool) {
         1
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn devices_check_in_move_push_tokens_and_lose_deleted_users(pool: PgPool) {
+    use app_domain::{
+        devices::{DeviceCheckIn, DeviceFilter, DeviceRepository},
+        users::{AppUser, account::AccountRepository},
+    };
+    use app_infrastructure::postgres::{PgAccountRepository, PgDeviceRepository};
+
+    let devices = PgDeviceRepository::new(pool.clone());
+    let accounts = PgAccountRepository::new(pool);
+    let user = AppUser {
+        id: Uuid::now_v7(),
+        email: "ada@example.com".into(),
+        name: None,
+        status: UserStatus::Active,
+        created_at: now(),
+    };
+    accounts.create(&user, None).await.unwrap();
+    let check_in = |installation_id, token: Option<&str>| DeviceCheckIn {
+        installation_id,
+        platform: Platform::Android,
+        app_version: "1.2.0".into(),
+        build: 12,
+        os_version: Some("15".into()),
+        model: Some("Pixel 9".into()),
+        locale: Some("bn-BD".into()),
+        push_token: token.map(str::to_owned),
+    };
+    let phone = Uuid::now_v7();
+    let tablet = Uuid::now_v7();
+
+    let first = devices
+        .check_in(&check_in(phone, Some("fcm-1")), Some(user.id), now())
+        .await
+        .unwrap();
+    let again = devices
+        .check_in(
+            &check_in(phone, Some("fcm-1")),
+            Some(user.id),
+            now() + Duration::hours(1),
+        )
+        .await
+        .unwrap();
+    devices
+        .check_in(&check_in(tablet, Some("fcm-1")), None, now())
+        .await
+        .unwrap();
+    let by_user = devices
+        .list(
+            &DeviceFilter {
+                user_id: Some(user.id),
+                ..DeviceFilter::default()
+            },
+            &PageRequest::first(10),
+        )
+        .await
+        .unwrap();
+    let stats = devices.stats(now() - Duration::days(30)).await.unwrap();
+
+    assert_eq!(first.id, again.id);
+    assert_eq!(again.created_at, first.created_at);
+    assert_eq!(again.user_email.as_deref(), Some("ada@example.com"));
+    assert_eq!(by_user.items.len(), 1);
+    assert_eq!(
+        by_user.items[0].push_token, None,
+        "the token moved to the tablet"
+    );
+    assert_eq!(stats.total, 2);
+    assert_eq!(stats.with_push, 1);
+    assert_eq!(stats.by_platform, vec![(Platform::Android, 2)]);
+
+    accounts.delete(user.id).await.unwrap();
+    let search = devices
+        .list(
+            &DeviceFilter::new(Some("pixel"), None),
+            &PageRequest::first(10),
+        )
+        .await
+        .unwrap();
+    assert_eq!(search.items.len(), 2);
+    assert!(search.items.iter().all(|device| device.user_id.is_none()));
+}

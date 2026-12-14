@@ -28,6 +28,7 @@ use crate::{
         EmailCodeService, OneTimeToken, OneTimeTokenRepository, PasswordHasher,
         PasswordResetService, RegistrationService, SessionKey, SessionRepository, TokenPurpose,
     },
+    devices::{Device, DeviceCheckIn, DeviceFilter, DeviceRepository, DeviceStats, DevicesService},
     files::{FileRepository, FileStorage, FilesService, StoredFile, UrlSigner},
     jobs::{
         Job, JobCatalog, JobFilter, JobHandlers, JobRepository, JobRunner, JobStatus, JobsService,
@@ -68,6 +69,7 @@ pub struct InMemory {
     /// App user accounts; shares its rows with `users`.
     pub accounts: Arc<InMemoryAccounts>,
     pub app_tokens: Arc<InMemoryAppTokens>,
+    pub devices: Arc<InMemoryDevices>,
     pub app_codes: Arc<InMemoryAppCodes>,
     pub hasher: Arc<PlainTextHasher>,
     pub mailer: Arc<RecordingMailer>,
@@ -99,6 +101,10 @@ impl InMemory {
                 identities: Mutex::default(),
             }),
             app_tokens: Arc::default(),
+            devices: Arc::new(InMemoryDevices {
+                users: users.clone(),
+                rows: Mutex::default(),
+            }),
             app_codes: Arc::default(),
             users,
             audit: Arc::default(),
@@ -175,6 +181,11 @@ impl InMemory {
     #[must_use]
     pub fn admins_service(&self) -> AdminsService {
         AdminsService::new(self.auth_deps())
+    }
+
+    #[must_use]
+    pub fn devices_service(&self) -> DevicesService {
+        DevicesService::new(self.devices.clone(), self.clock())
     }
 
     #[must_use]
@@ -1700,5 +1711,122 @@ impl IdTokenVerifier for FakeIdTokens {
             }
             _ => Err(AppError::Unauthorized),
         }
+    }
+}
+
+/// Devices; the user's email comes from [`InMemoryUsers`], like a join.
+pub struct InMemoryDevices {
+    users: Arc<InMemoryUsers>,
+    rows: Mutex<Vec<Device>>,
+}
+
+impl InMemoryDevices {
+    fn with_email(&self, mut device: Device) -> Device {
+        device.user_email = device.user_id.and_then(|id| {
+            self.users
+                .0
+                .lock()
+                .expect("lock")
+                .iter()
+                .find(|user| user.id == id)
+                .map(|user| user.email.clone())
+        });
+        device
+    }
+}
+
+#[async_trait]
+impl DeviceRepository for InMemoryDevices {
+    async fn check_in(
+        &self,
+        check_in: &DeviceCheckIn,
+        user_id: Option<Uuid>,
+        now: DateTime<Utc>,
+    ) -> AppResult<Device> {
+        let mut rows = self.rows.lock().expect("lock");
+        if let Some(token) = &check_in.push_token {
+            for other in rows.iter_mut() {
+                if other.installation_id != check_in.installation_id
+                    && other.push_token.as_ref() == Some(token)
+                {
+                    other.push_token = None;
+                }
+            }
+        }
+        let fresh = |id, created_at| Device {
+            id,
+            installation_id: check_in.installation_id,
+            user_id,
+            user_email: None,
+            platform: check_in.platform,
+            app_version: check_in.app_version.clone(),
+            build: check_in.build,
+            os_version: check_in.os_version.clone(),
+            model: check_in.model.clone(),
+            locale: check_in.locale.clone(),
+            push_token: check_in.push_token.clone(),
+            created_at,
+            last_seen_at: now,
+        };
+        let device = if let Some(existing) = rows
+            .iter_mut()
+            .find(|device| device.installation_id == check_in.installation_id)
+        {
+            *existing = fresh(existing.id, existing.created_at);
+            existing.clone()
+        } else {
+            let device = fresh(Uuid::now_v7(), now);
+            rows.push(device.clone());
+            device
+        };
+        drop(rows);
+        Ok(self.with_email(device))
+    }
+
+    async fn list(&self, filter: &DeviceFilter, page: &PageRequest) -> AppResult<Page<Device>> {
+        let search = filter.search.as_deref().map(str::to_lowercase);
+        let rows: Vec<Device> = self.rows.lock().expect("lock").clone();
+        let mut rows: Vec<Device> = rows
+            .into_iter()
+            .map(|device| self.with_email(device))
+            .filter(|device| filter.platform.is_none_or(|p| device.platform == p))
+            .filter(|device| filter.user_id.is_none_or(|id| device.user_id == Some(id)))
+            .filter(|device| {
+                search.as_deref().is_none_or(|text| {
+                    [
+                        device.user_email.as_deref(),
+                        device.model.as_deref(),
+                        Some(device.app_version.as_str()),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .any(|value| value.to_lowercase().contains(text))
+                })
+            })
+            .filter(|device| {
+                page.after.is_none_or(|after| {
+                    (device.created_at, device.id) < (after.created_at, after.id)
+                })
+            })
+            .collect();
+        rows.sort_by_key(|device| std::cmp::Reverse((device.created_at, device.id)));
+        rows.truncate(usize::try_from(page.fetch_size()).expect("small"));
+        Ok(Page::from_rows(rows, page))
+    }
+
+    async fn stats(&self, active_since: DateTime<Utc>) -> AppResult<DeviceStats> {
+        let rows = self.rows.lock().expect("lock");
+        let count = |keep: &dyn Fn(&Device) -> bool| rows.iter().filter(|d| keep(d)).count() as u64;
+        let by_platform = Platform::ALL
+            .into_iter()
+            .map(|platform| (platform, count(&|d: &Device| d.platform == platform)))
+            .filter(|(_, total)| *total > 0)
+            .collect();
+        Ok(DeviceStats {
+            total: rows.len() as u64,
+            active: count(&|d: &Device| d.last_seen_at >= active_since),
+            with_push: count(&|d: &Device| d.push_token.is_some()),
+            by_platform,
+        })
     }
 }

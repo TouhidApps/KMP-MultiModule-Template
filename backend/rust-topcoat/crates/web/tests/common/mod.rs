@@ -105,6 +105,7 @@ impl TestApp {
             jobs: Arc::new(fakes.jobs_service()),
             two_factor: fakes.two_factor.clone(),
             accounts: Arc::new(fakes.account_service()),
+            devices: Arc::new(fakes.devices_service()),
             health: health.clone(),
         };
         let state = AppState::new(AppEnv::Uat, fakes.auth_deps(), features).expect("state");

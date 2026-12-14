@@ -16,6 +16,7 @@ use app_domain::{
         AuthDeps, AuthService, EmailCodeService, PasswordResetService, ProfileService,
         RegistrationService, TwoFactorRepository, TwoFactorService,
     },
+    devices::DevicesService,
     files::{FilesService, UrlSigner},
     jobs::JobsService,
     registry::{job_catalog, permission_catalog, settings_catalog},
@@ -32,9 +33,9 @@ use app_infrastructure::{
     password::Argon2Hasher,
     postgres::{
         PgAccountRepository, PgAdminRepository, PgAppCodeRepository, PgAppStatusRepository,
-        PgAppTokenRepository, PgAuditRepository, PgFileRepository, PgJobRepository,
-        PgOneTimeTokenRepository, PgRoleRepository, PgSessionRepository, PgSettingsRepository,
-        PgTwoFactorRepository, PgUserRepository,
+        PgAppTokenRepository, PgAuditRepository, PgDeviceRepository, PgFileRepository,
+        PgJobRepository, PgOneTimeTokenRepository, PgRoleRepository, PgSessionRepository,
+        PgSettingsRepository, PgTwoFactorRepository, PgUserRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -69,6 +70,7 @@ pub struct AppState {
     pub users: Arc<UsersService>,
     /// App users signing in to the KMP app (`/api/v1/auth/*`).
     pub accounts: Arc<AccountService>,
+    pub devices: Arc<DevicesService>,
     pub audit: Arc<AuditService>,
     pub app_status: Arc<AppStatusService>,
     pub settings: Arc<SettingsService>,
@@ -81,6 +83,7 @@ pub struct AppState {
 pub struct Features {
     pub users: Arc<UsersService>,
     pub accounts: Arc<AccountService>,
+    pub devices: Arc<DevicesService>,
     pub app_status: Arc<AppStatusService>,
     pub settings: Arc<SettingsService>,
     pub files: Arc<FilesService>,
@@ -112,6 +115,7 @@ impl AppState {
             admins: Arc::new(AdminsService::new(deps)),
             users: features.users,
             accounts: features.accounts,
+            devices: features.devices,
             app_status: features.app_status,
             settings: features.settings,
             files: features.files,
@@ -156,6 +160,10 @@ impl AppState {
                 clock: clock.clone(),
                 site: config.site.clone(),
             })?),
+            devices: Arc::new(DevicesService::new(
+                Arc::new(PgDeviceRepository::new(pool.clone())),
+                clock.clone(),
+            )),
             app_status: Arc::new(AppStatusService::new(
                 Arc::new(PgAppStatusRepository::new(pool.clone())),
                 audit.clone(),

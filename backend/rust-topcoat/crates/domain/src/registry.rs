@@ -14,7 +14,7 @@
 
 use crate::{
     access::{self, PermissionCatalog},
-    admins, app_status, audit,
+    admins, app_status, audit, devices,
     jobs::{self, JobCatalog, JobDef, ScheduleDef},
     settings::{self, SettingDef, SettingsCatalog, SettingsGroup},
     shared::PermissionGroup,
@@ -43,6 +43,7 @@ pub struct Module {
 pub fn modules() -> Vec<Module> {
     vec![
         users::MODULE,
+        devices::MODULE,
         app_status::MODULE,
         audit::MODULE,
         admins::MODULE,
