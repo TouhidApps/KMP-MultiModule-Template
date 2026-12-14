@@ -12,7 +12,10 @@ use app_domain::{
     admins::AdminsService,
     app_status::AppStatusService,
     audit::AuditService,
-    auth::{AuthDeps, AuthService, EmailCodeService, PasswordResetService, RegistrationService},
+    auth::{
+        AuthDeps, AuthService, EmailCodeService, PasswordResetService, ProfileService,
+        RegistrationService,
+    },
     files::{FilesService, UrlSigner},
     jobs::JobsService,
     registry::{job_catalog, permission_catalog, settings_catalog},
@@ -54,6 +57,7 @@ pub struct AppState {
     pub email_codes: Arc<EmailCodeService>,
     pub password_reset: Arc<PasswordResetService>,
     pub registration: Arc<RegistrationService>,
+    pub profile: Arc<ProfileService>,
     pub admins: Arc<AdminsService>,
     pub roles: Arc<RolesService>,
     pub users: Arc<UsersService>,
@@ -86,6 +90,7 @@ impl AppState {
             email_codes: Arc::new(EmailCodeService::new(deps.clone())),
             password_reset: Arc::new(PasswordResetService::new(deps.clone())),
             registration: Arc::new(RegistrationService::new(deps.clone())),
+            profile: Arc::new(ProfileService::new(deps.clone())),
             roles: Arc::new(RolesService::new(
                 deps.roles.clone(),
                 deps.audit.clone(),

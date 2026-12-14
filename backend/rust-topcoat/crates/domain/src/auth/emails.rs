@@ -66,3 +66,31 @@ pub(crate) fn account_approved(site: &SiteConfig, to: &str) -> OutgoingEmail {
         ),
     }
 }
+
+pub(crate) fn email_changed(site: &SiteConfig, old: &str, new: &str) -> OutgoingEmail {
+    OutgoingEmail {
+        to: old.to_owned(),
+        subject: format!("Your {} admin email was changed", site.app_name),
+        body: format!(
+            "The email of your {app} admin account was changed to {new}.\n\n\
+             If you did not do this, contact another admin at once: someone \
+             may be using your account.\n",
+            app = site.app_name,
+        ),
+    }
+}
+
+pub(crate) fn password_changed(site: &SiteConfig, to: &str) -> OutgoingEmail {
+    OutgoingEmail {
+        to: to.to_owned(),
+        subject: format!("Your {} admin password was changed", site.app_name),
+        body: format!(
+            "The password of your {app} admin account was changed, and your \
+             other sessions were signed out.\n\n\
+             If you did not do this, reset your password at once:\n\
+             {base}/auth/forgot-password\n",
+            app = site.app_name,
+            base = site.base_url,
+        ),
+    }
+}

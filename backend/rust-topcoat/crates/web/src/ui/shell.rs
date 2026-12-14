@@ -172,15 +172,15 @@ async fn nav_links(
     })
 }
 
-/// Who is signed in. Long emails are cut with an ellipsis instead of
+/// Who is signed in, linking to their profile. Long emails are cut with an ellipsis instead of
 /// pushing the layout wider.
 #[component]
 async fn account(cx: &Cx, admin: &Admin) -> Result<impl View> {
     Ok(view! {
-        <div class="min-w-0 text-sm">
+        <a href=(href!(app::admin::profile::index)) title="My profile" class="block min-w-0 rounded-lg text-sm hover:text-brand-700">
             <p class="truncate font-medium">(admin.name.as_str())</p>
             <p class="truncate text-xs text-slate-500">(admin.email.as_str()) " · " (admin.role.name.as_str())</p>
-        </div>
+        </a>
     })
 }
 

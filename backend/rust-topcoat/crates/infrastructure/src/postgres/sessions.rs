@@ -66,6 +66,29 @@ impl SessionRepository for PgSessionRepository {
         Ok(result.rows_affected())
     }
 
+    async fn delete_others(&self, admin_id: Uuid, keep: &SessionKey) -> AppResult<u64> {
+        let result =
+            sqlx::query("DELETE FROM admin_sessions WHERE admin_id = $1 AND token_hash <> $2")
+                .bind(admin_id)
+                .bind(keep.0.as_slice())
+                .execute(&self.pool)
+                .await
+                .map_err(db_error)?;
+        Ok(result.rows_affected())
+    }
+
+    async fn count_active(&self, admin_id: Uuid, now: DateTime<Utc>) -> AppResult<u64> {
+        let (count,): (i64,) = sqlx::query_as(
+            "SELECT count(*) FROM admin_sessions WHERE admin_id = $1 AND expires_at > $2",
+        )
+        .bind(admin_id)
+        .bind(now)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(u64::try_from(count).unwrap_or(0))
+    }
+
     async fn delete_for_admin(&self, admin_id: Uuid) -> AppResult<()> {
         sqlx::query("DELETE FROM admin_sessions WHERE admin_id = $1")
             .bind(admin_id)

@@ -25,6 +25,9 @@ pub trait AdminRepository: Send + Sync {
     /// Returns `false` when no admin has this id.
     async fn set_status(&self, id: Uuid, status: AdminStatus) -> AppResult<bool>;
     async fn set_password_hash(&self, id: Uuid, password_hash: &str) -> AppResult<bool>;
+    async fn set_name(&self, id: Uuid, name: &str) -> AppResult<bool>;
+    /// Fails with `conflict` when the email is taken.
+    async fn set_email(&self, id: Uuid, email: &Email) -> AppResult<bool>;
     /// Returns `false` when no admin has this id.
     async fn set_role(&self, id: Uuid, role_id: Uuid) -> AppResult<bool>;
 }
@@ -36,6 +39,10 @@ pub trait SessionRepository: Send + Sync {
     async fn delete(&self, key: &SessionKey) -> AppResult<()>;
     /// Signs the admin out everywhere (after a password reset or when disabled).
     async fn delete_for_admin(&self, admin_id: Uuid) -> AppResult<()>;
+    /// Ends every session of `admin_id` except `keep`. Returns how many.
+    async fn delete_others(&self, admin_id: Uuid, keep: &SessionKey) -> AppResult<u64>;
+    /// Sessions of `admin_id` that have not expired at `now`.
+    async fn count_active(&self, admin_id: Uuid, now: DateTime<Utc>) -> AppResult<u64>;
     /// Removes sessions that expired before `now`. Returns how many.
     async fn delete_expired(&self, now: DateTime<Utc>) -> AppResult<u64>;
 }

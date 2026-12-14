@@ -571,3 +571,48 @@ async fn jobs_are_claimed_once_retried_and_unique(pool: PgPool) {
             .unwrap()
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn admins_edit_their_profile_and_other_sessions(pool: PgPool) {
+    let admins = PgAdminRepository::new(pool.clone());
+    let sessions = PgSessionRepository::new(pool);
+    let owner = admin("owner@example.com");
+    let other = admin("other@example.com");
+    admins.insert(&owner, "hash").await.unwrap();
+    admins.insert(&other, "hash").await.unwrap();
+    let session = |byte: u8, admin_id| AdminSession {
+        key: SessionKey([byte; 32]),
+        admin_id,
+        expires_at: now() + Duration::days(1),
+    };
+    for value in [
+        session(1, owner.id),
+        session(2, owner.id),
+        session(3, other.id),
+    ] {
+        sessions.insert(&value).await.unwrap();
+    }
+
+    admins.set_name(owner.id, "Ada").await.unwrap();
+    let taken = admins
+        .set_email(owner.id, &Email::parse("other@example.com").unwrap())
+        .await;
+    admins
+        .set_email(owner.id, &Email::parse("ada@example.com").unwrap())
+        .await
+        .unwrap();
+    let before = sessions.count_active(owner.id, now()).await.unwrap();
+    let removed = sessions
+        .delete_others(owner.id, &SessionKey([1; 32]))
+        .await
+        .unwrap();
+
+    let found = admins.find(owner.id).await.unwrap().unwrap();
+    assert_eq!(found.name, "Ada");
+    assert_eq!(found.email.as_str(), "ada@example.com");
+    assert!(taken.is_err(), "emails stay unique");
+    assert_eq!((before, removed), (2, 1));
+    assert!(sessions.find(&SessionKey([1; 32])).await.unwrap().is_some());
+    assert!(sessions.find(&SessionKey([3; 32])).await.unwrap().is_some());
+}

@@ -9,6 +9,7 @@ pub mod admins;
 pub mod app_status;
 pub mod audit_logs;
 pub mod jobs;
+pub mod profile;
 pub mod roles;
 pub mod settings;
 pub mod users;

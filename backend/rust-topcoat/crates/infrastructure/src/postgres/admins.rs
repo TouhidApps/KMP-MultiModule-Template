@@ -187,6 +187,26 @@ impl AdminRepository for PgAdminRepository {
         Ok(result.rows_affected() == 1)
     }
 
+    async fn set_name(&self, id: Uuid, name: &str) -> AppResult<bool> {
+        let result = sqlx::query("UPDATE admins SET name = $2 WHERE id = $1")
+            .bind(id)
+            .bind(name)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    async fn set_email(&self, id: Uuid, email: &Email) -> AppResult<bool> {
+        let result = sqlx::query("UPDATE admins SET email = $2 WHERE id = $1")
+            .bind(id)
+            .bind(email.as_str())
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(result.rows_affected() == 1)
+    }
+
     async fn set_role(&self, id: Uuid, role_id: Uuid) -> AppResult<bool> {
         let result = sqlx::query("UPDATE admins SET role_id = $2 WHERE id = $1")
             .bind(id)

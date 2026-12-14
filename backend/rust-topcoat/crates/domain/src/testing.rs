@@ -445,6 +445,30 @@ impl AdminRepository for InMemoryAdmins {
         Ok(true)
     }
 
+    async fn set_name(&self, id: Uuid, name: &str) -> AppResult<bool> {
+        let mut rows = self.rows.lock().expect("lock");
+        let Some((admin, _)) = rows.iter_mut().find(|(admin, _)| admin.id == id) else {
+            return Ok(false);
+        };
+        name.clone_into(&mut admin.name);
+        Ok(true)
+    }
+
+    async fn set_email(&self, id: Uuid, email: &Email) -> AppResult<bool> {
+        let mut rows = self.rows.lock().expect("lock");
+        if rows
+            .iter()
+            .any(|(admin, _)| admin.id != id && &admin.email == email)
+        {
+            return Err(AppError::Conflict("This record already exists.".into()));
+        }
+        let Some((admin, _)) = rows.iter_mut().find(|(admin, _)| admin.id == id) else {
+            return Ok(false);
+        };
+        admin.email = email.clone();
+        Ok(true)
+    }
+
     async fn set_role(&self, id: Uuid, role_id: Uuid) -> AppResult<bool> {
         let mut rows = self.rows.lock().expect("lock");
         let Some((admin, _)) = rows.iter_mut().find(|(admin, _)| admin.id == id) else {
@@ -612,6 +636,21 @@ impl SessionRepository for InMemorySessions {
         let before = sessions.len();
         sessions.retain(|_, session| session.expires_at >= now);
         Ok((before - sessions.len()) as u64)
+    }
+
+    async fn delete_others(&self, admin_id: Uuid, keep: &SessionKey) -> AppResult<u64> {
+        let mut sessions = self.0.lock().expect("lock");
+        let before = sessions.len();
+        sessions.retain(|key, session| session.admin_id != admin_id || key == keep);
+        Ok((before - sessions.len()) as u64)
+    }
+
+    async fn count_active(&self, admin_id: Uuid, now: DateTime<Utc>) -> AppResult<u64> {
+        let sessions = self.0.lock().expect("lock");
+        Ok(sessions
+            .values()
+            .filter(|session| session.admin_id == admin_id && session.expires_at > now)
+            .count() as u64)
     }
 
     async fn delete_for_admin(&self, admin_id: Uuid) -> AppResult<()> {
