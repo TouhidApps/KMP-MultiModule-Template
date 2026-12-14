@@ -68,6 +68,18 @@ impl TestResponse {
             .map(str::to_owned)
     }
 
+    /// The `name=value` part of the first cookie whose name contains `name`.
+    #[allow(dead_code)]
+    pub fn cookie_named(&self, name: &str) -> Option<String> {
+        self.headers
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .map(|cookie| cookie.split(';').next().unwrap_or_default())
+            .find(|pair| pair.split('=').next().unwrap_or_default().contains(name))
+            .map(str::to_owned)
+    }
+
     pub fn json(&self) -> serde_json::Value {
         serde_json::from_str(&self.body).expect("response is JSON")
     }
@@ -91,6 +103,7 @@ impl TestApp {
             settings: Arc::new(fakes.settings_service()),
             files: Arc::new(fakes.files_service()),
             jobs: Arc::new(fakes.jobs_service()),
+            two_factor: fakes.two_factor.clone(),
             health: health.clone(),
         };
         let state = AppState::new(AppEnv::Uat, fakes.auth_deps(), features).expect("state");

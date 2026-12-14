@@ -10,6 +10,7 @@ mod roles;
 mod sessions;
 mod settings;
 mod tokens;
+mod two_factor;
 mod users;
 
 pub use admins::PgAdminRepository;
@@ -21,6 +22,7 @@ pub use roles::PgRoleRepository;
 pub use sessions::PgSessionRepository;
 pub use settings::PgSettingsRepository;
 pub use tokens::PgOneTimeTokenRepository;
+pub use two_factor::PgTwoFactorRepository;
 pub use users::PgUserRepository;
 
 use app_core::error::AppError;

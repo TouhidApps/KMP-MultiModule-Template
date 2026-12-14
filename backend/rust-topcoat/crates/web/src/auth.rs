@@ -14,11 +14,59 @@ use chrono::{DateTime, Utc};
 use topcoat::{
     Result,
     context::{Cx, context},
-    router::error::forbidden,
+    cookie::{Cookie, Cookies, SameSite, time},
+    router::{error::forbidden, href, response::Response},
     session::{self, TokenHash},
 };
 
-use crate::{http::ResultExt, state::state};
+use crate::{
+    app::{admin, auth::two_factor},
+    http::{ResultExt, navigate},
+    state::state,
+};
+
+/// Holds the second-step token between the password and the code.
+const SECOND_STEP_COOKIE: &str = "second_step";
+
+/// After a correct password or email code: a session and the dashboard, or,
+/// with two-step sign-in on, the code page first.
+pub async fn finish_sign_in(cx: &Cx, admin: &Admin) -> Result<Response> {
+    let app = state(cx);
+    if app.two_factor.is_required(admin).await.or_http()? {
+        let token = app.two_factor.start_second_step(admin).await.or_http()?;
+        let minutes = app_domain::auth::SECOND_STEP_MINUTES;
+        hardened_cookies(cx).add(
+            Cookie::build((SECOND_STEP_COOKIE, token))
+                .max_age(time::Duration::minutes(minutes))
+                .build(),
+        );
+        return navigate(cx, &href!(two_factor::page).resolve(cx));
+    }
+    start_session(cx, admin).await?;
+    navigate(cx, &href!(admin::dashboard).resolve(cx))
+}
+
+/// The pending second-step token, if the browser has one.
+#[must_use]
+pub fn second_step_token(cx: &Cx) -> Option<String> {
+    hardened_cookies(cx)
+        .get(SECOND_STEP_COOKIE)
+        .map(|cookie| cookie.value().to_owned())
+}
+
+pub fn clear_second_step(cx: &Cx) {
+    hardened_cookies(cx).remove(Cookie::from(SECOND_STEP_COOKIE));
+}
+
+/// Like the session cookie: `__Host-`, `Secure`, `HttpOnly`, `SameSite=Lax`.
+fn hardened_cookies(cx: &Cx) -> impl Cookies {
+    topcoat::cookie::cookies(cx)
+        .override_same_site(SameSite::Lax)
+        .override_http_only(true)
+        .override_secure(true)
+        .override_path("/")
+        .override_prefix_host()
+}
 
 /// Starts a browser session for `admin` after any successful sign-in.
 pub async fn start_session(cx: &Cx, admin: &Admin) -> Result<()> {

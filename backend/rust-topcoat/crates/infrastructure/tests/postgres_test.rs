@@ -616,3 +616,74 @@ async fn admins_edit_their_profile_and_other_sessions(pool: PgPool) {
     assert!(sessions.find(&SessionKey([1; 32])).await.unwrap().is_some());
     assert!(sessions.find(&SessionKey([3; 32])).await.unwrap().is_some());
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn two_step_sign_in_secrets_codes_and_tokens_are_stored(pool: PgPool) {
+    use app_domain::auth::{TwoFactor, TwoFactorRepository};
+    use app_infrastructure::postgres::PgTwoFactorRepository;
+
+    let admins = PgAdminRepository::new(pool.clone());
+    let tokens = PgOneTimeTokenRepository::new(pool.clone());
+    let two_factor = PgTwoFactorRepository::new(pool);
+    let owner = admin("owner@example.com");
+    admins.insert(&owner, "hash").await.unwrap();
+    let pending = TwoFactor {
+        admin_id: owner.id,
+        secret: vec![7; 20],
+        enabled_at: None,
+        last_used_step: None,
+        created_at: now(),
+    };
+
+    assert!(two_factor.save_pending(&pending).await.unwrap());
+    assert!(two_factor.enable(owner.id, now(), 100).await.unwrap());
+    assert!(
+        !two_factor.save_pending(&pending).await.unwrap(),
+        "an enabled secret stays"
+    );
+    assert!(!two_factor.use_step(owner.id, 100).await.unwrap(), "replay");
+    assert!(two_factor.use_step(owner.id, 101).await.unwrap());
+    two_factor
+        .replace_recovery_codes(owner.id, &[[1; 32], [2; 32]])
+        .await
+        .unwrap();
+    assert!(
+        two_factor
+            .use_recovery_code(owner.id, &[1; 32], now())
+            .await
+            .unwrap()
+    );
+    assert!(
+        !two_factor
+            .use_recovery_code(owner.id, &[1; 32], now())
+            .await
+            .unwrap()
+    );
+    assert_eq!(two_factor.recovery_codes_left(owner.id).await.unwrap(), 1);
+    let stored = two_factor.find(owner.id).await.unwrap().unwrap();
+    assert_eq!(stored.last_used_step, Some(101));
+    assert_eq!(stored.secret, vec![7; 20]);
+
+    let step = OneTimeToken {
+        id: Uuid::now_v7(),
+        admin_id: owner.id,
+        purpose: TokenPurpose::SecondStep,
+        hash: [9; 32],
+        expires_at: now() + Duration::minutes(10),
+        failed_attempts: 0,
+    };
+    tokens.insert(&step).await.unwrap();
+    let found = tokens
+        .find_active_by_hash(TokenPurpose::SecondStep, &[9; 32], now())
+        .await
+        .unwrap();
+    assert_eq!(
+        found.map(|token| token.purpose),
+        Some(TokenPurpose::SecondStep)
+    );
+
+    two_factor.delete(owner.id).await.unwrap();
+    assert_eq!(two_factor.find(owner.id).await.unwrap(), None);
+    assert_eq!(two_factor.recovery_codes_left(owner.id).await.unwrap(), 0);
+}

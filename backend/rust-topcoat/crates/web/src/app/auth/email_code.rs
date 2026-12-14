@@ -20,8 +20,8 @@ use topcoat::{
 use super::login::register_prompt;
 use crate::{
     app::admin,
-    auth::{current_admin, start_session},
-    http::{fragment, navigate, to_http},
+    auth::{current_admin, finish_sign_in},
+    http::{fragment, to_http},
     state::state,
     ui::{
         CARD, SignInMethod, TEXT_LINK, Tone, alert, auth_page, sign_in_tabs, submit_button,
@@ -105,10 +105,7 @@ pub async fn send(cx: &Cx, Form(input): Form<SendInput>) -> Result<Response> {
 pub async fn verify(cx: &Cx, Form(input): Form<VerifyInput>) -> Result<Response> {
     let email = input.email.trim();
     match state(cx).email_codes.verify_code(email, &input.code).await {
-        Ok(admin) => {
-            start_session(cx, &admin).await?;
-            navigate(cx, &href!(admin::dashboard).resolve(cx))
-        }
+        Ok(admin) => finish_sign_in(cx, &admin).await,
         Err(AppError::Unauthorized | AppError::Validation(_)) => {
             let step = Step::Code {
                 email,

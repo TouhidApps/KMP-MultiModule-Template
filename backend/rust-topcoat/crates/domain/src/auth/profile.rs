@@ -58,7 +58,7 @@ impl ProfileService {
         if email == admin.email {
             return Err(AppError::field("email", "This is already your email."));
         }
-        self.check_password(admin, current_password).await?;
+        verify_password(&self.deps, admin, current_password).await?;
         if self.deps.admins.find_by_email(&email).await?.is_some() {
             return Err(AppError::field(
                 "email",
@@ -95,7 +95,7 @@ impl ProfileService {
         new_password: &NewPassword<'_>,
         current_session: &SessionKey,
     ) -> AppResult<()> {
-        self.check_password(admin, current_password).await?;
+        verify_password(&self.deps, admin, current_password).await?;
         new_password.validate()?;
         if new_password.password == current_password {
             return Err(AppError::field(
@@ -153,30 +153,30 @@ impl ProfileService {
         Ok(removed)
     }
 
-    async fn check_password(&self, admin: &Admin, password: &str) -> AppResult<()> {
-        let credentials = self
-            .deps
-            .admins
-            .find_credentials(&admin.email)
-            .await?
-            .ok_or(AppError::NotFound)?;
-        if self
-            .deps
-            .hasher
-            .verify(password, &credentials.password_hash)
-        {
-            Ok(())
-        } else {
-            Err(AppError::field("current_password", WRONG_PASSWORD))
-        }
-    }
-
     async fn reload(&self, admin: &Admin) -> AppResult<Admin> {
         self.deps
             .admins
             .find(admin.id)
             .await?
             .ok_or(AppError::NotFound)
+    }
+}
+
+/// `current_password` field error unless `password` is the admin's.
+pub(crate) async fn verify_password(
+    deps: &AuthDeps,
+    admin: &Admin,
+    password: &str,
+) -> AppResult<()> {
+    let credentials = deps
+        .admins
+        .find_credentials(&admin.email)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if deps.hasher.verify(password, &credentials.password_hash) {
+        Ok(())
+    } else {
+        Err(AppError::field("current_password", WRONG_PASSWORD))
     }
 }
 

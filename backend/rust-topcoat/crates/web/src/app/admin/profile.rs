@@ -6,7 +6,8 @@
 //! other session. See `docs/features/admin-profile.md`.
 
 use app_core::error::{AppError, FieldErrors};
-use app_domain::auth::NewPassword;
+use app_domain::auth::{NewPassword, TwoFactorSetup, TwoFactorStatus};
+use base64::Engine as _;
 use serde::Deserialize;
 use topcoat::{
     Result,
@@ -78,6 +79,7 @@ pub async fn index(cx: &Cx) -> Result<impl View> {
         .other_sessions(admin, &current_session(cx).await?)
         .await
         .or_http()?;
+    let two_factor = TwoFactorCard::current(cx, None).await?;
 
     Ok(view! {
         page_header(title: "My profile", subtitle: Some("Your name, sign-in email, password and sessions."))
@@ -86,6 +88,9 @@ pub async fn index(cx: &Cx) -> Result<impl View> {
             email_card(email: admin.email.as_str().to_owned(), outcome: Outcome::None)
             password_card(outcome: Outcome::None)
             sessions_card(others: others, notice: None)
+            <div class="lg:col-span-2">
+                two_factor_card(card: two_factor)
+            </div>
         </div>
     })
 }
@@ -267,6 +272,265 @@ async fn sessions_card(cx: &Cx, others: u64, notice: Option<String>) -> Result<i
             >
                 "Sign out other sessions"
             </button>
+        </section>
+    })
+}
+
+// ------------------------------------------------------------ two-step sign-in
+
+/// What the two-step card shows.
+pub enum TwoFactorCard {
+    Off {
+        notice: Option<String>,
+    },
+    Setup {
+        setup: TwoFactorSetup,
+        error: Option<String>,
+    },
+    /// Right after set-up or "new codes": the codes, shown this once.
+    Codes {
+        codes: Vec<String>,
+        notice: String,
+    },
+    On {
+        codes_left: u64,
+        outcome: Outcome,
+    },
+}
+
+impl TwoFactorCard {
+    async fn current(cx: &Cx, notice: Option<String>) -> Result<Self> {
+        let status = state(cx).two_factor.status(signed_in(cx)).await.or_http()?;
+        Ok(match status {
+            TwoFactorStatus::Off => Self::Off { notice },
+            TwoFactorStatus::On {
+                recovery_codes_left,
+            } => Self::On {
+                codes_left: recovery_codes_left,
+                outcome: notice.map_or(Outcome::None, Outcome::Saved),
+            },
+        })
+    }
+}
+
+/// The QR code as an SVG data URI, so no markup is built from strings.
+fn qr_data_uri(uri: &str) -> Result<String> {
+    let code =
+        qrcode::QrCode::new(uri.as_bytes()).map_err(|error| to_http(AppError::internal(error)))?;
+    let svg = code
+        .render::<qrcode::render::svg::Color<'_>>()
+        .min_dimensions(200, 200)
+        .quiet_zone(true)
+        .build();
+    Ok(format!(
+        "data:image/svg+xml;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(svg)
+    ))
+}
+
+#[route(POST "./two-factor-start")]
+pub async fn two_factor_start(cx: &Cx) -> Result<Response> {
+    let setup = state(cx)
+        .two_factor
+        .begin_setup(signed_in(cx))
+        .await
+        .or_http()?;
+    let card = TwoFactorCard::Setup { setup, error: None };
+    // The card is a big view; box it rather than grow every handler's future.
+    Box::pin(fragment(cx, view! { two_factor_card(card: card) })).await
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CodeForm {
+    #[serde(default)]
+    code: String,
+}
+
+#[route(POST "./two-factor-confirm")]
+pub async fn two_factor_confirm(cx: &Cx, Form(form): Form<CodeForm>) -> Result<Response> {
+    let admin = signed_in(cx);
+    let two_factor = &state(cx).two_factor;
+    let card = match two_factor.confirm_setup(admin, &form.code).await {
+        Ok(codes) => TwoFactorCard::Codes {
+            codes,
+            notice: "Two-step sign-in is on.".to_owned(),
+        },
+        Err(AppError::Validation(fields)) => {
+            match two_factor.pending_setup(admin).await.or_http()? {
+                Some(setup) => TwoFactorCard::Setup {
+                    setup,
+                    error: fields.get("code").and_then(|m| m.first()).cloned(),
+                },
+                None => TwoFactorCard::current(cx, None).await?,
+            }
+        }
+        Err(AppError::Conflict(message)) => TwoFactorCard::current(cx, Some(message)).await?,
+        Err(other) => return Err(to_http(other)),
+    };
+    // The card is a big view; box it rather than grow every handler's future.
+    Box::pin(fragment(cx, view! { two_factor_card(card: card) })).await
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PasswordOnlyForm {
+    #[serde(default)]
+    current_password: String,
+}
+
+#[route(POST "./two-factor-codes")]
+pub async fn two_factor_codes(cx: &Cx, Form(form): Form<PasswordOnlyForm>) -> Result<Response> {
+    let result = state(cx)
+        .two_factor
+        .regenerate_recovery_codes(signed_in(cx), &form.current_password)
+        .await;
+    let card = match result {
+        Ok(codes) => TwoFactorCard::Codes {
+            codes,
+            notice: "New recovery codes made. The old ones no longer work.".to_owned(),
+        },
+        Err(error) => on_error(cx, error).await?,
+    };
+    // The card is a big view; box it rather than grow every handler's future.
+    Box::pin(fragment(cx, view! { two_factor_card(card: card) })).await
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DisableForm {
+    #[serde(default)]
+    current_password: String,
+    #[serde(default)]
+    code: String,
+}
+
+#[route(POST "./two-factor-disable")]
+pub async fn two_factor_disable(cx: &Cx, Form(form): Form<DisableForm>) -> Result<Response> {
+    let result = state(cx)
+        .two_factor
+        .disable(signed_in(cx), &form.current_password, &form.code)
+        .await;
+    let card = match result {
+        Ok(()) => TwoFactorCard::Off {
+            notice: Some("Two-step sign-in is off.".to_owned()),
+        },
+        Err(error) => on_error(cx, error).await?,
+    };
+    // The card is a big view; box it rather than grow every handler's future.
+    Box::pin(fragment(cx, view! { two_factor_card(card: card) })).await
+}
+
+/// Field errors stay on the "on" card; anything else is an HTTP error.
+async fn on_error(cx: &Cx, error: AppError) -> Result<TwoFactorCard> {
+    match error {
+        AppError::Validation(fields) => {
+            let codes_left = match state(cx).two_factor.status(signed_in(cx)).await.or_http()? {
+                TwoFactorStatus::On {
+                    recovery_codes_left,
+                } => recovery_codes_left,
+                TwoFactorStatus::Off => 0,
+            };
+            Ok(TwoFactorCard::On {
+                codes_left,
+                outcome: Outcome::Invalid(fields),
+            })
+        }
+        AppError::Conflict(message) => TwoFactorCard::current(cx, Some(message)).await,
+        other => Err(to_http(other)),
+    }
+}
+
+#[component]
+async fn two_factor_card(cx: &Cx, card: TwoFactorCard) -> Result<impl View> {
+    let qr = match &card {
+        TwoFactorCard::Setup { setup, .. } => Some(qr_data_uri(&setup.uri)?),
+        _ => None,
+    };
+    let is_on = matches!(card, TwoFactorCard::On { .. } | TwoFactorCard::Codes { .. });
+
+    Ok(view! {
+        <section id="two-factor-card" class=(CARD)>
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-semibold">"Two-step sign-in"</h2>
+                    <p class="text-sm text-slate-500">"After your password, also ask for a code from an authenticator app on your phone."</p>
+                </div>
+                if is_on {
+                    crate::ui::badge(label: "On", tone: Tone::Success)
+                } else {
+                    crate::ui::badge(label: "Off", tone: Tone::Neutral)
+                }
+            </div>
+            match &card {
+                TwoFactorCard::Off { notice } => {
+                    if let Some(notice) = notice.as_deref() {
+                        alert(message: notice, tone: Tone::Success)
+                    }
+                    <button
+                        type="button"
+                        hx-post=(href!(two_factor_start))
+                        hx-target="#two-factor-card"
+                        hx-swap="outerHTML"
+                        class="rounded-lg bg-brand-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 sm:py-2"
+                    >"Set up two-step sign-in"</button>
+                }
+                TwoFactorCard::Setup { setup, error } => {
+                    <ol class="list-decimal space-y-1 pl-5 text-sm text-slate-600">
+                        <li>"Open an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis…)."</li>
+                        <li>"Scan the QR code, or type the key by hand."</li>
+                        <li>"Enter the 6-digit code the app shows."</li>
+                    </ol>
+                    <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+                        if let Some(qr) = qr.as_deref() {
+                            <img src=(qr) alt="QR code for your authenticator app" width="200" height="200" class="rounded-lg border border-slate-200 bg-white" />
+                        }
+                        <div class="min-w-0">
+                            <p class="text-xs font-medium text-slate-500">"Key"</p>
+                            <p class="font-mono text-sm break-all">(setup.secret.as_str())</p>
+                        </div>
+                    </div>
+                    <form hx-post=(href!(two_factor_confirm)) hx-target="#two-factor-card" hx-swap="outerHTML" class="space-y-4">
+                        text_field(label: "Code from the app", name: "code", error: error.as_deref(), required: true, autocomplete: Some("one-time-code"))
+                        submit_button(label: "Turn on")
+                    </form>
+                }
+                TwoFactorCard::Codes { codes, notice } => {
+                    alert(message: notice.as_str(), tone: Tone::Success)
+                    <div class="rounded-lg border border-amber-200 bg-amber-50 p-4">
+                        <p class="mb-3 text-sm font-semibold text-amber-900">"Save these recovery codes now. They are shown only once."</p>
+                        <p class="mb-3 text-sm text-amber-900">"Each one signs you in once if you lose your phone."</p>
+                        <ul class="grid grid-cols-2 gap-2 font-mono text-sm">
+                            #[key(code.as_str())]
+                            for code in codes {
+                                <li>(code.as_str())</li>
+                            }
+                        </ul>
+                    </div>
+                    <a href=(href!(index)) class="inline-flex text-sm font-medium text-brand-600 hover:text-brand-700">"I saved them"</a>
+                }
+                TwoFactorCard::On { codes_left, outcome } => {
+                    if let Some(message) = outcome.saved() {
+                        alert(message: message, tone: Tone::Success)
+                    }
+                    <p class="text-sm">
+                        (codes_left.to_string()) " recovery codes left."
+                        if *codes_left < 3 {
+                            " Make new ones soon."
+                        }
+                    </p>
+                    <div class="grid gap-6 md:grid-cols-2">
+                        <form hx-post=(href!(two_factor_codes)) hx-target="#two-factor-card" hx-swap="outerHTML" class="space-y-3">
+                            <h3 class="text-sm font-semibold">"New recovery codes"</h3>
+                            text_field(label: "Current password", name: "current_password", input_type: "password", error: outcome.error("current_password"), required: true, autocomplete: Some("current-password"))
+                            submit_button(label: "Make new codes")
+                        </form>
+                        <form hx-post=(href!(two_factor_disable)) hx-target="#two-factor-card" hx-swap="outerHTML" hx-confirm="Turn off two-step sign-in?" class="space-y-3">
+                            <h3 class="text-sm font-semibold">"Turn off"</h3>
+                            text_field(label: "Current password", name: "current_password", input_type: "password", error: outcome.error("current_password"), required: true, autocomplete: Some("current-password"))
+                            text_field(label: "Code from the app, or a recovery code", name: "code", error: outcome.error("code"), required: true, autocomplete: Some("one-time-code"))
+                            submit_button(label: "Turn off")
+                        </form>
+                    </div>
+                }
+            }
         </section>
     })
 }

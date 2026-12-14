@@ -19,7 +19,7 @@ use topcoat::{
 use super::{forgot_password, register};
 use crate::{
     app::admin,
-    auth::{current_admin, start_session},
+    auth::{current_admin, finish_sign_in},
     http::{fragment, navigate, to_http},
     state::state,
     ui::{
@@ -32,6 +32,7 @@ const WRONG_CREDENTIALS: &str = "Email or password is incorrect.";
 const NOT_ACTIVE: &str = "Your account is waiting for approval or has been disabled. \
                           Contact an administrator.";
 const PASSWORD_CHANGED: &str = "Password changed. Sign in with your new password.";
+const STEP_EXPIRED: &str = "Two-step sign-in timed out or had too many wrong codes. Sign in again.";
 
 #[query_params(error = bad_request)]
 pub struct LoginQuery {
@@ -51,7 +52,11 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
         return Err(see_other(href!(admin::dashboard).resolve(cx)).into());
     }
     let query = query_params::<LoginQuery>(cx)?;
-    let error = query.failed.is_some().then_some(WRONG_CREDENTIALS);
+    let error = match query.failed.as_deref() {
+        Some("expired") => Some(STEP_EXPIRED),
+        Some(_) => Some(WRONG_CREDENTIALS),
+        None => None,
+    };
     let notice = (query.notice.as_deref() == Some("password-changed")).then_some(PASSWORD_CHANGED);
     let app_name = state(cx).site.app_name.as_str();
 
@@ -67,10 +72,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
 #[route(POST)]
 pub async fn submit(cx: &Cx, Form(input): Form<LoginInput>) -> Result<Response> {
     match state(cx).auth.sign_in(&input.email, &input.password).await {
-        Ok(admin) => {
-            start_session(cx, &admin).await?;
-            navigate(cx, &href!(admin::dashboard).resolve(cx))
-        }
+        Ok(admin) => finish_sign_in(cx, &admin).await,
         Err(error) => failed(cx, &input.email, error).await,
     }
 }

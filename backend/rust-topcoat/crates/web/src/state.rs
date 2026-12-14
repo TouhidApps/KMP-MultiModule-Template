@@ -14,7 +14,7 @@ use app_domain::{
     audit::AuditService,
     auth::{
         AuthDeps, AuthService, EmailCodeService, PasswordResetService, ProfileService,
-        RegistrationService,
+        RegistrationService, TwoFactorRepository, TwoFactorService,
     },
     files::{FilesService, UrlSigner},
     jobs::JobsService,
@@ -29,7 +29,7 @@ use app_infrastructure::{
     postgres::{
         PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgFileRepository,
         PgJobRepository, PgOneTimeTokenRepository, PgRoleRepository, PgSessionRepository,
-        PgSettingsRepository, PgUserRepository,
+        PgSettingsRepository, PgTwoFactorRepository, PgUserRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -58,6 +58,7 @@ pub struct AppState {
     pub password_reset: Arc<PasswordResetService>,
     pub registration: Arc<RegistrationService>,
     pub profile: Arc<ProfileService>,
+    pub two_factor: Arc<TwoFactorService>,
     pub admins: Arc<AdminsService>,
     pub roles: Arc<RolesService>,
     pub users: Arc<UsersService>,
@@ -76,6 +77,8 @@ pub struct Features {
     pub settings: Arc<SettingsService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
+    /// Account data with no service of its own outside accounts.
+    pub two_factor: Arc<dyn TwoFactorRepository>,
     pub health: Arc<dyn HealthCheck>,
 }
 
@@ -91,6 +94,7 @@ impl AppState {
             password_reset: Arc::new(PasswordResetService::new(deps.clone())),
             registration: Arc::new(RegistrationService::new(deps.clone())),
             profile: Arc::new(ProfileService::new(deps.clone())),
+            two_factor: Arc::new(TwoFactorService::new(deps.clone(), features.two_factor)),
             roles: Arc::new(RolesService::new(
                 deps.roles.clone(),
                 deps.audit.clone(),
@@ -155,6 +159,7 @@ impl AppState {
                 Arc::new(job_catalog()),
                 clock,
             )),
+            two_factor: Arc::new(PgTwoFactorRepository::new(pool.clone())),
             health: Arc::new(pool.clone()),
         };
         Self::new(config.env, deps, features)

@@ -28,6 +28,12 @@ struct NavItem {
 /// A section is current on its own page and on every page below it, e.g.
 /// "Users" stays highlighted on `/admin/users/{id}`. The dashboard is the
 /// parent of every admin URL, so it only matches its own page (`exact`).
+/// Titles of signed-in pages that are not in the sidebar.
+fn unlisted_page_title(cx: &Cx) -> Option<&'static str> {
+    let profile = href!(app::admin::profile::index).resolve(cx);
+    is_current_section(uri(cx).path(), &profile, false).then_some("My profile")
+}
+
 fn is_current_section(path: &str, url: &str, exact: bool) -> bool {
     path == url || (!exact && path.starts_with(url) && path[url.len()..].starts_with('/'))
 }
@@ -80,7 +86,9 @@ pub async fn admin_shell(cx: &Cx, admin: &Admin, #[default] child: Child<'_>) ->
         .iter()
         .flat_map(|(_, items)| items)
         .find(|item| item.current)
-        .map_or(app.site.app_name.as_str(), |item| item.label);
+        .map(|item| item.label)
+        .or_else(|| unlisted_page_title(cx))
+        .unwrap_or(app.site.app_name.as_str());
 
     Ok(view! {
         document(title: title,

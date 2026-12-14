@@ -57,6 +57,7 @@ pub struct InMemory {
     pub storage: Arc<InMemoryStorage>,
     pub files: Arc<InMemoryFiles>,
     pub jobs: Arc<InMemoryJobs>,
+    pub two_factor: Arc<InMemoryTwoFactor>,
     pub hasher: Arc<PlainTextHasher>,
     pub mailer: Arc<RecordingMailer>,
     pub secrets: Arc<CountingSecrets>,
@@ -87,6 +88,7 @@ impl InMemory {
             storage: Arc::default(),
             files: Arc::default(),
             jobs: Arc::default(),
+            two_factor: Arc::default(),
             hasher: Arc::new(PlainTextHasher),
             mailer: Arc::default(),
             secrets: Arc::default(),
@@ -154,6 +156,11 @@ impl InMemory {
     #[must_use]
     pub fn admins_service(&self) -> AdminsService {
         AdminsService::new(self.auth_deps())
+    }
+
+    #[must_use]
+    pub fn two_factor_service(&self) -> crate::auth::TwoFactorService {
+        crate::auth::TwoFactorService::new(self.auth_deps(), self.two_factor.clone())
     }
 
     /// Jobs for the declared catalog.
@@ -1255,5 +1262,109 @@ impl JobRepository for InMemoryJobs {
             }),
         }
         Ok(())
+    }
+}
+
+/// The `admin_two_factor` and `admin_recovery_codes` tables.
+#[derive(Debug, Default)]
+pub struct InMemoryTwoFactor {
+    secrets: Mutex<Vec<crate::auth::TwoFactor>>,
+    /// (admin, hash, used)
+    codes: Mutex<Vec<(Uuid, [u8; 32], bool)>>,
+}
+
+#[async_trait]
+impl crate::auth::TwoFactorRepository for InMemoryTwoFactor {
+    async fn find(&self, admin_id: Uuid) -> AppResult<Option<crate::auth::TwoFactor>> {
+        Ok(self
+            .secrets
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|found| found.admin_id == admin_id)
+            .cloned())
+    }
+
+    async fn save_pending(&self, two_factor: &crate::auth::TwoFactor) -> AppResult<bool> {
+        let mut secrets = self.secrets.lock().expect("lock");
+        if secrets
+            .iter()
+            .any(|found| found.admin_id == two_factor.admin_id && found.enabled_at.is_some())
+        {
+            return Ok(false);
+        }
+        secrets.retain(|found| found.admin_id != two_factor.admin_id);
+        secrets.push(two_factor.clone());
+        Ok(true)
+    }
+
+    async fn enable(&self, admin_id: Uuid, at: DateTime<Utc>, step: i64) -> AppResult<bool> {
+        let mut secrets = self.secrets.lock().expect("lock");
+        let Some(found) = secrets
+            .iter_mut()
+            .find(|found| found.admin_id == admin_id && found.enabled_at.is_none())
+        else {
+            return Ok(false);
+        };
+        found.enabled_at = Some(at);
+        found.last_used_step = Some(step);
+        Ok(true)
+    }
+
+    async fn use_step(&self, admin_id: Uuid, step: i64) -> AppResult<bool> {
+        let mut secrets = self.secrets.lock().expect("lock");
+        let Some(found) = secrets.iter_mut().find(|found| {
+            found.admin_id == admin_id && found.last_used_step.is_none_or(|used| used < step)
+        }) else {
+            return Ok(false);
+        };
+        found.last_used_step = Some(step);
+        Ok(true)
+    }
+
+    async fn delete(&self, admin_id: Uuid) -> AppResult<()> {
+        self.secrets
+            .lock()
+            .expect("lock")
+            .retain(|found| found.admin_id != admin_id);
+        self.codes
+            .lock()
+            .expect("lock")
+            .retain(|(owner, _, _)| *owner != admin_id);
+        Ok(())
+    }
+
+    async fn replace_recovery_codes(&self, admin_id: Uuid, hashes: &[[u8; 32]]) -> AppResult<()> {
+        let mut codes = self.codes.lock().expect("lock");
+        codes.retain(|(owner, _, _)| *owner != admin_id);
+        codes.extend(hashes.iter().map(|hash| (admin_id, *hash, false)));
+        Ok(())
+    }
+
+    async fn use_recovery_code(
+        &self,
+        admin_id: Uuid,
+        hash: &[u8; 32],
+        _at: DateTime<Utc>,
+    ) -> AppResult<bool> {
+        let mut codes = self.codes.lock().expect("lock");
+        let Some(code) = codes
+            .iter_mut()
+            .find(|(owner, stored, used)| *owner == admin_id && stored == hash && !used)
+        else {
+            return Ok(false);
+        };
+        code.2 = true;
+        Ok(true)
+    }
+
+    async fn recovery_codes_left(&self, admin_id: Uuid) -> AppResult<u64> {
+        Ok(self
+            .codes
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|(owner, _, used)| *owner == admin_id && !used)
+            .count() as u64)
     }
 }

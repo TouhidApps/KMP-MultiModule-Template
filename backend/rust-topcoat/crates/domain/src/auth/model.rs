@@ -172,6 +172,8 @@ pub enum TokenPurpose {
     LoginCode,
     /// A link emailed to choose a new password.
     PasswordReset,
+    /// Held in a cookie between a correct password and the authenticator code.
+    SecondStep,
 }
 
 impl TokenPurpose {
@@ -180,6 +182,7 @@ impl TokenPurpose {
         match self {
             Self::LoginCode => "login_code",
             Self::PasswordReset => "password_reset",
+            Self::SecondStep => "second_step",
         }
     }
 }
@@ -190,6 +193,7 @@ impl FromStr for TokenPurpose {
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "login_code" => Ok(Self::LoginCode),
+            "second_step" => Ok(Self::SecondStep),
             "password_reset" => Ok(Self::PasswordReset),
             other => Err(AppError::internal(format!(
                 "unknown token purpose `{other}`"
@@ -243,5 +247,27 @@ mod tests {
         };
         assert!(fields.contains_key("password_confirmation"));
         assert!(good.validate().is_ok());
+    }
+}
+
+/// An admin's authenticator-app secret.
+#[derive(Clone, PartialEq, Eq)]
+pub struct TwoFactor {
+    pub admin_id: Uuid,
+    pub secret: Vec<u8>,
+    /// `None` while set-up waits for the first code.
+    pub enabled_at: Option<DateTime<Utc>>,
+    pub last_used_step: Option<i64>,
+    pub created_at: DateTime<Utc>,
+}
+
+impl fmt::Debug for TwoFactor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TwoFactor")
+            .field("admin_id", &self.admin_id)
+            .field("secret", &"<redacted>")
+            .field("enabled_at", &self.enabled_at)
+            .field("last_used_step", &self.last_used_step)
+            .finish_non_exhaustive()
     }
 }

@@ -22,6 +22,10 @@ async fn every_admin_reaches_their_profile_from_the_header() {
 
     assert!(dashboard.body.contains(r#"href="/admin/profile""#));
     assert_eq!(profile.status, StatusCode::OK);
+    assert!(
+        profile.body.contains("<title>My profile · "),
+        "a real tab title"
+    );
     for text in [
         "My profile",
         "Save name",

@@ -23,6 +23,8 @@ serde_json.workspace = true
 chrono.workspace = true
 uuid.workspace = true
 tracing.workspace = true
+qrcode.workspace = true
+base64.workspace = true
 
 [build-dependencies]
 # Downloads the standalone Tailwind CLI (checksum-verified). No Node.js needed.

@@ -57,6 +57,10 @@ sha2 = "0.10"
 hmac = "0.12"
 # Cron patterns for scheduled jobs.
 croner = "5"
+# TOTP two-step sign-in (RFC 6238 uses HMAC-SHA1).
+sha1 = "0.10"
+# QR codes for authenticator apps, drawn as SVG.
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 http = "1"
 
 [workspace.lints.rust]

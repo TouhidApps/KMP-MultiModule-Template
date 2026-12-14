@@ -57,6 +57,7 @@ async fn main() {
         settings: Arc::new(fakes.settings_service()),
         files: Arc::new(fakes.files_service()),
         jobs: Arc::new(fakes.jobs_service()),
+        two_factor: fakes.two_factor.clone(),
         health: Arc::new(AlwaysHealthy),
     };
     let state = AppState::new(AppEnv::Uat, deps, features).expect("state");

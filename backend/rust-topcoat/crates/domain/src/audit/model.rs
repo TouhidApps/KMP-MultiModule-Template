@@ -34,10 +34,14 @@ pub enum AuditAction {
     EmailChanged,
     PasswordChanged,
     OtherSessionsSignedOut,
+    TwoFactorEnabled,
+    TwoFactorDisabled,
+    RecoveryCodesRegenerated,
+    RecoveryCodeUsed,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 29] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -63,6 +67,10 @@ impl AuditAction {
         Self::EmailChanged,
         Self::PasswordChanged,
         Self::OtherSessionsSignedOut,
+        Self::TwoFactorEnabled,
+        Self::TwoFactorDisabled,
+        Self::RecoveryCodesRegenerated,
+        Self::RecoveryCodeUsed,
     ];
 
     /// The value stored in the database and used in filters.
@@ -94,6 +102,10 @@ impl AuditAction {
             Self::EmailChanged => "admin.email_changed",
             Self::PasswordChanged => "admin.password_changed",
             Self::OtherSessionsSignedOut => "admin.other_sessions_signed_out",
+            Self::TwoFactorEnabled => "admin.two_factor_enabled",
+            Self::TwoFactorDisabled => "admin.two_factor_disabled",
+            Self::RecoveryCodesRegenerated => "admin.recovery_codes_regenerated",
+            Self::RecoveryCodeUsed => "admin.recovery_code_used",
         }
     }
 
@@ -125,6 +137,10 @@ impl AuditAction {
             Self::EmailChanged => "Changed own email",
             Self::PasswordChanged => "Changed own password",
             Self::OtherSessionsSignedOut => "Signed out other sessions",
+            Self::TwoFactorEnabled => "Turned on two-step sign-in",
+            Self::TwoFactorDisabled => "Turned off two-step sign-in",
+            Self::RecoveryCodesRegenerated => "Made new recovery codes",
+            Self::RecoveryCodeUsed => "Signed in with a recovery code",
         }
     }
 }

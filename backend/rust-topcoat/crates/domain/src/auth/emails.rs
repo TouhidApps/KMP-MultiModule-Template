@@ -94,3 +94,29 @@ pub(crate) fn password_changed(site: &SiteConfig, to: &str) -> OutgoingEmail {
         ),
     }
 }
+
+pub(crate) fn two_factor_changed(site: &SiteConfig, to: &str, enabled: bool) -> OutgoingEmail {
+    let (state, detail) = if enabled {
+        (
+            "on",
+            "From now on, signing in also asks for a code from your authenticator app.",
+        )
+    } else {
+        (
+            "off",
+            "Signing in no longer asks for a code from your authenticator app.",
+        )
+    };
+    OutgoingEmail {
+        to: to.to_owned(),
+        subject: format!("{} admin: two-step sign-in is {state}", site.app_name),
+        body: format!(
+            "Two-step sign-in was turned {state} for your {app} admin account.\n\n\
+             {detail}\n\n\
+             If you did not do this, reset your password at once:\n\
+             {base}/auth/forgot-password\n",
+            app = site.app_name,
+            base = site.base_url,
+        ),
+    }
+}

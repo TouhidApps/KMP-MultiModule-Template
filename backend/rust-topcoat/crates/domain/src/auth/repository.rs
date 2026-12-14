@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::model::{
     Admin, AdminCredentials, AdminSession, AdminStatus, OneTimeToken, SessionKey, TokenPurpose,
+    TwoFactor,
 };
 use crate::shared::Email;
 
@@ -71,4 +72,30 @@ pub trait OneTimeTokenRepository: Send + Sync {
     async fn revoke_all(&self, admin_id: Uuid, purpose: TokenPurpose) -> AppResult<()>;
     /// Removes codes and links that expired before `before`. Returns how many.
     async fn delete_expired(&self, before: DateTime<Utc>) -> AppResult<u64>;
+}
+
+/// The `admin_two_factor` and `admin_recovery_codes` tables.
+#[async_trait]
+pub trait TwoFactorRepository: Send + Sync {
+    async fn find(&self, admin_id: Uuid) -> AppResult<Option<TwoFactor>>;
+    /// Stores a new secret waiting for its first code. Leaves an enabled
+    /// one untouched and returns `false`.
+    async fn save_pending(&self, two_factor: &TwoFactor) -> AppResult<bool>;
+    /// Turns a pending secret on, recording the step of its first code.
+    async fn enable(&self, admin_id: Uuid, at: DateTime<Utc>, step: i64) -> AppResult<bool>;
+    /// Records an accepted code's step, only if it is newer than the last
+    /// one. `false` when the code was already used (replay or race).
+    async fn use_step(&self, admin_id: Uuid, step: i64) -> AppResult<bool>;
+    /// Removes the secret and every recovery code.
+    async fn delete(&self, admin_id: Uuid) -> AppResult<()>;
+    /// Replaces every recovery code with these hashes.
+    async fn replace_recovery_codes(&self, admin_id: Uuid, hashes: &[[u8; 32]]) -> AppResult<()>;
+    /// Marks an unused recovery code used. `false` when none matches.
+    async fn use_recovery_code(
+        &self,
+        admin_id: Uuid,
+        hash: &[u8; 32],
+        at: DateTime<Utc>,
+    ) -> AppResult<bool>;
+    async fn recovery_codes_left(&self, admin_id: Uuid) -> AppResult<u64>;
 }
