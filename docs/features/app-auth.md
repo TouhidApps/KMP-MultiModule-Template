@@ -1,8 +1,6 @@
 # App user sign-in (API)
 
-Status: **in progress** (roadmap step 1.1). Email + password, emailed codes,
-tokens, sign out and account deletion are done; Google and Apple sign-in are
-next. Backend: `backend/rust-topcoat`.
+Status: **done** (roadmap step 1.1). Backend: `backend/rust-topcoat`.
 
 The KMP app signs its users in through this backend (not Supabase Auth), so
 one server owns users, devices, pushes and analytics.
@@ -18,6 +16,8 @@ app). Every response that carries tokens or the user has `Cache-Control: no-stor
 | POST | `/api/v1/auth/sign-in` | `{email, password}` | tokens |
 | POST | `/api/v1/auth/code` | `{email}` | `{sent: true, expiresInMinutes: 10}` |
 | POST | `/api/v1/auth/verify-code` | `{email, code}` | tokens; creates the account on first use |
+| POST | `/api/v1/auth/google` | `{idToken, nonce?}` | tokens |
+| POST | `/api/v1/auth/apple` | `{idToken, nonce?, name?}` | tokens |
 | POST | `/api/v1/auth/refresh` | `{refreshToken}` | a new pair of tokens |
 | POST | `/api/v1/auth/sign-out` | — (Bearer) | `{signedOut: true}`, always |
 | GET | `/api/v1/me` | — (Bearer) | the user |
@@ -43,6 +43,8 @@ Send the access token as `Authorization: Bearer <accessToken>`.
 | 400 | `bad_request` | body is not the expected JSON | bug: log it |
 | 401 | `invalid_credentials` | wrong email or password | show the message |
 | 401 | `invalid_code` | wrong, used or expired code (5 tries per code) | show the message |
+| 401 | `invalid_id_token` | the Google or Apple token did not check out | sign in again with the provider |
+| 404 | `provider_disabled` | no client id set for Google or Apple on this server | hide that button (or read remote config, step 1.3) |
 | 401 | `invalid_access_token` | missing, expired or revoked access token | refresh once, then sign in |
 | 401 | `invalid_refresh_token` | spent, revoked or expired refresh token | clear tokens, sign in |
 | 403 | `account_suspended` | an admin suspended the user (after the right password only) | show the message |
@@ -72,6 +74,21 @@ Send the access token as `Authorization: Bearer <accessToken>`.
   the password, or with an emailed code if the account has none. The row is
   deleted; tokens cascade; uploaded files keep existing with no owner
   (`files.user_id` is set to NULL). An email confirms it.
+- **Google and Apple:** the app signs in with the provider's SDK and sends
+  the **ID token** (never an access token). The server checks the RS256
+  signature against the provider's published keys (cached six hours, fetched
+  again when a token names an unknown key), the issuer, the audience (one of
+  `GOOGLE_CLIENT_IDS` / `APPLE_CLIENT_IDS`), expiry (one minute of leeway) and
+  the nonce: when the app sends `nonce`, the token must carry it or its
+  SHA-256 hex (Apple's convention); a token with a nonce needs one. The account
+  is found by the provider's user id (`app_user_identities`); otherwise the
+  account with the same **verified** email is linked (a password keeps
+  working); otherwise one is created. A token without a verified email
+  cannot create or link an account (`422`, field `idToken`).
+- Apple sends the person's name only to the app, on the first sign-in: send it
+  as `name` then. Apple "Hide my email" addresses are kept as they are.
+- Each environment has its own client ids (separate Firebase/Google Cloud
+  projects for UAT and PROD); leave a variable empty to turn that provider off.
 - The job `users.cleanup_tokens` (hourly, minute 37) deletes expired pairs
   and day-old codes. Spent refresh tokens are kept until they expire so reuse
   is still recognised.
@@ -79,9 +96,13 @@ Send the access token as `Authorization: Bearer <accessToken>`.
 ## Code
 
 - Domain: `crates/domain/src/users/account/` (`AccountService`, model,
-  repositories, emails, cleanup job).
+  repositories, `identity.rs` with `IdTokenVerifier`, emails, cleanup job).
+- ID tokens: `crates/infrastructure/src/id_tokens.rs` (`JwksIdTokenVerifier`;
+  its tests sign tokens with a throwaway RSA key made at run time).
 - PostgreSQL: `postgres/accounts.rs`,
-  `migrations/20260101000011_app_user_sign_in.sql`.
+  `migrations/20260101000011_app_user_sign_in.sql`,
+  `migrations/20260101000012_create_app_user_identities.sql`.
+- Settings: `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` (`.env*.example`).
 - Web: `crates/web/src/app/api/v1/auth.rs`, `app/api/v1/me.rs`; helpers in
   `http/api.rs` (`json_body`, `bearer_token`).
 - Tests: `users::account` unit tests, `app_accounts_tokens_and_codes_are_stored`
@@ -89,8 +110,6 @@ Send the access token as `Authorization: Bearer <accessToken>`.
 
 ## Next
 
-- Google and Apple sign-in: the app sends the provider's ID token; the server
-  checks its signature against the provider's public keys, the audience
-  (client ids per environment) and expiry, then links by verified email.
 - The KMP app's `feature/auth` on these endpoints, with tokens in
-  `core/security`'s secure storage.
+  `core/security`'s secure storage and one refresh at a time.
+- The admin user page (step 1.4): linked providers, sign-in history.

@@ -142,6 +142,17 @@ pub struct Config {
     /// `0` runs no jobs here: for web-only replicas when another process
     /// runs them. The scheduler runs whenever workers do.
     pub job_workers: u32,
+    pub sign_in: SignInProviders,
+}
+
+/// Client ids accepted as the audience of Google and Apple ID tokens. Empty
+/// turns that provider off. One per environment and platform.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SignInProviders {
+    /// `GOOGLE_CLIENT_IDS`: the Android, iOS and web OAuth client ids.
+    pub google_client_ids: Vec<String>,
+    /// `APPLE_CLIENT_IDS`: the iOS bundle id, and the Services ID for web.
+    pub apple_client_ids: Vec<String>,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -201,6 +212,11 @@ impl Config {
             },
         };
 
+        let sign_in = SignInProviders {
+            google_client_ids: list(&lookup, "GOOGLE_CLIENT_IDS"),
+            apple_client_ids: list(&lookup, "APPLE_CLIENT_IDS"),
+        };
+
         Ok(Self {
             env,
             database_url,
@@ -210,8 +226,20 @@ impl Config {
             mail,
             files,
             job_workers,
+            sign_in,
         })
     }
+}
+
+/// A comma-separated list; blanks dropped.
+fn list(lookup: &impl Fn(&str) -> Option<String>, key: &str) -> Vec<String> {
+    lookup(key)
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 fn non_empty(lookup: &impl Fn(&str) -> Option<String>, key: &str) -> Option<String> {
@@ -579,6 +607,25 @@ mod tests {
         assert_eq!(with("8"), Ok(8));
         assert!(with("33").is_err());
         assert!(with("many").is_err());
+    }
+
+    #[test]
+    fn sign_in_providers_are_off_until_client_ids_are_set() {
+        let mut pairs = BASE.to_vec();
+        assert_eq!(
+            Config::from_lookup(lookup(&pairs)).unwrap().sign_in,
+            SignInProviders::default()
+        );
+
+        pairs.push(("GOOGLE_CLIENT_IDS", " a.apps.googleusercontent.com , ,b "));
+        pairs.push(("APPLE_CLIENT_IDS", "bd.kmp.app"));
+        let sign_in = Config::from_lookup(lookup(&pairs)).unwrap().sign_in;
+
+        assert_eq!(
+            sign_in.google_client_ids,
+            vec!["a.apps.googleusercontent.com", "b"]
+        );
+        assert_eq!(sign_in.apple_client_ids, vec!["bd.kmp.app"]);
     }
 
     #[test]

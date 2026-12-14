@@ -9,6 +9,7 @@
 //! - [`telemetry`]: structured logging.
 
 pub mod db;
+pub mod id_tokens;
 pub mod mail;
 pub mod password;
 pub mod postgres;

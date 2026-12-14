@@ -8,7 +8,10 @@
 use app_core::error::AppError;
 use app_domain::users::{
     AppUser,
-    account::{ACCESS_TOKEN_MINUTES, CODE_MINUTES, IssuedTokens, SUSPENDED_MESSAGE, SignUp},
+    account::{
+        ACCESS_TOKEN_MINUTES, CODE_MINUTES, IdentityProvider, IssuedTokens, SUSPENDED_MESSAGE,
+        SignUp,
+    },
 };
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
@@ -99,6 +102,15 @@ struct EmailBody {
 struct VerifyCodeBody {
     email: String,
     code: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProviderBody {
+    id_token: String,
+    nonce: Option<String>,
+    /// Apple gives the name to the app only on the first sign-in.
+    name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -235,6 +247,54 @@ pub async fn verify_code(cx: &Cx, body: String) -> Result<Response> {
     }
     .await;
     issued(cx, StatusCode::OK, result)
+}
+
+async fn with_provider(cx: &Cx, provider: IdentityProvider, body: &str) -> Result<Response> {
+    let accounts = &state(cx).accounts;
+    if !accounts.provider_enabled(provider) {
+        return api_error_with(
+            StatusCode::NOT_FOUND,
+            "provider_disabled",
+            &format!("{} sign-in is not set up on this server.", provider.label()),
+        )
+        .into_response(cx);
+    }
+    let result = async {
+        let body: ProviderBody = json_body(body)?;
+        accounts
+            .sign_in_with(
+                provider,
+                &body.id_token,
+                body.nonce.as_deref(),
+                body.name.as_deref(),
+            )
+            .await
+            .map_err(|error| {
+                sign_in_error(
+                    error,
+                    (
+                        "invalid_id_token",
+                        "The sign-in with this provider could not be checked. Try again.",
+                    ),
+                )
+            })
+    }
+    .await;
+    issued(cx, StatusCode::OK, result)
+}
+
+/// `POST /api/v1/auth/google` `{idToken, nonce?}` → tokens. `404
+/// provider_disabled` unless `GOOGLE_CLIENT_IDS` is set.
+#[route(POST "./google")]
+pub async fn google(cx: &Cx, body: String) -> Result<Response> {
+    with_provider(cx, IdentityProvider::Google, &body).await
+}
+
+/// `POST /api/v1/auth/apple` `{idToken, nonce?, name?}` → tokens. `404
+/// provider_disabled` unless `APPLE_CLIENT_IDS` is set.
+#[route(POST "./apple")]
+pub async fn apple(cx: &Cx, body: String) -> Result<Response> {
+    with_provider(cx, IdentityProvider::Apple, &body).await
 }
 
 /// `POST /api/v1/auth/refresh` `{refreshToken}` → a new pair. The old refresh

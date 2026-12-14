@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::{
     emails,
+    identity::{IdTokenVerifier, IdentityProvider},
     model::{
         ACCESS_TOKEN_MINUTES, CODE_ATTEMPTS, CODE_MINUTES, EmailCode, IssuedTokens,
         REFRESH_TOKEN_DAYS, SignUp, TokenPair,
@@ -31,6 +32,7 @@ pub struct AccountDeps {
     pub hasher: Arc<dyn PasswordHasher>,
     pub mailer: Arc<dyn Mailer>,
     pub secrets: Arc<dyn SecretGenerator>,
+    pub id_tokens: Arc<dyn IdTokenVerifier>,
     pub clock: Arc<dyn Clock>,
     pub site: SiteConfig,
 }
@@ -154,6 +156,78 @@ impl AccountService {
                 created_at: self.deps.clock.now(),
             };
             self.deps.accounts.create(&user, None).await?;
+            user
+        };
+        if user.status != UserStatus::Active {
+            return Err(AppError::Forbidden);
+        }
+        self.issue(&user, Uuid::now_v7()).await
+    }
+
+    /// `false` when the server has no client id for `provider`.
+    #[must_use]
+    pub fn provider_enabled(&self, provider: IdentityProvider) -> bool {
+        self.deps.id_tokens.is_enabled(provider)
+    }
+
+    /// Signs in with a Google or Apple ID token. Finds the account by the
+    /// provider's user id; else links the account with the same verified
+    /// email; else creates one. `name` is what the app got from the provider
+    /// (Apple gives it only once, to the app).
+    pub async fn sign_in_with(
+        &self,
+        provider: IdentityProvider,
+        id_token: &str,
+        nonce: Option<&str>,
+        name: Option<&str>,
+    ) -> AppResult<IssuedTokens> {
+        let identity = self
+            .deps
+            .id_tokens
+            .verify(provider, id_token, nonce)
+            .await?;
+        let now = self.deps.clock.now();
+        let linked = self
+            .deps
+            .accounts
+            .find_by_identity(provider, &identity.subject)
+            .await?;
+        let user = if let Some(found) = linked {
+            found.user
+        } else {
+            let email = identity
+                .email
+                .as_deref()
+                .filter(|_| identity.email_verified)
+                .map(Email::parse)
+                .transpose()?
+                .ok_or_else(|| {
+                    AppError::field(
+                        "idToken",
+                        "This account has no verified email. Use another way to sign in.",
+                    )
+                })?;
+            let existing = self.deps.accounts.find_credentials(email.as_str()).await?;
+            let user = if let Some(found) = existing {
+                found.user
+            } else {
+                // A name too long is dropped rather than refusing the sign-in.
+                let name =
+                    SignUp::clean_name(name.or(identity.name.as_deref())).unwrap_or_default();
+                let user = AppUser {
+                    id: Uuid::now_v7(),
+                    email: email.as_str().to_owned(),
+                    name,
+                    status: UserStatus::Active,
+                    created_at: now,
+                };
+                self.deps.accounts.create(&user, None).await?;
+                user
+            };
+            self.deps
+                .accounts
+                .link_identity(user.id, provider, &identity.subject, now)
+                .await?;
             user
         };
         if user.status != UserStatus::Active {
@@ -546,6 +620,94 @@ mod tests {
         assert!(service.authenticate(&phone.access_token).await.is_err());
         assert!(service.refresh(&phone.refresh_token).await.is_err());
         assert!(service.authenticate(&tablet.access_token).await.is_ok());
+    }
+
+    fn google(subject: &str, email: &str, verified: bool) -> String {
+        crate::testing::FakeIdTokens::token(IdentityProvider::Google, subject, email, verified)
+    }
+
+    #[tokio::test]
+    async fn google_sign_in_creates_finds_and_links_accounts() {
+        let (fakes, service) = setup();
+        let existing = register(&service, "ada@example.com").await;
+
+        let new = service
+            .sign_in_with(
+                IdentityProvider::Google,
+                &google("g-1", "New@Example.com", true),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        let again = service
+            .sign_in_with(
+                IdentityProvider::Google,
+                &google("g-1", "changed@example.com", true),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        let linked = service
+            .sign_in_with(
+                IdentityProvider::Google,
+                &google("g-2", "ada@example.com", true),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        let unverified = service
+            .sign_in_with(
+                IdentityProvider::Google,
+                &google("g-3", "other@example.com", false),
+                None,
+                None,
+            )
+            .await
+            .unwrap_err();
+        let forged = service
+            .sign_in_with(IdentityProvider::Google, "forged", None, None)
+            .await
+            .unwrap_err();
+
+        assert_eq!(new.user.email, "new@example.com");
+        assert_eq!(again.user.id, new.user.id, "found by subject, not email");
+        assert_eq!(linked.user.id, existing.user.id, "linked by verified email");
+        assert_eq!(field_of(&unverified), "idToken");
+        assert_eq!(field_of(&forged), "unauthorized");
+        assert!(
+            service
+                .sign_in("ada@example.com", "app password 1")
+                .await
+                .is_ok(),
+            "the password still works after linking"
+        );
+        assert_eq!(fakes.accounts.identities().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn apple_sign_in_keeps_the_name_the_app_sends_once() {
+        let (_, service) = setup();
+        let token = crate::testing::FakeIdTokens::token(
+            IdentityProvider::Apple,
+            "a-1",
+            "relay@privaterelay.appleid.com",
+            true,
+        );
+
+        let first = service
+            .sign_in_with(IdentityProvider::Apple, &token, None, Some(" Ada "))
+            .await
+            .unwrap();
+        let later = service
+            .sign_in_with(IdentityProvider::Apple, &token, None, None)
+            .await
+            .unwrap();
+
+        assert_eq!(first.user.name.as_deref(), Some("Ada"));
+        assert_eq!(later.user.name.as_deref(), Some("Ada"));
     }
 
     #[tokio::test]

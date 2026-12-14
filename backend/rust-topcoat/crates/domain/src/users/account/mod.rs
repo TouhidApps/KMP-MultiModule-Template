@@ -4,11 +4,13 @@
 
 mod cleanup;
 mod emails;
+mod identity;
 mod model;
 mod repository;
 mod service;
 
 pub use cleanup::{CleanupAppTokens, TOKENS_CLEANUP, TOKENS_CLEANUP_HOURLY};
+pub use identity::{IdTokenVerifier, IdentityProvider, VerifiedIdentity};
 pub use model::{
     ACCESS_TOKEN_MINUTES, AccountCredentials, CODE_ATTEMPTS, CODE_MINUTES, EmailCode, IssuedTokens,
     MIN_PASSWORD_CHARS, REFRESH_TOKEN_DAYS, SUSPENDED_MESSAGE, SignUp, TokenPair,

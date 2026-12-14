@@ -305,3 +305,46 @@ async fn suspended_users_are_told_after_the_right_password() {
     assert_eq!(response.status, StatusCode::FORBIDDEN);
     assert_eq!(text(&response.json(), "/error/code"), "account_suspended");
 }
+
+#[tokio::test]
+async fn google_and_apple_id_tokens_sign_in() {
+    use app_domain::{testing::FakeIdTokens, users::account::IdentityProvider};
+
+    let app = TestApp::new().await;
+    let google = FakeIdTokens::token(IdentityProvider::Google, "g-1", "ada@example.com", true);
+    let apple = FakeIdTokens::token(IdentityProvider::Apple, "a-1", "ada@example.com", true);
+
+    let first = app
+        .api(
+            Method::POST,
+            "/api/v1/auth/google",
+            Some(&json!({"idToken": google})),
+            None,
+        )
+        .await;
+    let linked = app
+        .api(
+            Method::POST,
+            "/api/v1/auth/apple",
+            Some(&json!({"idToken": apple, "name": "Ada"})),
+            None,
+        )
+        .await;
+    let forged = app
+        .api(
+            Method::POST,
+            "/api/v1/auth/google",
+            Some(&json!({"idToken": "forged"})),
+            None,
+        )
+        .await;
+
+    assert_eq!(first.status, StatusCode::OK, "{}", first.body);
+    assert_eq!(
+        text(&first.json(), "/data/user/id"),
+        text(&linked.json(), "/data/user/id"),
+        "one person, two providers, one account"
+    );
+    assert_eq!(forged.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(text(&forged.json(), "/error/code"), "invalid_id_token");
+}

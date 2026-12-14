@@ -5,7 +5,7 @@ use app_domain::users::{
     AppUser,
     account::{
         AccountCredentials, AccountRepository, AppCodeRepository, AppTokenRepository, EmailCode,
-        TokenPair,
+        IdentityProvider, TokenPair,
     },
 };
 use async_trait::async_trait;
@@ -92,6 +92,43 @@ impl AccountRepository for PgAccountRepository {
         .bind(user.status.as_str())
         .bind(user.created_at)
         .bind(password_hash)
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn find_by_identity(
+        &self,
+        provider: IdentityProvider,
+        subject: &str,
+    ) -> AppResult<Option<AccountCredentials>> {
+        let row: Option<CredentialsRow> = sqlx::query_as(credentials!(
+            "id = (SELECT user_id FROM app_user_identities WHERE provider = $1 AND subject = $2)"
+        ))
+        .bind(provider.as_str())
+        .bind(subject)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_error)?;
+        row.map(CredentialsRow::into_credentials).transpose()
+    }
+
+    async fn link_identity(
+        &self,
+        user_id: Uuid,
+        provider: IdentityProvider,
+        subject: &str,
+        at: DateTime<Utc>,
+    ) -> AppResult<()> {
+        sqlx::query(
+            "INSERT INTO app_user_identities (provider, subject, user_id, created_at) \
+             VALUES ($1, $2, $3, $4) ON CONFLICT (provider, subject) DO NOTHING",
+        )
+        .bind(provider.as_str())
+        .bind(subject)
+        .bind(user_id)
+        .bind(at)
         .execute(&self.pool)
         .await
         .map_err(db_error)?;

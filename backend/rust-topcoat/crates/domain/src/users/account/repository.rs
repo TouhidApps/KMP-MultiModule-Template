@@ -3,7 +3,10 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use super::model::{AccountCredentials, EmailCode, TokenPair};
+use super::{
+    identity::IdentityProvider,
+    model::{AccountCredentials, EmailCode, TokenPair},
+};
 use crate::users::AppUser;
 
 /// App users as accounts: sign-up, credentials, deletion.
@@ -14,6 +17,21 @@ pub trait AccountRepository: Send + Sync {
     async fn find_credentials_by_id(&self, id: Uuid) -> AppResult<Option<AccountCredentials>>;
     /// Fails with `conflict` when the email is taken.
     async fn create(&self, user: &AppUser, password_hash: Option<&str>) -> AppResult<()>;
+    /// The account linked to a provider's user id.
+    async fn find_by_identity(
+        &self,
+        provider: IdentityProvider,
+        subject: &str,
+    ) -> AppResult<Option<AccountCredentials>>;
+    /// Links a provider's user id to an account. Linking the same pair again
+    /// does nothing.
+    async fn link_identity(
+        &self,
+        user_id: Uuid,
+        provider: IdentityProvider,
+        subject: &str,
+        at: DateTime<Utc>,
+    ) -> AppResult<()>;
     async fn record_sign_in(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<()>;
     /// Deletes the account and, through the database, its tokens. `false`
     /// when it did not exist.

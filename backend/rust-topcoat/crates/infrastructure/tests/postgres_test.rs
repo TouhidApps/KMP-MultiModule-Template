@@ -693,7 +693,10 @@ async fn two_step_sign_in_secrets_codes_and_tokens_are_stored(pool: PgPool) {
 async fn app_accounts_tokens_and_codes_are_stored(pool: PgPool) {
     use app_domain::users::{
         AppUser,
-        account::{AccountRepository, AppCodeRepository, AppTokenRepository, EmailCode, TokenPair},
+        account::{
+            AccountRepository, AppCodeRepository, AppTokenRepository, EmailCode, IdentityProvider,
+            TokenPair,
+        },
     };
     use app_infrastructure::postgres::{
         PgAccountRepository, PgAppCodeRepository, PgAppTokenRepository,
@@ -807,10 +810,39 @@ async fn app_accounts_tokens_and_codes_are_stored(pool: PgPool) {
             .is_none()
     );
 
+    accounts
+        .link_identity(user.id, IdentityProvider::Google, "g-1", now())
+        .await
+        .unwrap();
+    accounts
+        .link_identity(user.id, IdentityProvider::Google, "g-1", now())
+        .await
+        .unwrap();
+    let by_identity = accounts
+        .find_by_identity(IdentityProvider::Google, "g-1")
+        .await
+        .unwrap();
+    assert_eq!(by_identity.map(|found| found.user.id), Some(user.id));
+    assert!(
+        accounts
+            .find_by_identity(IdentityProvider::Apple, "g-1")
+            .await
+            .unwrap()
+            .is_none()
+    );
+
     assert!(accounts.delete(user.id).await.unwrap());
     assert!(
         tokens.find_by_refresh(&[2; 32]).await.unwrap().is_none(),
         "tokens cascade"
+    );
+    assert!(
+        accounts
+            .find_by_identity(IdentityProvider::Google, "g-1")
+            .await
+            .unwrap()
+            .is_none(),
+        "identities cascade"
     );
     assert_eq!(
         tokens

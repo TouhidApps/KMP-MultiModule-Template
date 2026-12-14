@@ -27,6 +27,7 @@ use app_domain::{
 };
 use app_infrastructure::{
     db::{self, Pool},
+    id_tokens::JwksIdTokenVerifier,
     mail,
     password::Argon2Hasher,
     postgres::{
@@ -151,6 +152,7 @@ impl AppState {
                 hasher: Arc::new(Argon2Hasher),
                 mailer,
                 secrets: Arc::new(OsSecrets),
+                id_tokens: Arc::new(JwksIdTokenVerifier::new(&config.sign_in)?),
                 clock: clock.clone(),
                 site: config.site.clone(),
             })?),

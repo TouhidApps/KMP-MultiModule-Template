@@ -40,7 +40,8 @@ use crate::{
         AppUser, UserFilter, UserRepository, UserStats, UserStatus, UsersService,
         account::{
             AccountCredentials, AccountDeps, AccountRepository, AccountService, AppCodeRepository,
-            AppTokenRepository, EmailCode, TokenPair,
+            AppTokenRepository, EmailCode, IdTokenVerifier, IdentityProvider, TokenPair,
+            VerifiedIdentity,
         },
     },
 };
@@ -95,6 +96,7 @@ impl InMemory {
             accounts: Arc::new(InMemoryAccounts {
                 users: users.clone(),
                 passwords: Mutex::default(),
+                identities: Mutex::default(),
             }),
             app_tokens: Arc::default(),
             app_codes: Arc::default(),
@@ -184,6 +186,7 @@ impl InMemory {
             hasher: self.hasher.clone(),
             mailer: self.mailer.clone(),
             secrets: self.secrets.clone(),
+            id_tokens: Arc::new(FakeIdTokens),
             clock: self.clock(),
             site: self.site.clone(),
         }
@@ -1410,9 +1413,16 @@ impl crate::auth::TwoFactorRepository for InMemoryTwoFactor {
 pub struct InMemoryAccounts {
     users: Arc<InMemoryUsers>,
     passwords: Mutex<HashMap<Uuid, String>>,
+    identities: Mutex<Vec<(IdentityProvider, String, Uuid)>>,
 }
 
 impl InMemoryAccounts {
+    /// `(provider, subject, user id)` of every linked identity.
+    #[must_use]
+    pub fn identities(&self) -> Vec<(IdentityProvider, String, Uuid)> {
+        self.identities.lock().expect("lock").clone()
+    }
+
     fn credentials(&self, user: AppUser) -> AccountCredentials {
         let password_hash = self.passwords.lock().expect("lock").get(&user.id).cloned();
         AccountCredentials {
@@ -1456,6 +1466,41 @@ impl AccountRepository for InMemoryAccounts {
         Ok(())
     }
 
+    async fn find_by_identity(
+        &self,
+        provider: IdentityProvider,
+        subject: &str,
+    ) -> AppResult<Option<AccountCredentials>> {
+        let user_id = self
+            .identities
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|(p, s, _)| *p == provider && s == subject)
+            .map(|(_, _, id)| *id);
+        match user_id {
+            Some(id) => self.find_credentials_by_id(id).await,
+            None => Ok(None),
+        }
+    }
+
+    async fn link_identity(
+        &self,
+        user_id: Uuid,
+        provider: IdentityProvider,
+        subject: &str,
+        _at: DateTime<Utc>,
+    ) -> AppResult<()> {
+        let mut identities = self.identities.lock().expect("lock");
+        if !identities
+            .iter()
+            .any(|(p, s, _)| *p == provider && s == subject)
+        {
+            identities.push((provider, subject.to_owned(), user_id));
+        }
+        Ok(())
+    }
+
     async fn record_sign_in(&self, _id: Uuid, _at: DateTime<Utc>) -> AppResult<()> {
         Ok(())
     }
@@ -1465,6 +1510,10 @@ impl AccountRepository for InMemoryAccounts {
         let before = users.len();
         users.retain(|user| user.id != id);
         self.passwords.lock().expect("lock").remove(&id);
+        self.identities
+            .lock()
+            .expect("lock")
+            .retain(|(_, _, user)| *user != id);
         Ok(users.len() < before)
     }
 }
@@ -1612,5 +1661,44 @@ impl AppCodeRepository for InMemoryAppCodes {
         let count = codes.len();
         codes.retain(|(code, _)| code.expires_at >= before);
         Ok((count - codes.len()) as u64)
+    }
+}
+
+/// Accepts tokens made by [`FakeIdTokens::token`]; refuses everything else.
+pub struct FakeIdTokens;
+
+impl FakeIdTokens {
+    /// `fake:<provider>:<subject>:<email>:<verified>`.
+    #[must_use]
+    pub fn token(provider: IdentityProvider, subject: &str, email: &str, verified: bool) -> String {
+        format!("fake:{provider}:{subject}:{email}:{verified}")
+    }
+}
+
+#[async_trait]
+impl IdTokenVerifier for FakeIdTokens {
+    fn is_enabled(&self, _provider: IdentityProvider) -> bool {
+        true
+    }
+
+    async fn verify(
+        &self,
+        provider: IdentityProvider,
+        id_token: &str,
+        _nonce: Option<&str>,
+    ) -> AppResult<VerifiedIdentity> {
+        let parts: Vec<&str> = id_token.split(':').collect();
+        match parts.as_slice() {
+            ["fake", p, subject, email, verified] if *p == provider.as_str() => {
+                Ok(VerifiedIdentity {
+                    provider,
+                    subject: (*subject).to_owned(),
+                    email: Some(email.to_lowercase()),
+                    email_verified: *verified == "true",
+                    name: None,
+                })
+            }
+            _ => Err(AppError::Unauthorized),
+        }
     }
 }
