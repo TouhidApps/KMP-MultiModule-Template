@@ -1,0 +1,209 @@
+# Template roadmap: enterprise admin panel, landing page and app platform
+
+Status: **plan, not started** (written 2026-12-15). Update the checkboxes and the
+"Status" column as steps land, so the next person or AI session knows where to resume.
+
+## 1. Goal
+
+Make this repository a starting point for large projects: one KMP app (Android, iOS,
+Desktop, Web), one backend with an admin panel, and one SEO-friendly landing page. A team
+should be able to copy it, switch modules on or off, rename the brand, and ship.
+
+The feature list comes from a production app (the "reference project", PHP + MySQL +
+jQuery admin, Gradle KMP app). We take **concepts, not code**: every feature below was
+checked for "would most projects need this?". Project-specific features are listed in
+section 7 and are deliberately left out.
+
+## 2. Technology mapping (reference project → this template)
+
+| Concern | Reference project | This template | Why |
+|---|---|---|---|
+| App build | Gradle | **Amper** (`./kotlin`), `libs.versions.toml` | Already the template's toolchain |
+| App architecture | Multi-module, Clean, BaseViewModel | Same, plus Contract-based **MVI**, Navigation 3, Koin | `kmp-clean-architecture`, `kmp-feature-scaffold` |
+| Backend | PHP 8, hand-rolled router, `v1`/`v2` folders | **Rust**, Topcoat, Cargo crates `core → domain → infrastructure → web` | Type-safe, one binary, scales horizontally |
+| Database | MySQL, dated `.sql` files | **PostgreSQL** + SQLx, plain `.sql` migrations run at startup | JSONB, partial indexes, `SKIP LOCKED` queues |
+| Admin UI | jQuery + Bootstrap, JSON calls | **Server-rendered Topcoat + htmx + Tailwind** | No SPA build, works without JS for reads |
+| Landing page | PHP templates | Topcoat `app/_site/` route group | Same binary, SSR, fast first paint |
+| Translated content | `title_en` / `title_bn` columns | **`jsonb` per field** `{"en": "...", "bn": "..."}`, locales listed in config | Works for any number of languages |
+| Cron | `cron.php` every minute | **Scheduler inside the server**, guarded by a Postgres advisory lock | Only one instance runs jobs, no OS cron |
+| Background work | Inline in requests | **`jobs` table** worked with `FOR UPDATE SKIP LOCKED` | Retries, back-off, visible in the admin |
+| Uploads | `uploads/` folder | **`FileStorage` trait**: local disk (dev) or S3-compatible (UAT/PROD) | Stateless servers |
+| Push | Firebase Admin PHP | **FCM HTTP v1** from Rust (service-account JSON from env) | No PHP SDK |
+| Blue/green release | `releaseRouter` + `v1`/`v2` slots | Docker image + health check + rolling deploy (documented, not built) | Belongs to the platform, not the app |
+| API docs | `help.md` | **OpenAPI** file generated from the routes, served at `/api/docs` in UAT only | Machine-readable, kept in sync by a test |
+| Environments | `deploy-env/{local,uat,production}` | `APP_ENV=uat|prod` (backend), `config/{uat,prod}` (app) | Already in place |
+
+## 3. Architecture rules for every new module
+
+These keep the template modular and manageable by people as it grows.
+
+**Backend (one feature = one folder in each layer):**
+
+```
+crates/domain/src/<feature>/        model.rs, repository.rs (traits), service.rs (+ unit tests with fakes)
+crates/infrastructure/src/<feature>/ Postgres repository, external clients
+crates/web/src/app/admin/<feature>/  admin pages (htmx)
+crates/web/src/app/api/v1/<feature>/ JSON for the app
+migrations/<timestamp>_<feature>_*.sql
+docs/features/<feature>.md          what it does, tables, routes, permissions, config keys
+```
+
+- Features never import each other. Shared types go to `domain/src/shared`.
+- Every admin page declares a **permission** (`<feature>.view`, `<feature>.manage`); see step 0.2.
+- Every write goes through a domain service and writes an **audit log** entry.
+- Every list is **cursor-paginated** with htmx infinite scroll (`ui::table`).
+- Each feature registers its admin nav entry, permissions and scheduled jobs in **one
+  `register()` function**, so removing a feature means deleting its folders and one line.
+- Optional modules sit behind a Cargo feature (`--features ads,ai`), off by default.
+
+**App:** `feature/<name>` with `data / domain / presentation / di`, tests first. Core
+modules follow the map in `.claude/skills/kmp-clean-architecture/SKILL.md` section 2b.
+
+**API contract:** `/api/v1`, envelope `{"data", "error": {"code", "message", "fields"}}`,
+camelCase, string IDs, ISO-8601 UTC, cursor pagination `{data, nextCursor}`.
+
+## 4. Phases
+
+Each step is one pull request, built test-first, and ends with its `docs/features/*.md`
+page. Work top to bottom: later phases depend on earlier ones.
+
+### Phase 0: Foundation (everything else builds on this)
+
+| # | Step | What | Status |
+|---|---|---|---|
+| 0.1 | Commit current work | Review and merge `chore/template-hardening` (incl. untracked `backend/`) | ☐ |
+| 0.2 | Roles and permissions | Replace fixed roles with a **permission matrix**: roles table, role → permissions, editable on `/admin/roles`; Owner role cannot be removed or locked out | ☐ |
+| 0.3 | Module registry | `register()` per feature: nav item, permissions, jobs; sidebar built from it | ☐ |
+| 0.4 | Settings store | Typed key-value settings (`bool/int/string/json/date`), grouped, edited on `/admin/settings`, cached in memory with a version number | ☐ |
+| 0.5 | Translated content | `Localized` type (`jsonb`), locale list in config, admin form widget with a tab per language | ☐ |
+| 0.6 | Files | `FileStorage` trait (local, S3-compatible), signed URLs for private files, image size and type checks | ☐ |
+| 0.7 | Jobs and scheduler | `jobs` table + worker loop, cron-style schedules, advisory lock, retry with back-off, `/admin/jobs` page | ☐ |
+| 0.8 | Admin profile | Change own name, email and password; sign out other sessions; optional **TOTP 2FA** | ☐ |
+
+### Phase 1: App platform API (what every mobile app needs from its backend)
+
+| # | Step | What | Status |
+|---|---|---|---|
+| 1.1 | App user auth | Email + password, email code, Google and Apple ID-token sign-in, short-lived access token + rotating refresh token, sign out, **delete account** (store requirement) | ☐ |
+| 1.2 | Devices | Register device (platform, app version, build, locale, FCM token), last seen; admin device list | ☐ |
+| 1.3 | Remote config | `GET /api/v1/app/config`: public settings + **feature switches** + app status (maintenance, soft/force update) in one call, per platform and environment | ☐ |
+| 1.4 | Users admin | Extend `/admin/users`: profile, devices, login history, suspend/reactivate, export CSV | ☐ |
+
+### Phase 2: Content (admin edits, app and website read)
+
+| # | Step | What | Status |
+|---|---|---|---|
+| 2.1 | Pages (CMS) | Slug, translated title and body (Markdown), published flag; Privacy, Terms and About seeded; **versioned legal pages** with re-acceptance (`kmp-legal-consent`) | ☐ |
+| 2.2 | FAQs | Translated Q&A, sort order, active flag, CSV import with preview; shown in the app and on the landing page | ☐ |
+| 2.3 | Notices | In-app announcements: translated title/body, image, start/end time, severity (info, warning, critical) | ☐ |
+| 2.4 | Promo banners | Image, link, position, priority, platform target, start/end, click count | ☐ |
+| 2.5 | Media library | Upload, browse, reuse images across pages, notices, banners and pushes | ☐ |
+
+### Phase 3: Engagement
+
+| # | Step | What | Status |
+|---|---|---|---|
+| 3.1 | Push notifications | Compose (translated), target all / platform / user / locale / topic, schedule, **test send to one device**, tap action (open screen, web link, store update), sent → delivered → opened stats (`kmp-push-notifications`) | ☐ |
+| 3.2 | Push templates | Reusable message templates | ☐ |
+| 3.3 | Notification inbox API | Per-user list (latest 30), read / read-all, unread count for the badge | ☐ |
+| 3.4 | Email templates | Admin-editable transactional emails (sign-in code, reset, welcome) with preview | ☐ |
+
+### Phase 4: Support
+
+| # | Step | What | Status |
+|---|---|---|---|
+| 4.1 | Feedback | From app and website: category, message, optional screenshot, device info; admin status workflow (new → in progress → resolved) and private notes | ☐ |
+| 4.2 | Contact form | Landing page form → feedback, with rate limit and honeypot (no CAPTCHA vendor by default) | ☐ |
+
+### Phase 5: Observability and operations
+
+| # | Step | What | Status |
+|---|---|---|---|
+| 5.1 | App error monitor | `POST /api/v1/app-errors` (batched, PII-masked); grouped by fingerprint, counts per platform/version, spike and daily e-mail alerts, kill switch in the response (`kmp-analytics-logging`) | ☐ |
+| 5.2 | Server error log | Errors stored in Postgres (not files), grouped, linked to request ID | ☐ |
+| 5.3 | Third-party call log | Every outgoing call (FCM, email, OAuth) with provider, duration, status and error | ☐ |
+| 5.4 | App analytics | Events (`screen_view`, `ui_click`, business events) batched from the app; dashboard: active users, top screens, platform and version split | ☐ |
+| 5.5 | Web analytics | Privacy-friendly page views, sessions, referrer and UTM source, CTA clicks; no third-party script; respects cookie consent | ☐ |
+| 5.6 | Login analytics | Admin and app-user sign-ins: success/fail, method, IP, device; funnel for sign-up | ☐ |
+| 5.7 | Rate limits | Per IP / device / user limits on the API, a page showing top callers and blocked requests | ☐ |
+| 5.8 | System health | DB size per table, connection pool, job queue depth, last backup, FCM and SMTP checks, app version | ☐ |
+| 5.9 | Backups | Scheduled `pg_dump` to file storage with retention, list and restore notes; download only for Owner | ☐ |
+| 5.10 | Dashboard v2 | KPIs from the modules above, each card hidden when its module is off or the admin lacks permission | ☐ |
+
+### Phase 6: SEO landing page
+
+| # | Step | What | Status |
+|---|---|---|---|
+| 6.1 | Content from admin | Hero, features, screenshots, how-it-works and FAQ edited in the admin (settings + pages + FAQs) | ☐ |
+| 6.2 | Languages | `/{locale}/...` URLs, `hreflang`, language switcher | ☐ |
+| 6.3 | Metadata | Title/description per page, canonical, Open Graph and Twitter cards, OG image, **JSON-LD** (`Organization`, `MobileApplication`, `FAQPage`) | ☐ |
+| 6.4 | Crawl files | `sitemap.xml` from published pages and locales, `robots.txt`, `site.webmanifest`, optional `app-ads.txt` | ☐ |
+| 6.5 | Consent | Cookie banner (reject by default for non-essential), stored choice | ☐ |
+| 6.6 | Quality gates | Tests for meta tags, one `h1`, alt text, no render-blocking JS; size budget for CSS and JS | ☐ |
+
+### Phase 7: Mobile app (KMP, Amper)
+
+| # | Step | What | Status |
+|---|---|---|---|
+| 7.1 | `core/network` auth | Token storage in `core/security`, refresh-token rotation, 401 → refresh → retry once | ☐ |
+| 7.2 | `feature/auth` | Sign in, sign up, email code, forgot password, Google/Apple sign-in, legal consent checkbox | ☐ |
+| 7.3 | `feature/user` | Profile, photo upload, change email/password, delete account | ☐ |
+| 7.4 | Remote config | `AppConfigRepository` in `core`, feature switches hide entry points; replaces the separate app-status call | ☐ |
+| 7.5 | Device registration | Send device info and FCM token at start and on token change | ☐ |
+| 7.6 | `feature/notification` | Inbox from 3.3, badge, push tap deep links | ☐ |
+| 7.7 | `feature/notice` + banner slot | Notices list/detail; `PromoBanner` composable in `core/ui` | ☐ |
+| 7.8 | `feature/help` | FAQs + feedback form with screenshot | ☐ |
+| 7.9 | Offline cache | JSON cache with stale-while-revalidate for read APIs; network-state banner | ☐ |
+| 7.10 | Error tracking + analytics | Queue on device, batch upload, PII mask, honour kill switch | ☐ |
+| 7.11 | Shared dialogs | Confirm (danger tone for delete), info and choice dialogs in `core/ui` | ☐ |
+
+### Phase 8: Optional modules (off by default)
+
+| # | Step | What | Status |
+|---|---|---|---|
+| 8.1 | Ads | Ad unit IDs and frequency rules in remote config, consent (UMP), report page; `core/ads` in the app | ☐ |
+| 8.2 | AI proxy | Provider-agnostic `/api/v1/ai` (keys stay on the server), per-user rate limit, usage and cost log, admin knowledge base | ☐ |
+
+### Phase 9: Delivery
+
+| # | Step | What | Status |
+|---|---|---|---|
+| 9.1 | Backend CI | `cargo fmt`, `clippy`, tests against a Postgres service in `.github/workflows` | ☐ |
+| 9.2 | OpenAPI | Generated spec + a test that fails when a route is missing from it | ☐ |
+| 9.3 | Deploy guide | Docker image, env vars per environment, rolling/blue-green deploy, migrations, backups | ☐ |
+| 9.4 | Rename guide | Script or checklist to rename brand, package and bundle IDs for a new project | ☐ |
+
+## 5. Already in the template
+
+Backend (`backend/rust-topcoat`): admin sign-in (password, email code), forgot/reset
+password, registration with approval, admins list, app users list with suspend, audit
+log, maintenance + soft/force update (`/api/v1/app/status`), landing, privacy, terms,
+robots, sitemap, health check, mobile-first UI.
+
+App: `feature/appStatus`, `about`, `home`, `language`, `more`, `notification`,
+`settings`, `alertWelcome`, `flowers` (example); `core/common`, `database`, `firebase`,
+`network`, `preferences`, `ui`; UAT/PROD config; CI.
+
+## 6. Documentation to keep
+
+| File | Content |
+|---|---|
+| `docs/ROADMAP.md` | This plan and its status |
+| `docs/features/<feature>.md` | One page per feature: purpose, tables, API routes, admin pages, permissions, settings keys, app screens, how to remove it |
+| `docs/guides/add-backend-module.md` | Step-by-step for a new admin/API module (written in 0.3) |
+| `docs/guides/add-app-feature.md` | Pointer to `kmp-feature-scaffold` plus project specifics |
+| `backend/rust-topcoat/README.md` | Run, layout, routes (kept short; links to `docs/`) |
+| `CLAUDE.md` | Points AI sessions to `docs/ROADMAP.md` and `docs/features/` |
+
+## 7. Reference features left out, and why
+
+| Feature | Decision |
+|---|---|
+| Shop, store, products, orders, merchants, shop verification | Domain-specific (e-commerce). A project adds it as its own feature module. |
+| Deals, trending, explore, comics, comic studio, games and leaderboards, driving guide, money manager, Ramadan, metro card/fare/map | Specific to the reference app |
+| Community chat, people chat, messenger and their reports | Large and product-specific; also built on Firestore, which the template avoids |
+| Service alerts | Covered by **Notices** with a severity |
+| Home tile order | Too specific; projects can store it as a JSON setting (0.4) |
+| SMS OTP vendor | Vendor-specific; 1.1 keeps a `SmsSender` trait so a project can plug one in |
+| Release router (`v1`/`v2` slots) | Replaced by container deploys (9.3) |
+| Raw error log file viewer | Replaced by errors in the database (5.2) |
