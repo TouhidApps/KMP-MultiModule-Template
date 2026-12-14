@@ -20,6 +20,7 @@ use app_domain::{
         JOB_TIMEOUT_SECONDS, JobFailure, JobHandlers, JobRepository, JobRunner, Scheduler,
         builtin::{CLEANUP, CleanupJobs, CleanupSessions, SESSIONS_CLEANUP},
     },
+    users::account::{AppCodeRepository, AppTokenRepository, CleanupAppTokens, TOKENS_CLEANUP},
 };
 
 /// How often an idle worker looks for due jobs.
@@ -36,6 +37,8 @@ pub struct HandlerDeps {
     pub jobs: Arc<dyn JobRepository>,
     pub sessions: Arc<dyn SessionRepository>,
     pub tokens: Arc<dyn OneTimeTokenRepository>,
+    pub app_tokens: Arc<dyn AppTokenRepository>,
+    pub app_codes: Arc<dyn AppCodeRepository>,
     pub clock: Arc<dyn Clock>,
 }
 
@@ -55,6 +58,14 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
             Arc::new(CleanupSessions {
                 sessions: deps.sessions,
                 tokens: deps.tokens,
+                clock: deps.clock.clone(),
+            }),
+        )
+        .with(
+            TOKENS_CLEANUP.kind,
+            Arc::new(CleanupAppTokens {
+                tokens: deps.app_tokens,
+                codes: deps.app_codes,
                 clock: deps.clock,
             }),
         )
@@ -64,7 +75,8 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
 #[must_use]
 pub fn postgres(pool: &app_infrastructure::db::Pool) -> (Arc<JobRunner>, Arc<Scheduler>) {
     use app_infrastructure::postgres::{
-        PgJobRepository, PgOneTimeTokenRepository, PgSessionRepository,
+        PgAppCodeRepository, PgAppTokenRepository, PgJobRepository, PgOneTimeTokenRepository,
+        PgSessionRepository,
     };
 
     let clock: Arc<dyn Clock> = Arc::new(app_core::clock::SystemClock);
@@ -73,6 +85,8 @@ pub fn postgres(pool: &app_infrastructure::db::Pool) -> (Arc<JobRunner>, Arc<Sch
         jobs: jobs.clone(),
         sessions: Arc::new(PgSessionRepository::new(pool.clone())),
         tokens: Arc::new(PgOneTimeTokenRepository::new(pool.clone())),
+        app_tokens: Arc::new(PgAppTokenRepository::new(pool.clone())),
+        app_codes: Arc::new(PgAppCodeRepository::new(pool.clone())),
         clock: clock.clone(),
     });
     (
@@ -165,6 +179,8 @@ mod tests {
             jobs: fakes.jobs.clone(),
             sessions: fakes.sessions.clone(),
             tokens: fakes.tokens.clone(),
+            app_tokens: fakes.app_tokens.clone(),
+            app_codes: fakes.app_codes.clone(),
             clock: fakes.clock(),
         });
 

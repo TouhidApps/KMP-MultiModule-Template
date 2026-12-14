@@ -20,16 +20,20 @@ use app_domain::{
     jobs::JobsService,
     registry::{job_catalog, permission_catalog, settings_catalog},
     settings::SettingsService,
-    users::UsersService,
+    users::{
+        UsersService,
+        account::{AccountDeps, AccountService},
+    },
 };
 use app_infrastructure::{
     db::{self, Pool},
     mail,
     password::Argon2Hasher,
     postgres::{
-        PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgFileRepository,
-        PgJobRepository, PgOneTimeTokenRepository, PgRoleRepository, PgSessionRepository,
-        PgSettingsRepository, PgTwoFactorRepository, PgUserRepository,
+        PgAccountRepository, PgAdminRepository, PgAppCodeRepository, PgAppStatusRepository,
+        PgAppTokenRepository, PgAuditRepository, PgFileRepository, PgJobRepository,
+        PgOneTimeTokenRepository, PgRoleRepository, PgSessionRepository, PgSettingsRepository,
+        PgTwoFactorRepository, PgUserRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -62,6 +66,8 @@ pub struct AppState {
     pub admins: Arc<AdminsService>,
     pub roles: Arc<RolesService>,
     pub users: Arc<UsersService>,
+    /// App users signing in to the KMP app (`/api/v1/auth/*`).
+    pub accounts: Arc<AccountService>,
     pub audit: Arc<AuditService>,
     pub app_status: Arc<AppStatusService>,
     pub settings: Arc<SettingsService>,
@@ -73,6 +79,7 @@ pub struct AppState {
 /// The services that do not belong to accounts.
 pub struct Features {
     pub users: Arc<UsersService>,
+    pub accounts: Arc<AccountService>,
     pub app_status: Arc<AppStatusService>,
     pub settings: Arc<SettingsService>,
     pub files: Arc<FilesService>,
@@ -103,6 +110,7 @@ impl AppState {
             )),
             admins: Arc::new(AdminsService::new(deps)),
             users: features.users,
+            accounts: features.accounts,
             app_status: features.app_status,
             settings: features.settings,
             files: features.files,
@@ -118,13 +126,14 @@ impl AppState {
             Arc::new(PgAuditRepository::new(pool.clone())),
             clock.clone(),
         ));
+        let mailer = mail::mailer(&config.mail, config.env)?;
         let deps = AuthDeps {
             admins: Arc::new(PgAdminRepository::new(pool.clone())),
             roles: Arc::new(PgRoleRepository::new(pool.clone())),
             sessions: Arc::new(PgSessionRepository::new(pool.clone())),
             tokens: Arc::new(PgOneTimeTokenRepository::new(pool.clone())),
             hasher: Arc::new(Argon2Hasher),
-            mailer: mail::mailer(&config.mail, config.env)?,
+            mailer: mailer.clone(),
             secrets: Arc::new(OsSecrets),
             audit: audit.clone(),
             clock: clock.clone(),
@@ -135,6 +144,16 @@ impl AppState {
                 Arc::new(PgUserRepository::new(pool.clone())),
                 audit.clone(),
             )),
+            accounts: Arc::new(AccountService::new(AccountDeps {
+                accounts: Arc::new(PgAccountRepository::new(pool.clone())),
+                tokens: Arc::new(PgAppTokenRepository::new(pool.clone())),
+                codes: Arc::new(PgAppCodeRepository::new(pool.clone())),
+                hasher: Arc::new(Argon2Hasher),
+                mailer,
+                secrets: Arc::new(OsSecrets),
+                clock: clock.clone(),
+                site: config.site.clone(),
+            })?),
             app_status: Arc::new(AppStatusService::new(
                 Arc::new(PgAppStatusRepository::new(pool.clone())),
                 audit.clone(),

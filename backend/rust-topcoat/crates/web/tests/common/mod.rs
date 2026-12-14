@@ -104,6 +104,7 @@ impl TestApp {
             files: Arc::new(fakes.files_service()),
             jobs: Arc::new(fakes.jobs_service()),
             two_factor: fakes.two_factor.clone(),
+            accounts: Arc::new(fakes.account_service()),
             health: health.clone(),
         };
         let state = AppState::new(AppEnv::Uat, fakes.auth_deps(), features).expect("state");
@@ -188,6 +189,29 @@ impl TestApp {
     ) -> TestResponse {
         self.send(request(Method::POST, uri, cookie, htmx, Some(form)))
             .await
+    }
+
+    /// A JSON API call, as the KMP app makes it: no cookies, an optional
+    /// `Authorization: Bearer` token.
+    pub async fn api(
+        &self,
+        method: Method,
+        uri: &str,
+        body: Option<&serde_json::Value>,
+        bearer: Option<&str>,
+    ) -> TestResponse {
+        let mut builder = Request::builder().method(method).uri(uri);
+        if let Some(token) = bearer {
+            builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let body = match body {
+            Some(json) => {
+                builder = builder.header(header::CONTENT_TYPE, "application/json");
+                Body::from(json.to_string())
+            }
+            None => Body::empty(),
+        };
+        self.send(builder.body(body).expect("valid request")).await
     }
 
     /// Signs in and returns the session cookie.

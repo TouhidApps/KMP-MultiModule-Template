@@ -1,6 +1,7 @@
 //! PostgreSQL repositories. Queries are checked at runtime (`sqlx::query_as`),
 //! so building the project never needs a live database.
 
+mod accounts;
 mod admins;
 mod app_status;
 mod audit;
@@ -13,6 +14,7 @@ mod tokens;
 mod two_factor;
 mod users;
 
+pub use accounts::{PgAccountRepository, PgAppCodeRepository, PgAppTokenRepository};
 pub use admins::PgAdminRepository;
 pub use app_status::PgAppStatusRepository;
 pub use audit::PgAuditRepository;

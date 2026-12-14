@@ -687,3 +687,143 @@ async fn two_step_sign_in_secrets_codes_and_tokens_are_stored(pool: PgPool) {
     assert_eq!(two_factor.find(owner.id).await.unwrap(), None);
     assert_eq!(two_factor.recovery_codes_left(owner.id).await.unwrap(), 0);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn app_accounts_tokens_and_codes_are_stored(pool: PgPool) {
+    use app_domain::users::{
+        AppUser,
+        account::{AccountRepository, AppCodeRepository, AppTokenRepository, EmailCode, TokenPair},
+    };
+    use app_infrastructure::postgres::{
+        PgAccountRepository, PgAppCodeRepository, PgAppTokenRepository,
+    };
+
+    let accounts = PgAccountRepository::new(pool.clone());
+    let tokens = PgAppTokenRepository::new(pool.clone());
+    let codes = PgAppCodeRepository::new(pool.clone());
+    let user = AppUser {
+        id: Uuid::now_v7(),
+        email: "ada@example.com".into(),
+        name: Some("Ada".into()),
+        status: UserStatus::Active,
+        created_at: now(),
+    };
+
+    accounts.create(&user, Some("hash")).await.unwrap();
+    let duplicate = accounts
+        .create(
+            &AppUser {
+                id: Uuid::now_v7(),
+                ..user.clone()
+            },
+            None,
+        )
+        .await;
+    let found = accounts
+        .find_credentials("ada@example.com")
+        .await
+        .unwrap()
+        .unwrap();
+    accounts.record_sign_in(user.id, now()).await.unwrap();
+
+    assert!(matches!(
+        duplicate,
+        Err(app_core::error::AppError::Conflict(_))
+    ));
+    assert_eq!(found.user, user);
+    assert_eq!(found.password_hash.as_deref(), Some("hash"));
+
+    let family = Uuid::now_v7();
+    let pair = TokenPair {
+        id: Uuid::now_v7(),
+        user_id: user.id,
+        family_id: family,
+        access_hash: [1; 32],
+        refresh_hash: [2; 32],
+        access_expires_at: now() + Duration::minutes(15),
+        refresh_expires_at: now() + Duration::days(30),
+        created_at: now(),
+        used_at: None,
+        revoked_at: None,
+    };
+    tokens.insert(&pair).await.unwrap();
+    assert_eq!(
+        tokens.find_by_access(&[1; 32], now()).await.unwrap(),
+        Some(pair.clone())
+    );
+    assert!(
+        tokens
+            .find_by_access(&[1; 32], now() + Duration::minutes(16))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(tokens.mark_used(pair.id, now()).await.unwrap());
+    assert!(
+        !tokens.mark_used(pair.id, now()).await.unwrap(),
+        "only one refresh wins"
+    );
+    tokens.revoke_family(family, now()).await.unwrap();
+    assert!(
+        tokens
+            .find_by_access(&[1; 32], now())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        tokens
+            .find_by_refresh(&[2; 32])
+            .await
+            .unwrap()
+            .unwrap()
+            .revoked_at
+            .is_some()
+    );
+
+    let code = EmailCode {
+        id: Uuid::now_v7(),
+        email: "ada@example.com".into(),
+        hash: [3; 32],
+        expires_at: now() + Duration::minutes(10),
+        failed_attempts: 0,
+    };
+    codes.insert(&code).await.unwrap();
+    codes.record_failed_attempt(code.id).await.unwrap();
+    let active = codes
+        .latest_active("ada@example.com", now())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(active.failed_attempts, 1);
+    assert!(codes.consume(code.id, now()).await.unwrap());
+    assert!(!codes.consume(code.id, now()).await.unwrap());
+    assert!(
+        codes
+            .latest_active("ada@example.com", now())
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    assert!(accounts.delete(user.id).await.unwrap());
+    assert!(
+        tokens.find_by_refresh(&[2; 32]).await.unwrap().is_none(),
+        "tokens cascade"
+    );
+    assert_eq!(
+        tokens
+            .delete_expired(now() + Duration::days(31))
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        codes
+            .delete_expired(now() + Duration::minutes(11))
+            .await
+            .unwrap(),
+        1
+    );
+}

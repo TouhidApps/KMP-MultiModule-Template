@@ -1,0 +1,274 @@
+//! `/api/v1/auth/*`: app users sign in to the KMP app.
+//!
+//! JSON in, the `{data, error}` envelope out. Signing in returns a short-lived
+//! access token (send it as `Authorization: Bearer …`) and a refresh token
+//! (exchange it at `./refresh` for a new pair; each works once). See
+//! `docs/features/app-auth.md`.
+
+use app_core::error::AppError;
+use app_domain::users::{
+    AppUser,
+    account::{ACCESS_TOKEN_MINUTES, CODE_MINUTES, IssuedTokens, SUSPENDED_MESSAGE, SignUp},
+};
+use chrono::{DateTime, SecondsFormat, Utc};
+use serde::{Deserialize, Serialize};
+use topcoat::{
+    Result,
+    context::Cx,
+    router::{
+        HeaderValue, StatusCode,
+        header::CACHE_CONTROL,
+        response::{IntoResponse, Response},
+        route,
+    },
+};
+
+use crate::{
+    http::{ApiError, Envelope, api_error, api_error_with, bearer_token, json_body},
+    state::state,
+};
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserDto {
+    pub id: String,
+    pub email: String,
+    pub name: Option<String>,
+    pub created_at: String,
+}
+
+impl From<&AppUser> for UserDto {
+    fn from(user: &AppUser) -> Self {
+        Self {
+            id: user.id.to_string(),
+            email: user.email.clone(),
+            name: user.name.clone(),
+            created_at: iso(user.created_at),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokensDto {
+    access_token: String,
+    refresh_token: String,
+    token_type: &'static str,
+    /// Seconds until the access token expires.
+    expires_in: i64,
+    access_expires_at: String,
+    user: UserDto,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeSentDto {
+    sent: bool,
+    expires_in_minutes: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedOutDto {
+    signed_out: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RegisterBody {
+    email: String,
+    password: String,
+    name: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SignInBody {
+    email: String,
+    password: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EmailBody {
+    email: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct VerifyCodeBody {
+    email: String,
+    code: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RefreshBody {
+    refresh_token: String,
+}
+
+pub(crate) fn iso(at: DateTime<Utc>) -> String {
+    at.to_rfc3339_opts(SecondsFormat::Secs, true)
+}
+
+/// Tokens are secrets: never cached by anything in between.
+pub(crate) fn no_store<T: Serialize>(cx: &Cx, status: StatusCode, data: T) -> Result<Response> {
+    (
+        status,
+        [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        Envelope::data(data),
+    )
+        .into_response(cx)
+}
+
+/// Tokens are always freshly issued, so they have their full lifetime.
+fn tokens_dto(tokens: &IssuedTokens) -> TokensDto {
+    TokensDto {
+        access_token: tokens.access_token.clone(),
+        refresh_token: tokens.refresh_token.clone(),
+        token_type: "Bearer",
+        expires_in: ACCESS_TOKEN_MINUTES * 60,
+        access_expires_at: iso(tokens.access_expires_at),
+        user: UserDto::from(&tokens.user),
+    }
+}
+
+/// Sign-in failures with codes the app can act on.
+fn sign_in_error(error: AppError, unauthorized: (&'static str, &str)) -> ApiError {
+    match error {
+        AppError::Unauthorized => {
+            api_error_with(StatusCode::UNAUTHORIZED, unauthorized.0, unauthorized.1)
+        }
+        AppError::Forbidden => api_error_with(
+            StatusCode::FORBIDDEN,
+            "account_suspended",
+            SUSPENDED_MESSAGE,
+        ),
+        other => api_error(other),
+    }
+}
+
+fn issued(cx: &Cx, status: StatusCode, result: Result<IssuedTokens, ApiError>) -> Result<Response> {
+    match result {
+        Ok(tokens) => no_store(cx, status, tokens_dto(&tokens)),
+        Err(error) => error.into_response(cx),
+    }
+}
+
+const WRONG_PASSWORD: (&str, &str) = ("invalid_credentials", "The email or password is not right.");
+const WRONG_CODE: (&str, &str) = (
+    "invalid_code",
+    "That code is not right or has expired. Ask for a new one.",
+);
+
+/// `POST /api/v1/auth/register` `{email, password, name?}` → `201` tokens.
+#[route(POST "./register")]
+pub async fn register(cx: &Cx, body: String) -> Result<Response> {
+    let result = async {
+        let body: RegisterBody = json_body(&body)?;
+        state(cx)
+            .accounts
+            .register(&SignUp {
+                email: &body.email,
+                password: &body.password,
+                name: body.name.as_deref(),
+            })
+            .await
+            .map_err(api_error)
+    }
+    .await;
+    issued(cx, StatusCode::CREATED, result)
+}
+
+/// `POST /api/v1/auth/sign-in` `{email, password}` → tokens.
+#[route(POST "./sign-in")]
+pub async fn sign_in(cx: &Cx, body: String) -> Result<Response> {
+    let result = async {
+        let body: SignInBody = json_body(&body)?;
+        state(cx)
+            .accounts
+            .sign_in(&body.email, &body.password)
+            .await
+            .map_err(|error| sign_in_error(error, WRONG_PASSWORD))
+    }
+    .await;
+    issued(cx, StatusCode::OK, result)
+}
+
+/// `POST /api/v1/auth/code` `{email}`: emails a 6-digit code. Same answer
+/// whether or not the account exists.
+#[route(POST "./code")]
+pub async fn send_code(cx: &Cx, body: String) -> Result<Response> {
+    let result = async {
+        let body: EmailBody = json_body(&body)?;
+        state(cx)
+            .accounts
+            .send_code(&body.email)
+            .await
+            .map_err(api_error)
+    }
+    .await;
+    match result {
+        Ok(()) => no_store(
+            cx,
+            StatusCode::OK,
+            CodeSentDto {
+                sent: true,
+                expires_in_minutes: CODE_MINUTES,
+            },
+        ),
+        Err(error) => error.into_response(cx),
+    }
+}
+
+/// `POST /api/v1/auth/verify-code` `{email, code}` → tokens; creates the
+/// account on first sign-in.
+#[route(POST "./verify-code")]
+pub async fn verify_code(cx: &Cx, body: String) -> Result<Response> {
+    let result = async {
+        let body: VerifyCodeBody = json_body(&body)?;
+        state(cx)
+            .accounts
+            .verify_code(&body.email, &body.code)
+            .await
+            .map_err(|error| sign_in_error(error, WRONG_CODE))
+    }
+    .await;
+    issued(cx, StatusCode::OK, result)
+}
+
+/// `POST /api/v1/auth/refresh` `{refreshToken}` → a new pair. The old refresh
+/// token stops working; using it again signs that sign-in out everywhere.
+#[route(POST "./refresh")]
+pub async fn refresh(cx: &Cx, body: String) -> Result<Response> {
+    let result = async {
+        let body: RefreshBody = json_body(&body)?;
+        state(cx)
+            .accounts
+            .refresh(&body.refresh_token)
+            .await
+            .map_err(|error| {
+                sign_in_error(
+                    error,
+                    (
+                        "invalid_refresh_token",
+                        "This sign-in has ended. Sign in again.",
+                    ),
+                )
+            })
+    }
+    .await;
+    issued(cx, StatusCode::OK, result)
+}
+
+/// `POST /api/v1/auth/sign-out` with the access token: ends this sign-in.
+/// Always succeeds, so the app can clear its tokens either way.
+#[route(POST "./sign-out")]
+pub async fn sign_out(cx: &Cx) -> Result<Response> {
+    if let Some(token) = bearer_token(cx)
+        && let Err(error) = state(cx).accounts.sign_out(token).await
+    {
+        return api_error(error).into_response(cx);
+    }
+    no_store(cx, StatusCode::OK, SignedOutDto { signed_out: true })
+}

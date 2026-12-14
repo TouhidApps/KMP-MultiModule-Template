@@ -1,0 +1,367 @@
+//! App user accounts, token pairs and emailed codes.
+
+use app_core::error::{AppError, AppResult};
+use app_domain::users::{
+    AppUser,
+    account::{
+        AccountCredentials, AccountRepository, AppCodeRepository, AppTokenRepository, EmailCode,
+        TokenPair,
+    },
+};
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use super::{db_error, to_u32};
+
+#[derive(Debug, Clone)]
+pub struct PgAccountRepository {
+    pool: PgPool,
+}
+
+impl PgAccountRepository {
+    #[must_use]
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct CredentialsRow {
+    id: Uuid,
+    email: String,
+    name: Option<String>,
+    status: String,
+    created_at: DateTime<Utc>,
+    password_hash: Option<String>,
+}
+
+impl CredentialsRow {
+    fn into_credentials(self) -> AppResult<AccountCredentials> {
+        Ok(AccountCredentials {
+            user: AppUser {
+                id: self.id,
+                email: self.email,
+                name: self.name,
+                status: self.status.parse()?,
+                created_at: self.created_at,
+            },
+            password_hash: self.password_hash,
+        })
+    }
+}
+
+macro_rules! credentials {
+    ($where:literal) => {
+        concat!(
+            "SELECT id, email, name, status, created_at, password_hash FROM app_users WHERE ",
+            $where
+        )
+    };
+}
+
+#[async_trait]
+impl AccountRepository for PgAccountRepository {
+    async fn find_credentials(&self, email: &str) -> AppResult<Option<AccountCredentials>> {
+        let row: Option<CredentialsRow> = sqlx::query_as(credentials!("email = $1"))
+            .bind(email)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(db_error)?;
+        row.map(CredentialsRow::into_credentials).transpose()
+    }
+
+    async fn find_credentials_by_id(&self, id: Uuid) -> AppResult<Option<AccountCredentials>> {
+        let row: Option<CredentialsRow> = sqlx::query_as(credentials!("id = $1"))
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(db_error)?;
+        row.map(CredentialsRow::into_credentials).transpose()
+    }
+
+    async fn create(&self, user: &AppUser, password_hash: Option<&str>) -> AppResult<()> {
+        sqlx::query(
+            "INSERT INTO app_users (id, email, name, status, created_at, password_hash) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(user.id)
+        .bind(&user.email)
+        .bind(&user.name)
+        .bind(user.status.as_str())
+        .bind(user.created_at)
+        .bind(password_hash)
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn record_sign_in(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<()> {
+        sqlx::query("UPDATE app_users SET last_sign_in_at = $2 WHERE id = $1")
+            .bind(id)
+            .bind(at)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn delete(&self, id: Uuid) -> AppResult<bool> {
+        let result = sqlx::query("DELETE FROM app_users WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(result.rows_affected() == 1)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PgAppTokenRepository {
+    pool: PgPool,
+}
+
+impl PgAppTokenRepository {
+    #[must_use]
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct TokenRow {
+    id: Uuid,
+    user_id: Uuid,
+    family_id: Uuid,
+    access_hash: Vec<u8>,
+    refresh_hash: Vec<u8>,
+    access_expires_at: DateTime<Utc>,
+    refresh_expires_at: DateTime<Utc>,
+    created_at: DateTime<Utc>,
+    used_at: Option<DateTime<Utc>>,
+    revoked_at: Option<DateTime<Utc>>,
+}
+
+fn hash32(bytes: Vec<u8>, column: &str) -> AppResult<[u8; 32]> {
+    bytes
+        .try_into()
+        .map_err(|_| AppError::internal(format!("`{column}` is not 32 bytes")))
+}
+
+impl TokenRow {
+    fn into_pair(self) -> AppResult<TokenPair> {
+        Ok(TokenPair {
+            id: self.id,
+            user_id: self.user_id,
+            family_id: self.family_id,
+            access_hash: hash32(self.access_hash, "access_hash")?,
+            refresh_hash: hash32(self.refresh_hash, "refresh_hash")?,
+            access_expires_at: self.access_expires_at,
+            refresh_expires_at: self.refresh_expires_at,
+            created_at: self.created_at,
+            used_at: self.used_at,
+            revoked_at: self.revoked_at,
+        })
+    }
+}
+
+macro_rules! tokens {
+    ($where:literal) => {
+        concat!(
+            "SELECT id, user_id, family_id, access_hash, refresh_hash, access_expires_at, \
+             refresh_expires_at, created_at, used_at, revoked_at FROM app_user_tokens WHERE ",
+            $where
+        )
+    };
+}
+
+#[async_trait]
+impl AppTokenRepository for PgAppTokenRepository {
+    async fn insert(&self, pair: &TokenPair) -> AppResult<()> {
+        sqlx::query(
+            "INSERT INTO app_user_tokens (id, user_id, family_id, access_hash, refresh_hash, \
+                 access_expires_at, refresh_expires_at, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(pair.id)
+        .bind(pair.user_id)
+        .bind(pair.family_id)
+        .bind(pair.access_hash.as_slice())
+        .bind(pair.refresh_hash.as_slice())
+        .bind(pair.access_expires_at)
+        .bind(pair.refresh_expires_at)
+        .bind(pair.created_at)
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn find_by_access(
+        &self,
+        hash: &[u8; 32],
+        now: DateTime<Utc>,
+    ) -> AppResult<Option<TokenPair>> {
+        let row: Option<TokenRow> = sqlx::query_as(tokens!(
+            "access_hash = $1 AND access_expires_at > $2 AND revoked_at IS NULL"
+        ))
+        .bind(hash.as_slice())
+        .bind(now)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_error)?;
+        row.map(TokenRow::into_pair).transpose()
+    }
+
+    async fn find_by_refresh(&self, hash: &[u8; 32]) -> AppResult<Option<TokenPair>> {
+        let row: Option<TokenRow> = sqlx::query_as(tokens!("refresh_hash = $1"))
+            .bind(hash.as_slice())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(db_error)?;
+        row.map(TokenRow::into_pair).transpose()
+    }
+
+    async fn mark_used(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<bool> {
+        let result = sqlx::query(
+            "UPDATE app_user_tokens SET used_at = $2 \
+             WHERE id = $1 AND used_at IS NULL AND revoked_at IS NULL",
+        )
+        .bind(id)
+        .bind(at)
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    async fn revoke_family(&self, family_id: Uuid, at: DateTime<Utc>) -> AppResult<()> {
+        sqlx::query(
+            "UPDATE app_user_tokens SET revoked_at = $2 WHERE family_id = $1 AND revoked_at IS NULL",
+        )
+        .bind(family_id)
+        .bind(at)
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn revoke_user(&self, user_id: Uuid, at: DateTime<Utc>) -> AppResult<()> {
+        sqlx::query(
+            "UPDATE app_user_tokens SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL",
+        )
+        .bind(user_id)
+        .bind(at)
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn delete_expired(&self, before: DateTime<Utc>) -> AppResult<u64> {
+        let result = sqlx::query("DELETE FROM app_user_tokens WHERE refresh_expires_at < $1")
+            .bind(before)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(result.rows_affected())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PgAppCodeRepository {
+    pool: PgPool,
+}
+
+impl PgAppCodeRepository {
+    #[must_use]
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+type CodeRow = (Uuid, String, Vec<u8>, DateTime<Utc>, i32);
+
+#[async_trait]
+impl AppCodeRepository for PgAppCodeRepository {
+    async fn insert(&self, code: &EmailCode) -> AppResult<()> {
+        sqlx::query(
+            "INSERT INTO app_user_codes (id, email, code_hash, expires_at) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(code.id)
+        .bind(&code.email)
+        .bind(code.hash.as_slice())
+        .bind(code.expires_at)
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn latest_active(&self, email: &str, now: DateTime<Utc>) -> AppResult<Option<EmailCode>> {
+        let row: Option<CodeRow> = sqlx::query_as(
+            "SELECT id, email, code_hash, expires_at, failed_attempts FROM app_user_codes \
+             WHERE email = $1 AND used_at IS NULL AND expires_at > $2 \
+             ORDER BY expires_at DESC LIMIT 1",
+        )
+        .bind(email)
+        .bind(now)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_error)?;
+        row.map(|(id, email, hash, expires_at, failed_attempts)| {
+            Ok(EmailCode {
+                id,
+                email,
+                hash: hash32(hash, "code_hash")?,
+                expires_at,
+                failed_attempts: to_u32(failed_attempts, "failed_attempts")?,
+            })
+        })
+        .transpose()
+    }
+
+    async fn record_failed_attempt(&self, id: Uuid) -> AppResult<()> {
+        sqlx::query(
+            "UPDATE app_user_codes SET failed_attempts = failed_attempts + 1 WHERE id = $1",
+        )
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn consume(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<bool> {
+        let result =
+            sqlx::query("UPDATE app_user_codes SET used_at = $2 WHERE id = $1 AND used_at IS NULL")
+                .bind(id)
+                .bind(at)
+                .execute(&self.pool)
+                .await
+                .map_err(db_error)?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    async fn revoke_all(&self, email: &str, at: DateTime<Utc>) -> AppResult<()> {
+        sqlx::query("UPDATE app_user_codes SET used_at = $2 WHERE email = $1 AND used_at IS NULL")
+            .bind(email)
+            .bind(at)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn delete_expired(&self, before: DateTime<Utc>) -> AppResult<u64> {
+        let result = sqlx::query("DELETE FROM app_user_codes WHERE expires_at < $1")
+            .bind(before)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(result.rows_affected())
+    }
+}

@@ -58,6 +58,7 @@ async fn main() {
         files: Arc::new(fakes.files_service()),
         jobs: Arc::new(fakes.jobs_service()),
         two_factor: fakes.two_factor.clone(),
+        accounts: Arc::new(fakes.account_service()),
         health: Arc::new(AlwaysHealthy),
     };
     let state = AppState::new(AppEnv::Uat, deps, features).expect("state");
@@ -116,6 +117,8 @@ async fn seed_jobs(fakes: &InMemory) {
         jobs: fakes.jobs.clone(),
         sessions: fakes.sessions.clone(),
         tokens: fakes.tokens.clone(),
+        app_tokens: fakes.app_tokens.clone(),
+        app_codes: fakes.app_codes.clone(),
         clock: fakes.clock(),
     }));
     runner.run_once(10).await.expect("in-memory");

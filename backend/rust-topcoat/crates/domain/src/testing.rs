@@ -36,7 +36,13 @@ use crate::{
     registry::{permission_catalog, settings_catalog},
     settings::{SettingsRepository, SettingsService, StoredSettings},
     shared::{Email, Mailer, OutgoingEmail, PermissionSet, SecretGenerator},
-    users::{AppUser, UserFilter, UserRepository, UserStats, UserStatus, UsersService},
+    users::{
+        AppUser, UserFilter, UserRepository, UserStats, UserStatus, UsersService,
+        account::{
+            AccountCredentials, AccountDeps, AccountRepository, AccountService, AppCodeRepository,
+            AppTokenRepository, EmailCode, TokenPair,
+        },
+    },
 };
 
 /// The password of every admin made by [`InMemory::add_admin`].
@@ -58,6 +64,10 @@ pub struct InMemory {
     pub files: Arc<InMemoryFiles>,
     pub jobs: Arc<InMemoryJobs>,
     pub two_factor: Arc<InMemoryTwoFactor>,
+    /// App user accounts; shares its rows with `users`.
+    pub accounts: Arc<InMemoryAccounts>,
+    pub app_tokens: Arc<InMemoryAppTokens>,
+    pub app_codes: Arc<InMemoryAppCodes>,
     pub hasher: Arc<PlainTextHasher>,
     pub mailer: Arc<RecordingMailer>,
     pub secrets: Arc<CountingSecrets>,
@@ -71,6 +81,7 @@ impl InMemory {
         let catalog = Arc::new(permission_catalog());
         let admin_rows = AdminRows::default();
         let roles = Arc::new(InMemoryRoles::seeded(&catalog, start, admin_rows.clone()));
+        let users = Arc::<InMemoryUsers>::default();
         Self {
             clock: Arc::new(FixedClock::at(start)),
             admins: Arc::new(InMemoryAdmins {
@@ -81,7 +92,13 @@ impl InMemory {
             catalog,
             sessions: Arc::default(),
             tokens: Arc::default(),
-            users: Arc::default(),
+            accounts: Arc::new(InMemoryAccounts {
+                users: users.clone(),
+                passwords: Mutex::default(),
+            }),
+            app_tokens: Arc::default(),
+            app_codes: Arc::default(),
+            users,
             audit: Arc::default(),
             app_status: Arc::default(),
             settings: Arc::default(),
@@ -156,6 +173,25 @@ impl InMemory {
     #[must_use]
     pub fn admins_service(&self) -> AdminsService {
         AdminsService::new(self.auth_deps())
+    }
+
+    #[must_use]
+    pub fn account_deps(&self) -> AccountDeps {
+        AccountDeps {
+            accounts: self.accounts.clone(),
+            tokens: self.app_tokens.clone(),
+            codes: self.app_codes.clone(),
+            hasher: self.hasher.clone(),
+            mailer: self.mailer.clone(),
+            secrets: self.secrets.clone(),
+            clock: self.clock(),
+            site: self.site.clone(),
+        }
+    }
+
+    #[must_use]
+    pub fn account_service(&self) -> AccountService {
+        AccountService::new(self.account_deps()).expect("the fake hasher never fails")
     }
 
     #[must_use]
@@ -1366,5 +1402,215 @@ impl crate::auth::TwoFactorRepository for InMemoryTwoFactor {
             .iter()
             .filter(|(owner, _, used)| *owner == admin_id && !used)
             .count() as u64)
+    }
+}
+
+/// App user accounts over [`InMemoryUsers`], with password hashes beside them.
+#[derive(Default)]
+pub struct InMemoryAccounts {
+    users: Arc<InMemoryUsers>,
+    passwords: Mutex<HashMap<Uuid, String>>,
+}
+
+impl InMemoryAccounts {
+    fn credentials(&self, user: AppUser) -> AccountCredentials {
+        let password_hash = self.passwords.lock().expect("lock").get(&user.id).cloned();
+        AccountCredentials {
+            user,
+            password_hash,
+        }
+    }
+}
+
+#[async_trait]
+impl AccountRepository for InMemoryAccounts {
+    async fn find_credentials(&self, email: &str) -> AppResult<Option<AccountCredentials>> {
+        let user = self
+            .users
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|user| user.email == email)
+            .cloned();
+        Ok(user.map(|user| self.credentials(user)))
+    }
+
+    async fn find_credentials_by_id(&self, id: Uuid) -> AppResult<Option<AccountCredentials>> {
+        let user = self.users.find(id).await?;
+        Ok(user.map(|user| self.credentials(user)))
+    }
+
+    async fn create(&self, user: &AppUser, password_hash: Option<&str>) -> AppResult<()> {
+        let mut users = self.users.0.lock().expect("lock");
+        if users.iter().any(|existing| existing.email == user.email) {
+            return Err(AppError::Conflict("email taken".into()));
+        }
+        users.push(user.clone());
+        if let Some(hash) = password_hash {
+            self.passwords
+                .lock()
+                .expect("lock")
+                .insert(user.id, hash.to_owned());
+        }
+        Ok(())
+    }
+
+    async fn record_sign_in(&self, _id: Uuid, _at: DateTime<Utc>) -> AppResult<()> {
+        Ok(())
+    }
+
+    async fn delete(&self, id: Uuid) -> AppResult<bool> {
+        let mut users = self.users.0.lock().expect("lock");
+        let before = users.len();
+        users.retain(|user| user.id != id);
+        self.passwords.lock().expect("lock").remove(&id);
+        Ok(users.len() < before)
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryAppTokens(Mutex<Vec<TokenPair>>);
+
+impl InMemoryAppTokens {
+    #[must_use]
+    pub fn all(&self) -> Vec<TokenPair> {
+        self.0.lock().expect("lock").clone()
+    }
+}
+
+#[async_trait]
+impl AppTokenRepository for InMemoryAppTokens {
+    async fn insert(&self, pair: &TokenPair) -> AppResult<()> {
+        self.0.lock().expect("lock").push(pair.clone());
+        Ok(())
+    }
+
+    async fn find_by_access(
+        &self,
+        hash: &[u8; 32],
+        now: DateTime<Utc>,
+    ) -> AppResult<Option<TokenPair>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|pair| {
+                &pair.access_hash == hash
+                    && pair.access_expires_at > now
+                    && pair.revoked_at.is_none()
+            })
+            .cloned())
+    }
+
+    async fn find_by_refresh(&self, hash: &[u8; 32]) -> AppResult<Option<TokenPair>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|pair| &pair.refresh_hash == hash)
+            .cloned())
+    }
+
+    async fn mark_used(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<bool> {
+        let mut pairs = self.0.lock().expect("lock");
+        let Some(pair) = pairs
+            .iter_mut()
+            .find(|pair| pair.id == id && pair.used_at.is_none() && pair.revoked_at.is_none())
+        else {
+            return Ok(false);
+        };
+        pair.used_at = Some(at);
+        Ok(true)
+    }
+
+    async fn revoke_family(&self, family_id: Uuid, at: DateTime<Utc>) -> AppResult<()> {
+        for pair in self.0.lock().expect("lock").iter_mut() {
+            if pair.family_id == family_id && pair.revoked_at.is_none() {
+                pair.revoked_at = Some(at);
+            }
+        }
+        Ok(())
+    }
+
+    async fn revoke_user(&self, user_id: Uuid, at: DateTime<Utc>) -> AppResult<()> {
+        for pair in self.0.lock().expect("lock").iter_mut() {
+            if pair.user_id == user_id && pair.revoked_at.is_none() {
+                pair.revoked_at = Some(at);
+            }
+        }
+        Ok(())
+    }
+
+    async fn delete_expired(&self, before: DateTime<Utc>) -> AppResult<u64> {
+        let mut pairs = self.0.lock().expect("lock");
+        let count = pairs.len();
+        pairs.retain(|pair| pair.refresh_expires_at >= before);
+        Ok((count - pairs.len()) as u64)
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryAppCodes(Mutex<Vec<(EmailCode, Option<DateTime<Utc>>)>>);
+
+#[async_trait]
+impl AppCodeRepository for InMemoryAppCodes {
+    async fn insert(&self, code: &EmailCode) -> AppResult<()> {
+        self.0.lock().expect("lock").push((code.clone(), None));
+        Ok(())
+    }
+
+    async fn latest_active(&self, email: &str, now: DateTime<Utc>) -> AppResult<Option<EmailCode>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .rev()
+            .find(|(code, used)| code.email == email && used.is_none() && code.expires_at > now)
+            .map(|(code, _)| code.clone()))
+    }
+
+    async fn record_failed_attempt(&self, id: Uuid) -> AppResult<()> {
+        if let Some((code, _)) = self
+            .0
+            .lock()
+            .expect("lock")
+            .iter_mut()
+            .find(|(code, _)| code.id == id)
+        {
+            code.failed_attempts += 1;
+        }
+        Ok(())
+    }
+
+    async fn consume(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<bool> {
+        let mut codes = self.0.lock().expect("lock");
+        let Some((_, used)) = codes
+            .iter_mut()
+            .find(|(code, used)| code.id == id && used.is_none())
+        else {
+            return Ok(false);
+        };
+        *used = Some(at);
+        Ok(true)
+    }
+
+    async fn revoke_all(&self, email: &str, at: DateTime<Utc>) -> AppResult<()> {
+        for (code, used) in self.0.lock().expect("lock").iter_mut() {
+            if code.email == email && used.is_none() {
+                *used = Some(at);
+            }
+        }
+        Ok(())
+    }
+
+    async fn delete_expired(&self, before: DateTime<Utc>) -> AppResult<u64> {
+        let mut codes = self.0.lock().expect("lock");
+        let count = codes.len();
+        codes.retain(|(code, _)| code.expires_at >= before);
+        Ok((count - codes.len()) as u64)
     }
 }

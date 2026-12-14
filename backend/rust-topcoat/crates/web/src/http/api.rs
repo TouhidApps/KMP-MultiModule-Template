@@ -71,3 +71,47 @@ pub fn status_for(error: &AppError) -> StatusCode {
 pub fn api_error(error: AppError) -> ApiError {
     (status_for(&error), Json(Envelope::from(error)))
 }
+
+/// Parses a JSON request body, or a `400 bad_request` envelope.
+pub fn json_body<T: serde::de::DeserializeOwned>(body: &str) -> Result<T, ApiError> {
+    serde_json::from_str(body).map_err(|error| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(Envelope {
+                data: None,
+                error: Some(ErrorBody {
+                    code: "bad_request",
+                    message: format!("The request body is not valid JSON for this call: {error}"),
+                    fields: None,
+                }),
+            }),
+        )
+    })
+}
+
+/// An error envelope with its own code and message.
+pub fn api_error_with(status: StatusCode, code: &'static str, message: &str) -> ApiError {
+    (
+        status,
+        Json(Envelope {
+            data: None,
+            error: Some(ErrorBody {
+                code,
+                message: message.to_owned(),
+                fields: None,
+            }),
+        }),
+    )
+}
+
+/// The token of an `Authorization: Bearer <token>` header.
+#[must_use]
+pub fn bearer_token(cx: &topcoat::context::Cx) -> Option<&str> {
+    let value = topcoat::router::request::headers(cx)
+        .get(topcoat::router::header::AUTHORIZATION)?
+        .to_str()
+        .ok()?;
+    let (scheme, token) = value.split_once(' ')?;
+    let token = token.trim();
+    (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then_some(token)
+}

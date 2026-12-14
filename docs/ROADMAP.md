@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 1 next** (plan written 2026-12-15; Phase 0 done). Update the checkboxes and the
+Status: **Phase 1 in progress** (plan written 2026-12-15; Phase 0 done). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -89,7 +89,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 
 | # | Step | What | Status |
 |---|---|---|---|
-| 1.1 | App user auth | Email + password, email code, Google and Apple ID-token sign-in, short-lived access token + rotating refresh token, sign out, **delete account** (store requirement) | ☐ |
+| 1.1 | App user auth | Email + password, email code, short-lived access token + rotating refresh token with reuse detection, sign out, **delete account** (store requirement): done, see `docs/features/app-auth.md`. Google and Apple ID-token sign-in: next | ◐ |
 | 1.2 | Devices | Register device (platform, app version, build, locale, FCM token), last seen; admin device list | ☐ |
 | 1.3 | Remote config | `GET /api/v1/app/config`: public settings + **feature switches** + app status (maintenance, soft/force update) in one call, per platform and environment | ☐ |
 | 1.4 | Users admin | Extend `/admin/users`: profile, devices, login history, suspend/reactivate, export CSV | ☐ |
