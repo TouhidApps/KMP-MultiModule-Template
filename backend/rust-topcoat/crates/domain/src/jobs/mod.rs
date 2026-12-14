@@ -27,6 +27,7 @@ pub const MODULE: crate::registry::Module = crate::registry::Module {
     key: "jobs",
     permissions: permissions::GROUP,
     settings: &[],
+    features: &[],
     jobs: &[builtin::CLEANUP],
     schedules: &[builtin::CLEANUP_DAILY],
 };

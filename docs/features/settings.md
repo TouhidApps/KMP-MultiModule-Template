@@ -22,7 +22,7 @@ Settings that every project needs come with the template, under **General**:
 | `settings.disclaimer` | translated long text (1000 per language) | yes | About screen |
 
 They replace the `TODO` constants in the app's `core/common/.../Const.kt` once
-remote config (step 1.3) sends them.
+[remote config](remote-config.md) sends them.
 
 ## Rules
 
@@ -42,8 +42,8 @@ remote config (step 1.3) sends them.
   the changed settings.
 - **Cache:** `SettingsService::snapshot()` is reused for `CACHE_SECONDS` (15 s).
   A save refreshes the saving server at once; other servers catch up within 15 s.
-- `public: true` settings will be sent to the app by `GET /api/v1/app/config`
-  (step 1.3), with the version as ETag. **Never mark a secret public.**
+- `public: true` settings are sent to the app by `GET /api/v1/app/config`
+  ([remote config](remote-config.md)); its `ETag` changes when they do. **Never mark a secret public.**
 - Permissions: `settings.view` (see the page) and `settings.manage` (save).
 
 ## Reading a setting in code

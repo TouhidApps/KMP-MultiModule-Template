@@ -23,9 +23,9 @@ use app_domain::{
     users::{UserFilter, UserRepository, UserStatus},
 };
 use app_infrastructure::postgres::{
-    PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgFileRepository,
-    PgOneTimeTokenRepository, PgRoleRepository, PgSessionRepository, PgSettingsRepository,
-    PgUserRepository,
+    PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgFeatureRepository,
+    PgFileRepository, PgOneTimeTokenRepository, PgRoleRepository, PgSessionRepository,
+    PgSettingsRepository, PgUserRepository,
 };
 use chrono::{Duration, DurationRound, Utc};
 use sqlx::PgPool;
@@ -453,6 +453,52 @@ async fn settings_store_changes_and_bump_the_version(pool: PgPool) {
             ("settings.show_disclaimer".to_owned(), "true".to_owned()),
         ]
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn feature_switches_store_one_rule_per_key(pool: PgPool) {
+    use app_domain::{
+        app_status::Platform,
+        features::{FeatureRepository, FeatureRule},
+    };
+
+    let features = PgFeatureRepository::new(pool.clone());
+    let admins = PgAdminRepository::new(pool);
+    let owner = admin("owner@example.com");
+    admins.insert(&owner, "hash").await.unwrap();
+    let targeted = FeatureRule {
+        enabled: true,
+        platforms: vec![Platform::Android, Platform::Ios],
+        min_build: Some(42),
+        rollout_percent: 25,
+    };
+    let off = FeatureRule {
+        enabled: false,
+        platforms: Vec::new(),
+        min_build: None,
+        rollout_percent: 100,
+    };
+
+    let at = now();
+
+    assert_eq!(features.load().await.unwrap(), Vec::new());
+    features
+        .save("users.sign_up", &targeted, owner.id, at)
+        .await
+        .unwrap();
+    let first = features.load().await.unwrap();
+    features
+        .save("users.sign_up", &off, owner.id, now())
+        .await
+        .unwrap();
+    let second = features.load().await.unwrap();
+
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].rule, targeted);
+    assert_eq!(first[0].updated_at, at);
+    assert_eq!(second.len(), 1, "saving again replaces the rule");
+    assert_eq!(second[0].rule, off);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

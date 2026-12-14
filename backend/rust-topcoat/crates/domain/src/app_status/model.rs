@@ -3,7 +3,7 @@ use std::{fmt, str::FromStr};
 use app_core::error::{AppError, AppResult, Validator};
 use chrono::{DateTime, Utc};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Platform {
     Android,
     Ios,

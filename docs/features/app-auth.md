@@ -44,10 +44,11 @@ Send the access token as `Authorization: Bearer <accessToken>`.
 | 401 | `invalid_credentials` | wrong email or password | show the message |
 | 401 | `invalid_code` | wrong, used or expired code (5 tries per code) | show the message |
 | 401 | `invalid_id_token` | the Google or Apple token did not check out | sign in again with the provider |
-| 404 | `provider_disabled` | no client id set for Google or Apple on this server | hide that button (or read remote config, step 1.3) |
+| 404 | `provider_disabled` | no client id set for Google or Apple on this server | hide that button |
 | 401 | `invalid_access_token` | missing, expired or revoked access token | refresh once, then sign in |
 | 401 | `invalid_refresh_token` | spent, revoked or expired refresh token | clear tokens, sign in |
 | 403 | `account_suspended` | an admin suspended the user (after the right password only) | show the message |
+| 403 | `sign_up_closed` | an admin turned off **New sign-ups** (`users.sign_up`) and this would create an account: register, a first emailed-code sign-in, or a first Google/Apple sign-in | show the message; hide sign-up when `features["users.sign_up"]` is `false` in [remote config](remote-config.md) |
 | 422 | `validation_error` | `error.fields` names the field (`email`, `password`, `name`, `code`) | show under the field |
 | 429 | `too_many_requests` | 5 wrong passwords or 3 code emails per email in 15 minutes | wait |
 

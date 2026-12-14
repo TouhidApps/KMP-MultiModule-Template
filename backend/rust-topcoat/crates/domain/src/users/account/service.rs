@@ -13,14 +13,15 @@ use super::{
     identity::{IdTokenVerifier, IdentityProvider},
     model::{
         ACCESS_TOKEN_MINUTES, CODE_ATTEMPTS, CODE_MINUTES, EmailCode, IssuedTokens,
-        REFRESH_TOKEN_DAYS, SignUp, TokenPair,
+        REFRESH_TOKEN_DAYS, SIGN_UP_CLOSED_MESSAGE, SignUp, TokenPair,
     },
     repository::{AccountRepository, AppCodeRepository, AppTokenRepository},
 };
 use crate::{
     auth::{LoginThrottle, PasswordHasher},
+    features::FeatureSwitchService,
     shared::{Email, Mailer, SecretGenerator, hashes_match, sha256},
-    users::{AppUser, UserStatus},
+    users::{AppUser, UserStatus, features::SIGN_UP},
 };
 
 /// Everything [`AccountService`] needs, built once at startup.
@@ -33,6 +34,8 @@ pub struct AccountDeps {
     pub mailer: Arc<dyn Mailer>,
     pub secrets: Arc<dyn SecretGenerator>,
     pub id_tokens: Arc<dyn IdTokenVerifier>,
+    /// For the `users.sign_up` switch.
+    pub features: Arc<FeatureSwitchService>,
     pub clock: Arc<dyn Clock>,
     pub site: SiteConfig,
 }
@@ -61,6 +64,7 @@ impl AccountService {
 
     /// Creates an account with a password and signs it in.
     pub async fn register(&self, sign_up: &SignUp<'_>) -> AppResult<IssuedTokens> {
+        self.require_sign_ups_open().await?;
         let email = Email::parse(sign_up.email)?;
         SignUp::validate_password(sign_up.password)?;
         let name = SignUp::clean_name(sign_up.name)?;
@@ -148,6 +152,7 @@ impl AccountService {
         let user = if let Some(found) = existing {
             found.user
         } else {
+            self.require_sign_ups_open().await?;
             let user = AppUser {
                 id: Uuid::now_v7(),
                 email: email.as_str().to_owned(),
@@ -162,6 +167,15 @@ impl AccountService {
             return Err(AppError::Forbidden);
         }
         self.issue(&user, Uuid::now_v7()).await
+    }
+
+    /// Refuses a new account while an admin has turned sign-ups off.
+    async fn require_sign_ups_open(&self) -> AppResult<()> {
+        if self.deps.features.snapshot().await?.is_on(&SIGN_UP) {
+            Ok(())
+        } else {
+            Err(AppError::Conflict(SIGN_UP_CLOSED_MESSAGE.to_owned()))
+        }
     }
 
     /// `false` when the server has no client id for `provider`.
@@ -211,6 +225,7 @@ impl AccountService {
             let user = if let Some(found) = existing {
                 found.user
             } else {
+                self.require_sign_ups_open().await?;
                 // A name too long is dropped rather than refusing the sign-in.
                 let name =
                     SignUp::clean_name(name.or(identity.name.as_deref())).unwrap_or_default();
@@ -401,7 +416,7 @@ fn code_hash(email: &str, code: &str) -> [u8; 32] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{testing::InMemory, users::UserRepository};
+    use crate::{features::FeatureRepository, testing::InMemory, users::UserRepository};
 
     fn setup() -> (InMemory, AccountService) {
         let fakes = InMemory::new();
@@ -520,6 +535,69 @@ mod tests {
                 .await
                 .is_err(),
             "code-only accounts have no password"
+        );
+    }
+
+    #[tokio::test]
+    async fn closed_sign_ups_refuse_new_accounts_but_not_existing_ones() {
+        let (fakes, service) = setup();
+        register(&service, "ada@example.com").await;
+        fakes
+            .features
+            .save(
+                SIGN_UP.key,
+                &crate::features::FeatureRule {
+                    enabled: false,
+                    ..crate::features::FeatureRule::default_for(&SIGN_UP)
+                },
+                Uuid::nil(),
+                fakes.clock.now(),
+            )
+            .await
+            .unwrap();
+        // The switch snapshot is cached; let it expire.
+        fakes
+            .clock
+            .advance(Duration::seconds(crate::features::CACHE_SECONDS));
+        let closed = |result: AppResult<IssuedTokens>| matches!(result, Err(AppError::Conflict(message)) if message == SIGN_UP_CLOSED_MESSAGE);
+
+        let by_password = service
+            .register(&SignUp {
+                email: "new@example.com",
+                password: "app password 1",
+                name: None,
+            })
+            .await;
+        service.send_code("new@example.com").await.unwrap();
+        let by_code = service
+            .verify_code("new@example.com", &fakes.mailer.last_code().unwrap())
+            .await;
+        let by_google = service
+            .sign_in_with(
+                IdentityProvider::Google,
+                &crate::testing::FakeIdTokens::token(
+                    IdentityProvider::Google,
+                    "g-new",
+                    "new@example.com",
+                    true,
+                ),
+                None,
+                None,
+            )
+            .await;
+        let existing = service.sign_in("ada@example.com", "app password 1").await;
+
+        assert!(closed(by_password), "register");
+        assert!(closed(by_code), "emailed code");
+        assert!(closed(by_google), "Google");
+        assert!(existing.is_ok(), "people with an account still sign in");
+        assert!(
+            fakes
+                .accounts
+                .find_credentials("new@example.com")
+                .await
+                .unwrap()
+                .is_none()
         );
     }
 

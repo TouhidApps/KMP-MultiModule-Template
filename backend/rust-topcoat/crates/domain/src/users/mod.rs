@@ -1,6 +1,7 @@
 //! The KMP app's end users, as managed from the admin panel.
 
 pub mod account;
+pub mod features;
 mod model;
 pub mod permissions;
 mod repository;
@@ -15,6 +16,7 @@ pub const MODULE: crate::registry::Module = crate::registry::Module {
     key: "users",
     permissions: permissions::GROUP,
     settings: &[],
+    features: features::ALL,
     jobs: &[account::TOKENS_CLEANUP],
     schedules: &[account::TOKENS_CLEANUP_HOURLY],
 };

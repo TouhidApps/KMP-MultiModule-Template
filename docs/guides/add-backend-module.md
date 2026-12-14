@@ -39,6 +39,10 @@ Then:
    start with `<key>.`) and `ScheduleDef`s in `MODULE.schedules`, implement
    `JobHandler`, and register it in `crates/web/src/jobs.rs`. A test fails
    until every kind has a handler. See `docs/features/jobs.md`.
+6. Settings and switches (optional): runtime values in `MODULE.settings`
+   (`docs/features/settings.md`) and app feature switches in
+   `MODULE.features` (`docs/features/feature-switches.md`). Keys start with
+   `<key>.`; a registry test checks it.
 
 ## 2. Database (`migrations/`, `crates/infrastructure/`)
 

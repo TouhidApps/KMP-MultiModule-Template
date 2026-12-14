@@ -13,7 +13,8 @@ pub use cleanup::{CleanupAppTokens, TOKENS_CLEANUP, TOKENS_CLEANUP_HOURLY};
 pub use identity::{IdTokenVerifier, IdentityProvider, VerifiedIdentity};
 pub use model::{
     ACCESS_TOKEN_MINUTES, AccountCredentials, CODE_ATTEMPTS, CODE_MINUTES, EmailCode, IssuedTokens,
-    MIN_PASSWORD_CHARS, REFRESH_TOKEN_DAYS, SUSPENDED_MESSAGE, SignUp, TokenPair,
+    MIN_PASSWORD_CHARS, REFRESH_TOKEN_DAYS, SIGN_UP_CLOSED_MESSAGE, SUSPENDED_MESSAGE, SignUp,
+    TokenPair,
 };
 pub use repository::{AccountRepository, AppCodeRepository, AppTokenRepository};
 pub use service::{AccountDeps, AccountService};

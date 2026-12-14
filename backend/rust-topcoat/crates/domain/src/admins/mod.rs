@@ -11,6 +11,7 @@ pub const MODULE: crate::registry::Module = crate::registry::Module {
     key: "admins",
     permissions: permissions::GROUP,
     settings: &[],
+    features: &[],
     jobs: &[crate::jobs::builtin::SESSIONS_CLEANUP],
     schedules: &[crate::jobs::builtin::SESSIONS_CLEANUP_HOURLY],
 };

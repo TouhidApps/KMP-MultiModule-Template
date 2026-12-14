@@ -17,9 +17,10 @@ use app_domain::{
         RegistrationService, TwoFactorRepository, TwoFactorService,
     },
     devices::DevicesService,
+    features::FeatureSwitchService,
     files::{FilesService, UrlSigner},
     jobs::JobsService,
-    registry::{job_catalog, permission_catalog, settings_catalog},
+    registry::{feature_catalog, job_catalog, permission_catalog, settings_catalog},
     settings::SettingsService,
     users::{
         UsersService,
@@ -33,9 +34,9 @@ use app_infrastructure::{
     password::Argon2Hasher,
     postgres::{
         PgAccountRepository, PgAdminRepository, PgAppCodeRepository, PgAppStatusRepository,
-        PgAppTokenRepository, PgAuditRepository, PgDeviceRepository, PgFileRepository,
-        PgJobRepository, PgOneTimeTokenRepository, PgRoleRepository, PgSessionRepository,
-        PgSettingsRepository, PgTwoFactorRepository, PgUserRepository,
+        PgAppTokenRepository, PgAuditRepository, PgDeviceRepository, PgFeatureRepository,
+        PgFileRepository, PgJobRepository, PgOneTimeTokenRepository, PgRoleRepository,
+        PgSessionRepository, PgSettingsRepository, PgTwoFactorRepository, PgUserRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -74,6 +75,7 @@ pub struct AppState {
     pub audit: Arc<AuditService>,
     pub app_status: Arc<AppStatusService>,
     pub settings: Arc<SettingsService>,
+    pub features: Arc<FeatureSwitchService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -86,6 +88,8 @@ pub struct Features {
     pub devices: Arc<DevicesService>,
     pub app_status: Arc<AppStatusService>,
     pub settings: Arc<SettingsService>,
+    /// Shared with the account service (`users.sign_up`).
+    pub features: Arc<FeatureSwitchService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
@@ -118,6 +122,7 @@ impl AppState {
             devices: features.devices,
             app_status: features.app_status,
             settings: features.settings,
+            features: features.features,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -144,6 +149,12 @@ impl AppState {
             clock: clock.clone(),
             site: config.site.clone(),
         };
+        let switches = Arc::new(FeatureSwitchService::new(
+            Arc::new(PgFeatureRepository::new(pool.clone())),
+            audit.clone(),
+            Arc::new(feature_catalog()),
+            clock.clone(),
+        ));
         let features = Features {
             users: Arc::new(UsersService::new(
                 Arc::new(PgUserRepository::new(pool.clone())),
@@ -157,6 +168,7 @@ impl AppState {
                 mailer,
                 secrets: Arc::new(OsSecrets),
                 id_tokens: Arc::new(JwksIdTokenVerifier::new(&config.sign_in)?),
+                features: switches.clone(),
                 clock: clock.clone(),
                 site: config.site.clone(),
             })?),
@@ -176,6 +188,7 @@ impl AppState {
                 clock.clone(),
                 config.site.locales.clone(),
             )),
+            features: switches,
             files: Arc::new(FilesService::new(
                 Arc::new(ObjectFileStorage::from_config(&config.files.storage)?),
                 Arc::new(PgFileRepository::new(pool.clone())),

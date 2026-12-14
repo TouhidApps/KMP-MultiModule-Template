@@ -9,8 +9,8 @@ use app_core::error::AppError;
 use app_domain::users::{
     AppUser,
     account::{
-        ACCESS_TOKEN_MINUTES, CODE_MINUTES, IdentityProvider, IssuedTokens, SUSPENDED_MESSAGE,
-        SignUp,
+        ACCESS_TOKEN_MINUTES, CODE_MINUTES, IdentityProvider, IssuedTokens, SIGN_UP_CLOSED_MESSAGE,
+        SUSPENDED_MESSAGE, SignUp,
     },
 };
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -156,6 +156,19 @@ fn sign_in_error(error: AppError, unauthorized: (&'static str, &str)) -> ApiErro
             "account_suspended",
             SUSPENDED_MESSAGE,
         ),
+        other => account_error(other),
+    }
+}
+
+/// `403 sign_up_closed` while an admin has turned off new sign-ups
+/// (`users.sign_up`); every other error as usual.
+fn account_error(error: AppError) -> ApiError {
+    match error {
+        AppError::Conflict(message) if message == SIGN_UP_CLOSED_MESSAGE => api_error_with(
+            StatusCode::FORBIDDEN,
+            "sign_up_closed",
+            SIGN_UP_CLOSED_MESSAGE,
+        ),
         other => api_error(other),
     }
 }
@@ -186,7 +199,7 @@ pub async fn register(cx: &Cx, body: String) -> Result<Response> {
                 name: body.name.as_deref(),
             })
             .await
-            .map_err(api_error)
+            .map_err(account_error)
     }
     .await;
     issued(cx, StatusCode::CREATED, result)

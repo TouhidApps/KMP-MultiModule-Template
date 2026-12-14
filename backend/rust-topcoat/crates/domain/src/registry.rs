@@ -15,6 +15,7 @@
 use crate::{
     access::{self, PermissionCatalog},
     admins, app_status, audit, devices,
+    features::{self, FeatureCatalog, FeatureDef},
     jobs::{self, JobCatalog, JobDef, ScheduleDef},
     settings::{self, SettingDef, SettingsCatalog, SettingsGroup},
     shared::PermissionGroup,
@@ -31,6 +32,9 @@ pub struct Module {
     /// Runtime settings, edited on `/admin/settings` under the permission
     /// group's label. Keys start with `<key>.` like permissions.
     pub settings: &'static [SettingDef],
+    /// Switches that turn parts of the app on or off, edited on
+    /// `/admin/features`. Keys start with `<key>.` like permissions.
+    pub features: &'static [FeatureDef],
     /// Background job kinds; each needs a handler in `app_web::jobs`. Kinds
     /// start with `<key>.`.
     pub jobs: &'static [JobDef],
@@ -45,6 +49,7 @@ pub fn modules() -> Vec<Module> {
         users::MODULE,
         devices::MODULE,
         app_status::MODULE,
+        features::MODULE,
         audit::MODULE,
         admins::MODULE,
         settings::MODULE,
@@ -79,6 +84,17 @@ pub fn permission_catalog() -> PermissionCatalog {
     )
 }
 
+/// Every module's feature switches, in module order.
+#[must_use]
+pub fn feature_catalog() -> FeatureCatalog {
+    FeatureCatalog::new(
+        modules()
+            .iter()
+            .flat_map(|module| module.features.iter().copied())
+            .collect(),
+    )
+}
+
 /// Every module's settings, one group per module that declares any.
 #[must_use]
 pub fn settings_catalog() -> SettingsCatalog {
@@ -103,7 +119,7 @@ pub fn settings_catalog() -> SettingsCatalog {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{job_catalog, modules, permission_catalog, settings_catalog};
+    use super::{feature_catalog, job_catalog, modules, permission_catalog, settings_catalog};
 
     #[test]
     fn jobs_belong_to_their_module_and_schedules_are_valid() {
@@ -154,6 +170,28 @@ mod tests {
             }
         }
         assert!(catalog.group("settings").is_some());
+    }
+
+    #[test]
+    fn feature_switches_belong_to_their_module_and_have_clean_keys() {
+        let catalog = feature_catalog();
+        for module in modules() {
+            for def in module.features {
+                let name = def
+                    .key
+                    .strip_prefix(&format!("{}.", module.key))
+                    .unwrap_or_else(|| {
+                        panic!("feature `{}` is not in module `{}`", def.key, module.key)
+                    });
+                assert!(
+                    !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_'),
+                    "bad feature key `{}`",
+                    def.key
+                );
+                assert!(!def.label.is_empty(), "`{}` needs a label", def.key);
+            }
+        }
+        assert!(catalog.get("users.sign_up").is_some());
     }
 
     #[test]

@@ -5,7 +5,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use app_core::{
@@ -29,12 +29,13 @@ use crate::{
         PasswordResetService, RegistrationService, SessionKey, SessionRepository, TokenPurpose,
     },
     devices::{Device, DeviceCheckIn, DeviceFilter, DeviceRepository, DeviceStats, DevicesService},
+    features::{FeatureRepository, FeatureRule, FeatureSwitchService, StoredFeature},
     files::{FileRepository, FileStorage, FilesService, StoredFile, UrlSigner},
     jobs::{
         Job, JobCatalog, JobFilter, JobHandlers, JobRepository, JobRunner, JobStatus, JobsService,
         ScheduleState, Scheduler,
     },
-    registry::{permission_catalog, settings_catalog},
+    registry::{feature_catalog, permission_catalog, settings_catalog},
     settings::{SettingsRepository, SettingsService, StoredSettings},
     shared::{Email, Mailer, OutgoingEmail, PermissionSet, SecretGenerator},
     users::{
@@ -62,6 +63,10 @@ pub struct InMemory {
     pub audit: Arc<InMemoryAudit>,
     pub app_status: Arc<InMemoryAppStatus>,
     pub settings: Arc<InMemorySettings>,
+    pub features: Arc<InMemoryFeatures>,
+    /// One switch service for the account service and the web state, so an
+    /// admin's change applies to sign-up at once.
+    shared_features: OnceLock<Arc<FeatureSwitchService>>,
     pub storage: Arc<InMemoryStorage>,
     pub files: Arc<InMemoryFiles>,
     pub jobs: Arc<InMemoryJobs>,
@@ -110,6 +115,8 @@ impl InMemory {
             audit: Arc::default(),
             app_status: Arc::default(),
             settings: Arc::default(),
+            features: Arc::default(),
+            shared_features: OnceLock::new(),
             storage: Arc::default(),
             files: Arc::default(),
             jobs: Arc::default(),
@@ -198,6 +205,7 @@ impl InMemory {
             mailer: self.mailer.clone(),
             secrets: self.secrets.clone(),
             id_tokens: Arc::new(FakeIdTokens),
+            features: self.shared_feature_service(),
             clock: self.clock(),
             site: self.site.clone(),
         }
@@ -247,6 +255,25 @@ impl InMemory {
             UrlSigner::new(b"test signing key, never used outside tests"),
             self.clock(),
         )
+    }
+
+    #[must_use]
+    pub fn feature_service(&self) -> FeatureSwitchService {
+        FeatureSwitchService::new(
+            self.features.clone(),
+            Arc::new(self.audit_service()),
+            Arc::new(feature_catalog()),
+            self.clock(),
+        )
+    }
+
+    /// The switch service the account service uses; give the same one to the
+    /// web state.
+    #[must_use]
+    pub fn shared_feature_service(&self) -> Arc<FeatureSwitchService> {
+        self.shared_features
+            .get_or_init(|| Arc::new(self.feature_service()))
+            .clone()
     }
 
     #[must_use]
@@ -977,6 +1004,34 @@ impl AppStatusRepository for InMemoryAppStatus {
 
     async fn save_maintenance(&self, maintenance: &Maintenance) -> AppResult<()> {
         *self.maintenance.lock().expect("lock") = maintenance.clone();
+        Ok(())
+    }
+}
+
+/// Feature switch rules by key, like the SQL table.
+#[derive(Debug, Default)]
+pub struct InMemoryFeatures(Mutex<Vec<StoredFeature>>);
+
+#[async_trait]
+impl FeatureRepository for InMemoryFeatures {
+    async fn load(&self) -> AppResult<Vec<StoredFeature>> {
+        Ok(self.0.lock().expect("lock").clone())
+    }
+
+    async fn save(
+        &self,
+        key: &str,
+        rule: &FeatureRule,
+        _admin_id: Uuid,
+        at: DateTime<Utc>,
+    ) -> AppResult<()> {
+        let mut rows = self.0.lock().expect("lock");
+        rows.retain(|row| row.key != key);
+        rows.push(StoredFeature {
+            key: key.to_owned(),
+            rule: rule.clone(),
+            updated_at: at,
+        });
         Ok(())
     }
 }

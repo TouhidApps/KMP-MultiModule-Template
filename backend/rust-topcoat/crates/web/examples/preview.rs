@@ -57,6 +57,7 @@ async fn main() {
         users: Arc::new(fakes.users_service()),
         app_status: Arc::new(fakes.app_status_service()),
         settings: Arc::new(fakes.settings_service()),
+        features: fakes.shared_feature_service(),
         files: Arc::new(fakes.files_service()),
         jobs: Arc::new(fakes.jobs_service()),
         two_factor: fakes.two_factor.clone(),

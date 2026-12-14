@@ -17,6 +17,7 @@ pub const MODULE: crate::registry::Module = crate::registry::Module {
     key: "audit",
     permissions: permissions::GROUP,
     settings: &[],
+    features: &[],
     jobs: &[],
     schedules: &[],
 };

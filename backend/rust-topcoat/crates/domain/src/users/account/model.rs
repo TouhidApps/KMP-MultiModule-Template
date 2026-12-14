@@ -18,6 +18,11 @@ pub const CODE_ATTEMPTS: u32 = 5;
 /// Shown to a suspended user who signs in (`AppError::Forbidden`).
 pub const SUSPENDED_MESSAGE: &str = "This account is suspended. Contact support.";
 
+/// Shown when an admin turned off new sign-ups (`users.sign_up`). Returned
+/// as `AppError::Conflict` with exactly this text; the API maps it to
+/// `403 sign_up_closed`.
+pub const SIGN_UP_CLOSED_MESSAGE: &str = "New sign-ups are closed for now. Please try again later.";
+
 pub const MIN_PASSWORD_CHARS: usize = 8;
 const MAX_PASSWORD_CHARS: usize = 128;
 const MAX_NAME_CHARS: usize = 100;

@@ -38,10 +38,11 @@ pub enum AuditAction {
     TwoFactorDisabled,
     RecoveryCodesRegenerated,
     RecoveryCodeUsed,
+    FeatureSwitchUpdated,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -71,6 +72,7 @@ impl AuditAction {
         Self::TwoFactorDisabled,
         Self::RecoveryCodesRegenerated,
         Self::RecoveryCodeUsed,
+        Self::FeatureSwitchUpdated,
     ];
 
     /// The value stored in the database and used in filters.
@@ -106,6 +108,7 @@ impl AuditAction {
             Self::TwoFactorDisabled => "admin.two_factor_disabled",
             Self::RecoveryCodesRegenerated => "admin.recovery_codes_regenerated",
             Self::RecoveryCodeUsed => "admin.recovery_code_used",
+            Self::FeatureSwitchUpdated => "features.updated",
         }
     }
 
@@ -141,6 +144,7 @@ impl AuditAction {
             Self::TwoFactorDisabled => "Turned off two-step sign-in",
             Self::RecoveryCodesRegenerated => "Made new recovery codes",
             Self::RecoveryCodeUsed => "Signed in with a recovery code",
+            Self::FeatureSwitchUpdated => "Changed a feature switch",
         }
     }
 }
