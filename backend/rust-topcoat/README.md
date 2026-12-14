@@ -100,6 +100,7 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/admin/audit-logs`, `/admin/audit-logs/rows` | Append-only audit log, filter by action |
 | GET | `/admin/app-status`, POST `./maintenance`, `./release-policy` | Maintenance mode and per-platform update policy |
 | GET | `/admin/admins`, `/admin/admins/rows`, POST `/admin/admins/{id}/approve`, `./disable`, `./enable`, `./role` | Approve registrations, disable or enable admins, change their role |
+| GET | `/files/{*key}` | Uploaded files; private ones need a signed link ([docs](../../docs/features/files.md)) |
 | GET | `/admin/settings`, POST `./save` | Runtime settings, one form per module ([docs](../../docs/features/settings.md)) |
 | GET | `/admin/roles`, `/admin/roles/new`, `/admin/roles/{id}`, POST `./update`, `./delete` | Roles and the permission matrix ([docs](../../docs/features/roles-and-permissions.md)) |
 

@@ -23,8 +23,9 @@ use app_domain::{
     users::{UserFilter, UserRepository, UserStatus},
 };
 use app_infrastructure::postgres::{
-    PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgOneTimeTokenRepository,
-    PgRoleRepository, PgSessionRepository, PgSettingsRepository, PgUserRepository,
+    PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgFileRepository,
+    PgOneTimeTokenRepository, PgRoleRepository, PgSessionRepository, PgSettingsRepository,
+    PgUserRepository,
 };
 use chrono::{Duration, DurationRound, Utc};
 use sqlx::PgPool;
@@ -471,4 +472,38 @@ async fn translated_text_round_trips_through_jsonb(pool: PgPool) {
 
     assert_eq!(back.0, text);
     assert_eq!(bangla.as_deref(), Some("হ্যালো"), "SQL can read one language");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn files_are_recorded_with_their_uploader(pool: PgPool) {
+    use app_domain::files::{FileRepository, StoredFile, Uploader, Visibility};
+
+    let files = PgFileRepository::new(pool.clone());
+    let admins = PgAdminRepository::new(pool);
+    let owner = admin("owner@example.com");
+    admins.insert(&owner, "hash").await.unwrap();
+    let id = uuid::Uuid::now_v7();
+    let file = StoredFile {
+        id,
+        key: format!("public/2026/12/{id}.png"),
+        visibility: Visibility::Public,
+        content_type: "image/png".into(),
+        original_name: "logo.png".into(),
+        size_bytes: 1234,
+        width: Some(64),
+        height: Some(32),
+        sha256: "a".repeat(64),
+        uploaded_by: Uploader::Admin(owner.id),
+        created_at: now(),
+    };
+
+    files.insert(&file).await.unwrap();
+    let by_id = files.find(id).await.unwrap();
+    let by_key = files.find_by_key(&file.key).await.unwrap();
+    files.delete(id).await.unwrap();
+
+    assert_eq!(by_id.as_ref(), Some(&file));
+    assert_eq!(by_key, by_id);
+    assert_eq!(files.find(id).await.unwrap(), None);
 }

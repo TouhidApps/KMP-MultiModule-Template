@@ -4,6 +4,7 @@
 mod admins;
 mod app_status;
 mod audit;
+mod files;
 mod roles;
 mod sessions;
 mod settings;
@@ -13,6 +14,7 @@ mod users;
 pub use admins::PgAdminRepository;
 pub use app_status::PgAppStatusRepository;
 pub use audit::PgAuditRepository;
+pub use files::PgFileRepository;
 pub use roles::PgRoleRepository;
 pub use sessions::PgSessionRepository;
 pub use settings::PgSettingsRepository;

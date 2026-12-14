@@ -4,6 +4,7 @@
 //! ```text
 //! app.rs                      (root, no page)
 //! ├── health.rs               GET  /health
+//! ├── files/key.rs            GET  /files/{*key}           uploaded files (signed URL when private)
 //! ├── api/v1/app/status.rs    GET  /api/v1/app/status      JSON for the KMP app
 //! ├── auth/login.rs           GET  /auth/login, POST /auth/login     password sign-in
 //! ├── auth/email_code.rs      GET  /auth/email-code, POST ./send, ./verify   code by email
@@ -37,6 +38,7 @@ pub mod _site;
 pub mod admin;
 pub mod api;
 pub mod auth;
+pub mod files;
 pub mod health;
 
 use topcoat::router::{RouterBuilder, module_router};

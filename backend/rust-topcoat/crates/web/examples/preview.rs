@@ -50,6 +50,7 @@ async fn main() {
         users: Arc::new(fakes.users_service()),
         app_status: Arc::new(fakes.app_status_service()),
         settings: Arc::new(fakes.settings_service()),
+        files: Arc::new(fakes.files_service()),
         health: Arc::new(AlwaysHealthy),
     };
     let state = AppState::new(AppEnv::Uat, deps, features).expect("state");

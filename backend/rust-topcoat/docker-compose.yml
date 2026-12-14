@@ -2,6 +2,10 @@
 #   docker compose up --build
 #   open http://localhost:3000  (sign in with SEED_ADMIN_* below)
 #   open http://localhost:8025  (sign-in codes and reset links)
+#
+# Files are kept in the `files-data` volume. To try S3 storage locally:
+#   docker compose --profile s3 up --build
+#   and set FILES_STORAGE=s3 on the server (see the commented lines below).
 services:
   db:
     image: postgres:17-alpine
@@ -20,6 +24,32 @@ services:
     image: axllent/mailpit:v1.27
     ports: ["8025:8025", "1025:1025"]
 
+  # S3-compatible storage for development (profile `s3`, off by default).
+  # SeaweedFS speaks the S3 API; credentials are in docker/seaweedfs-s3.json.
+  s3:
+    image: chrislusf/seaweedfs:3.97
+    profiles: ["s3"]
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    ports: ["8333:8333"]
+    volumes:
+      - s3-data:/data
+      - ./docker/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+
+  # Creates the bucket once the S3 service answers, then exits.
+  s3-setup:
+    image: amazon/aws-cli:2.27.50
+    profiles: ["s3"]
+    depends_on: [s3]
+    environment:
+      AWS_ACCESS_KEY_ID: dev-access-key
+      AWS_SECRET_ACCESS_KEY: dev-secret-key
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: >
+      sh -c "for i in $$(seq 1 60); do
+               aws --endpoint-url http://s3:8333 s3 ls >/dev/null 2>&1 && break; sleep 1;
+             done;
+             aws --endpoint-url http://s3:8333 s3 mb s3://app-files || true"
+
   server:
     build: .
     depends_on:
@@ -35,7 +65,17 @@ services:
       RUST_LOG: info
       SEED_ADMIN_EMAIL: owner@example.com
       SEED_ADMIN_PASSWORD: change-me-now-please
+      FILES_DIR: /data/files
+      # With `--profile s3`:
+      # FILES_STORAGE: s3
+      # S3_ENDPOINT: http://s3:8333
+      # S3_BUCKET: app-files
+      # S3_ACCESS_KEY_ID: dev-access-key
+      # S3_SECRET_ACCESS_KEY: dev-secret-key
     ports: ["3000:3000"]
+    volumes: ["files-data:/data/files"]
 
 volumes:
   db-data:
+  files-data:
+  s3-data:

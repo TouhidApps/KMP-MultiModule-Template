@@ -102,6 +102,32 @@ pub struct MailConfig {
     pub smtp_url: Option<Secret>,
 }
 
+/// Where uploaded files are kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StorageConfig {
+    /// A folder on this server (`FILES_DIR`). Fine for one server; use S3 when
+    /// several servers run behind a load balancer.
+    Local { dir: String },
+    /// Any S3-compatible service: AWS S3, `MinIO`, Cloudflare R2,
+    /// `DigitalOcean` Spaces, Backblaze B2.
+    S3 {
+        /// Empty for AWS; the service URL otherwise (`http://minio:9000`).
+        endpoint: Option<String>,
+        bucket: String,
+        region: String,
+        access_key_id: String,
+        secret_access_key: Secret,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilesConfig {
+    pub storage: StorageConfig,
+    /// Signs links to private files. Every server must share it; changing it
+    /// breaks the links already handed out (they expire within minutes).
+    pub signing_key: Secret,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub env: AppEnv,
@@ -111,6 +137,7 @@ pub struct Config {
     pub seed_admin: Option<SeedAdmin>,
     pub site: SiteConfig,
     pub mail: MailConfig,
+    pub files: FilesConfig,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -126,6 +153,9 @@ const DEFAULT_MAX_CONNECTIONS: u32 = 10;
 const DEFAULT_APP_NAME: &str = "KMP.BD";
 const DEV_BASE_URL: &str = "http://localhost:3000";
 const DEV_MAIL_FROM: &str = "no-reply@localhost";
+const DEV_FILES_DIR: &str = "./data/files";
+const DEV_SIGNING_KEY: &str = "uat-only-signing-key-change-me-in-prod-0000";
+const MIN_SIGNING_KEY_LEN: usize = 32;
 
 impl Config {
     /// Reads the configuration from the process environment.
@@ -151,6 +181,7 @@ impl Config {
         let seed_admin = read_seed_admin(&lookup)?;
         let site = read_site(&lookup, env)?;
         let mail = read_mail(&lookup, env)?;
+        let files = read_files(&lookup, env)?;
 
         Ok(Self {
             env,
@@ -159,6 +190,7 @@ impl Config {
             seed_admin,
             site,
             mail,
+            files,
         })
     }
 }
@@ -233,6 +265,45 @@ fn read_mail(
         return Err(ConfigError::Missing("SMTP_URL"));
     }
     Ok(MailConfig { from, smtp_url })
+}
+
+fn read_files(
+    lookup: &impl Fn(&str) -> Option<String>,
+    env: AppEnv,
+) -> Result<FilesConfig, ConfigError> {
+    let signing_key = prod_required(lookup, env, "FILES_SIGNING_KEY", DEV_SIGNING_KEY)?;
+    if signing_key.chars().count() < MIN_SIGNING_KEY_LEN {
+        return Err(ConfigError::Invalid {
+            key: "FILES_SIGNING_KEY",
+            reason: format!("use at least {MIN_SIGNING_KEY_LEN} random characters"),
+        });
+    }
+    let storage = match non_empty(lookup, "FILES_STORAGE").as_deref() {
+        None | Some("local") => StorageConfig::Local {
+            dir: non_empty(lookup, "FILES_DIR").unwrap_or_else(|| DEV_FILES_DIR.to_owned()),
+        },
+        Some("s3") => {
+            let required =
+                |key: &'static str| non_empty(lookup, key).ok_or(ConfigError::Missing(key));
+            StorageConfig::S3 {
+                endpoint: non_empty(lookup, "S3_ENDPOINT"),
+                bucket: required("S3_BUCKET")?,
+                region: non_empty(lookup, "S3_REGION").unwrap_or_else(|| "us-east-1".to_owned()),
+                access_key_id: required("S3_ACCESS_KEY_ID")?,
+                secret_access_key: Secret::new(required("S3_SECRET_ACCESS_KEY")?),
+            }
+        }
+        Some(_) => {
+            return Err(ConfigError::Invalid {
+                key: "FILES_STORAGE",
+                reason: "expected local or s3".into(),
+            });
+        }
+    };
+    Ok(FilesConfig {
+        storage,
+        signing_key: Secret::new(signing_key),
+    })
 }
 
 fn parse_bool(raw: &str, key: &'static str) -> Result<bool, ConfigError> {
@@ -342,6 +413,61 @@ mod tests {
     }
 
     #[test]
+    fn files_default_to_a_local_folder_in_uat() {
+        let config = Config::from_lookup(lookup(&BASE)).unwrap();
+
+        assert_eq!(
+            config.files.storage,
+            StorageConfig::Local {
+                dir: DEV_FILES_DIR.into()
+            }
+        );
+        assert_eq!(config.files.signing_key.expose(), DEV_SIGNING_KEY);
+    }
+
+    #[test]
+    fn reads_s3_storage_and_checks_the_signing_key() {
+        let mut pairs = BASE.to_vec();
+        pairs.extend([
+            ("FILES_STORAGE", "s3"),
+            ("S3_ENDPOINT", "http://minio:9000"),
+            ("S3_BUCKET", "app-files"),
+            ("S3_ACCESS_KEY_ID", "minio"),
+            ("S3_SECRET_ACCESS_KEY", "minio-secret"),
+        ]);
+        let mut missing = BASE.to_vec();
+        missing.push(("FILES_STORAGE", "s3"));
+        let mut short = BASE.to_vec();
+        short.push(("FILES_SIGNING_KEY", "short"));
+
+        let StorageConfig::S3 {
+            endpoint,
+            bucket,
+            region,
+            ..
+        } = Config::from_lookup(lookup(&pairs)).unwrap().files.storage
+        else {
+            panic!("expected S3");
+        };
+        assert_eq!(endpoint.as_deref(), Some("http://minio:9000"));
+        assert_eq!(
+            (bucket.as_str(), region.as_str()),
+            ("app-files", "us-east-1")
+        );
+        assert_eq!(
+            Config::from_lookup(lookup(&missing)),
+            Err(ConfigError::Missing("S3_BUCKET"))
+        );
+        assert!(matches!(
+            Config::from_lookup(lookup(&short)),
+            Err(ConfigError::Invalid {
+                key: "FILES_SIGNING_KEY",
+                ..
+            })
+        ));
+    }
+
+    #[test]
     fn reads_and_checks_the_language_list() {
         let mut pairs = BASE.to_vec();
         pairs.push(("LOCALES", "bn, en, ar"));
@@ -386,6 +512,13 @@ mod tests {
         );
 
         pairs.push(("SMTP_URL", "smtps://user:secret@smtp.abc.com:465"));
+        assert_eq!(
+            Config::from_lookup(lookup(&pairs)),
+            Err(ConfigError::Missing("FILES_SIGNING_KEY")),
+            "PROD never uses the development signing key"
+        );
+
+        pairs.push(("FILES_SIGNING_KEY", "0123456789abcdef0123456789abcdef"));
         let config = Config::from_lookup(lookup(&pairs)).unwrap();
         assert!(
             !format!("{config:?}").contains("secret@"),

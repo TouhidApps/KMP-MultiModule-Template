@@ -28,6 +28,7 @@ use crate::{
         EmailCodeService, OneTimeToken, OneTimeTokenRepository, PasswordHasher,
         PasswordResetService, RegistrationService, SessionKey, SessionRepository, TokenPurpose,
     },
+    files::{FileRepository, FileStorage, FilesService, StoredFile, UrlSigner},
     registry::{permission_catalog, settings_catalog},
     settings::{SettingsRepository, SettingsService, StoredSettings},
     shared::{Email, Mailer, OutgoingEmail, PermissionSet, SecretGenerator},
@@ -49,6 +50,8 @@ pub struct InMemory {
     pub audit: Arc<InMemoryAudit>,
     pub app_status: Arc<InMemoryAppStatus>,
     pub settings: Arc<InMemorySettings>,
+    pub storage: Arc<InMemoryStorage>,
+    pub files: Arc<InMemoryFiles>,
     pub hasher: Arc<PlainTextHasher>,
     pub mailer: Arc<RecordingMailer>,
     pub secrets: Arc<CountingSecrets>,
@@ -76,6 +79,8 @@ impl InMemory {
             audit: Arc::default(),
             app_status: Arc::default(),
             settings: Arc::default(),
+            storage: Arc::default(),
+            files: Arc::default(),
             hasher: Arc::new(PlainTextHasher),
             mailer: Arc::default(),
             secrets: Arc::default(),
@@ -143,6 +148,16 @@ impl InMemory {
     #[must_use]
     pub fn admins_service(&self) -> AdminsService {
         AdminsService::new(self.auth_deps())
+    }
+
+    #[must_use]
+    pub fn files_service(&self) -> FilesService {
+        FilesService::new(
+            self.storage.clone(),
+            self.files.clone(),
+            UrlSigner::new(b"test signing key, never used outside tests"),
+            self.clock(),
+        )
     }
 
     #[must_use]
@@ -860,5 +875,75 @@ impl SettingsRepository for InMemorySettings {
         }
         stored.version += 1;
         Ok(stored.version)
+    }
+}
+
+/// Objects by key, like a bucket.
+#[derive(Debug, Default)]
+pub struct InMemoryStorage(Mutex<std::collections::BTreeMap<String, Vec<u8>>>);
+
+impl InMemoryStorage {
+    #[must_use]
+    pub fn contains(&self, key: &str) -> bool {
+        self.0.lock().expect("lock").contains_key(key)
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.lock().expect("lock").is_empty()
+    }
+}
+
+#[async_trait]
+impl FileStorage for InMemoryStorage {
+    async fn put(&self, key: &str, bytes: Vec<u8>, _content_type: &str) -> AppResult<()> {
+        self.0.lock().expect("lock").insert(key.to_owned(), bytes);
+        Ok(())
+    }
+
+    async fn get(&self, key: &str) -> AppResult<Option<Vec<u8>>> {
+        Ok(self.0.lock().expect("lock").get(key).cloned())
+    }
+
+    async fn delete(&self, key: &str) -> AppResult<()> {
+        self.0.lock().expect("lock").remove(key);
+        Ok(())
+    }
+}
+
+/// The `files` table.
+#[derive(Debug, Default)]
+pub struct InMemoryFiles(Mutex<Vec<StoredFile>>);
+
+#[async_trait]
+impl FileRepository for InMemoryFiles {
+    async fn insert(&self, file: &StoredFile) -> AppResult<()> {
+        self.0.lock().expect("lock").push(file.clone());
+        Ok(())
+    }
+
+    async fn find(&self, id: Uuid) -> AppResult<Option<StoredFile>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|file| file.id == id)
+            .cloned())
+    }
+
+    async fn find_by_key(&self, key: &str) -> AppResult<Option<StoredFile>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|file| file.key == key)
+            .cloned())
+    }
+
+    async fn delete(&self, id: Uuid) -> AppResult<()> {
+        self.0.lock().expect("lock").retain(|file| file.id != id);
+        Ok(())
     }
 }

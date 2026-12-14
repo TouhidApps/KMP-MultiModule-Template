@@ -48,6 +48,8 @@ pub struct TestResponse {
     pub status: StatusCode,
     pub headers: HeaderMap,
     pub body: String,
+    /// The body as sent, for binary responses.
+    pub bytes: Vec<u8>,
 }
 
 impl TestResponse {
@@ -87,6 +89,7 @@ impl TestApp {
             users: Arc::new(fakes.users_service()),
             app_status: Arc::new(fakes.app_status_service()),
             settings: Arc::new(fakes.settings_service()),
+            files: Arc::new(fakes.files_service()),
             health: health.clone(),
         };
         let state = AppState::new(AppEnv::Uat, fakes.auth_deps(), features).expect("state");
@@ -148,6 +151,7 @@ impl TestApp {
             status: parts.status,
             headers: parts.headers,
             body: String::from_utf8_lossy(&bytes).into_owned(),
+            bytes: bytes.to_vec(),
         }
     }
 

@@ -13,6 +13,7 @@ use app_domain::{
     app_status::AppStatusService,
     audit::AuditService,
     auth::{AuthDeps, AuthService, EmailCodeService, PasswordResetService, RegistrationService},
+    files::{FilesService, UrlSigner},
     registry::{permission_catalog, settings_catalog},
     settings::SettingsService,
     users::UsersService,
@@ -22,10 +23,12 @@ use app_infrastructure::{
     mail,
     password::Argon2Hasher,
     postgres::{
-        PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgOneTimeTokenRepository,
-        PgRoleRepository, PgSessionRepository, PgSettingsRepository, PgUserRepository,
+        PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgFileRepository,
+        PgOneTimeTokenRepository, PgRoleRepository, PgSessionRepository, PgSettingsRepository,
+        PgUserRepository,
     },
     secrets::OsSecrets,
+    storage::ObjectFileStorage,
 };
 use async_trait::async_trait;
 use topcoat::context::{Cx, context};
@@ -56,6 +59,7 @@ pub struct AppState {
     pub audit: Arc<AuditService>,
     pub app_status: Arc<AppStatusService>,
     pub settings: Arc<SettingsService>,
+    pub files: Arc<FilesService>,
     pub health: Arc<dyn HealthCheck>,
 }
 
@@ -64,6 +68,7 @@ pub struct Features {
     pub users: Arc<UsersService>,
     pub app_status: Arc<AppStatusService>,
     pub settings: Arc<SettingsService>,
+    pub files: Arc<FilesService>,
     pub health: Arc<dyn HealthCheck>,
 }
 
@@ -88,6 +93,7 @@ impl AppState {
             users: features.users,
             app_status: features.app_status,
             settings: features.settings,
+            files: features.files,
             health: features.health,
         })
     }
@@ -125,8 +131,14 @@ impl AppState {
                 Arc::new(PgSettingsRepository::new(pool.clone())),
                 audit,
                 Arc::new(settings_catalog()),
-                clock,
+                clock.clone(),
                 config.site.locales.clone(),
+            )),
+            files: Arc::new(FilesService::new(
+                Arc::new(ObjectFileStorage::from_config(&config.files.storage)?),
+                Arc::new(PgFileRepository::new(pool.clone())),
+                UrlSigner::new(config.files.signing_key.expose().as_bytes()),
+                clock,
             )),
             health: Arc::new(pool.clone()),
         };

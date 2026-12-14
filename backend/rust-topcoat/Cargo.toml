@@ -42,6 +42,8 @@ getrandom = "0.4"
 # SMTP over rustls (no OpenSSL), async on tokio.
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "pool", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
 thiserror = "2"
+# Local folder or any S3-compatible bucket behind one API.
+object_store = { version = "0.14", default-features = false, features = ["fs", "aws"] }
 
 # Security
 argon2 = "0.6"
@@ -52,6 +54,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
 # Build + test
 sha2 = "0.10"
+hmac = "0.12"
 http = "1"
 
 [workspace.lints.rust]
