@@ -21,3 +21,9 @@ pub use catalog::PermissionCatalog;
 pub use model::{BuiltinRole, Role, RoleInput, RoleSummary};
 pub use repository::RoleRepository;
 pub use service::RolesService;
+
+/// This feature in [`crate::registry::modules`].
+pub const MODULE: crate::registry::Module = crate::registry::Module {
+    key: "roles",
+    permissions: permissions::GROUP,
+};

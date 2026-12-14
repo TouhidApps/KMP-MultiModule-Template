@@ -1,4 +1,4 @@
-use app_domain::{access, admins, app_status, audit, auth::Admin, shared::Permission, users};
+use app_domain::auth::Admin;
 use topcoat::{
     Result,
     context::Cx,
@@ -10,7 +10,13 @@ use super::{
     components::{Tone, badge},
     layout::document,
 };
-use crate::{app, auth::can, state::state, static_files::LOGO_URL};
+use crate::{
+    app,
+    auth::can,
+    modules::{NavSection, modules},
+    state::state,
+    static_files::LOGO_URL,
+};
 
 /// One sidebar entry, resolved for the current request.
 struct NavItem {
@@ -26,59 +32,38 @@ fn is_current_section(path: &str, url: &str, exact: bool) -> bool {
     path == url || (!exact && path.starts_with(url) && path[url.len()..].starts_with('/'))
 }
 
-/// The sidebar. Each entry names the permission its section's layer
-/// requires, so admins only see links they can open.
-fn nav_items(cx: &Cx) -> Vec<NavItem> {
+/// Sidebar links the signed-in admin may open, from the module registry,
+/// grouped by section in [`NavSection::ALL`] order. Empty sections are left out.
+fn nav_sections(cx: &Cx) -> Vec<(NavSection, Vec<NavItem>)> {
     let path = uri(cx).path();
-    macro_rules! item {
-        ($label:literal, $handler:path, $permission:expr) => {
-            item!($label, $handler, $permission, false)
-        };
-        ($label:literal, $handler:path, $permission:expr, $exact:expr) => {{
-            let permission: Option<Permission> = $permission;
-            permission
+    let entries: Vec<_> = modules()
+        .into_iter()
+        .flat_map(|module| module.nav.iter().copied())
+        .filter(|entry| {
+            entry
+                .permission
                 .is_none_or(|permission| can(cx, permission))
-                .then(|| {
-                    let url = href!($handler).resolve(cx);
+        })
+        .collect();
+    NavSection::ALL
+        .into_iter()
+        .map(|section| {
+            let items = entries
+                .iter()
+                .filter(|entry| entry.section == section)
+                .map(|entry| {
+                    let url = (entry.href)(cx);
                     NavItem {
-                        label: $label,
-                        current: is_current_section(path, &url, $exact),
+                        label: entry.label,
+                        current: is_current_section(path, &url, entry.exact),
                         url,
                     }
                 })
-        }};
-    }
-    [
-        item!("Dashboard", app::admin::dashboard, None, true),
-        item!(
-            "Users",
-            app::admin::users::index,
-            Some(users::permissions::VIEW)
-        ),
-        item!(
-            "Audit log",
-            app::admin::audit_logs::index,
-            Some(audit::permissions::VIEW)
-        ),
-        item!(
-            "App status",
-            app::admin::app_status::index,
-            Some(app_status::permissions::VIEW)
-        ),
-        item!(
-            "Admins",
-            app::admin::admins::index,
-            Some(admins::permissions::VIEW)
-        ),
-        item!(
-            "Roles",
-            app::admin::roles::index,
-            Some(access::permissions::MANAGE)
-        ),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+                .collect::<Vec<_>>();
+            (section, items)
+        })
+        .filter(|(_, items)| !items.is_empty())
+        .collect()
 }
 
 /// The signed-in layout.
@@ -90,9 +75,10 @@ fn nav_items(cx: &Cx) -> Vec<NavItem> {
 #[component]
 pub async fn admin_shell(cx: &Cx, admin: &Admin, #[default] child: Child<'_>) -> Result<impl View> {
     let app = state(cx);
-    let items = nav_items(cx);
-    let title = items
+    let sections = nav_sections(cx);
+    let title = sections
         .iter()
+        .flat_map(|(_, items)| items)
         .find(|item| item.current)
         .map_or(app.site.app_name.as_str(), |item| item.label);
 
@@ -110,7 +96,7 @@ pub async fn admin_shell(cx: &Cx, admin: &Admin, #[default] child: Child<'_>) ->
                             </span>
                         </summary>
                         <div class="max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-slate-200 px-3 pb-4">
-                            nav_links(items: &items, label: "Main")
+                            nav_links(sections: &sections, label: "Main")
                             <div class="flex items-center justify-between gap-3 border-t border-slate-200 px-3 pt-4">
                                 account(admin: admin)
                                 sign_out_button()
@@ -121,7 +107,7 @@ pub async fn admin_shell(cx: &Cx, admin: &Admin, #[default] child: Child<'_>) ->
 
                 <aside class="hidden border-r border-slate-200 bg-white lg:fixed lg:inset-y-0 lg:block lg:w-60">
                     <div class="flex h-16 items-center px-5">brand()</div>
-                    nav_links(items: &items, label: "Sidebar")
+                    nav_links(sections: &sections, label: "Sidebar")
                 </aside>
 
                 <div class="min-w-0 flex-1 lg:pl-60">
@@ -154,22 +140,33 @@ async fn brand(cx: &Cx) -> Result<impl View> {
     })
 }
 
-/// The section links, stacked. Large tap targets on phones.
+/// The section links, stacked under their headings. Large tap targets on phones.
 #[component]
-async fn nav_links(cx: &Cx, items: &[NavItem], label: &str) -> Result<impl View> {
+async fn nav_links(
+    cx: &Cx,
+    sections: &[(NavSection, Vec<NavItem>)],
+    label: &str,
+) -> Result<impl View> {
     Ok(view! {
-        <nav class="flex flex-col gap-1 px-0 py-3 lg:px-3 lg:py-0" aria-label=(label)>
-            for item in items {
-                <a
-                    href=(item.url.as_str())
-                    aria-current=(item.current.then_some("page"))
-                    class=(class!(
-                        "rounded-lg px-3 py-3 text-sm font-medium lg:py-2",
-                        "bg-brand-50 text-brand-700" if item.current else "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                    ))
-                >
-                    (item.label)
-                </a>
+        <nav class="flex flex-col gap-4 px-0 py-3 lg:px-3 lg:py-0" aria-label=(label)>
+            for (section, items) in sections {
+                <div class="flex flex-col gap-1">
+                    if let Some(heading) = section.heading() {
+                        <p class="px-3 pt-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">(heading)</p>
+                    }
+                    for item in items {
+                        <a
+                            href=(item.url.as_str())
+                            aria-current=(item.current.then_some("page"))
+                            class=(class!(
+                                "rounded-lg px-3 py-3 text-sm font-medium lg:py-2",
+                                "bg-brand-50 text-brand-700" if item.current else "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+                            ))
+                        >
+                            (item.label)
+                        </a>
+                    }
+                </div>
             }
         </nav>
     })

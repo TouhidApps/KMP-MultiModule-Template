@@ -173,3 +173,22 @@ async fn admins_cannot_promote_anyone_to_owner() {
         "owner is not offered"
     );
 }
+
+#[tokio::test]
+async fn the_sidebar_groups_links_and_hides_empty_sections() {
+    let app = TestApp::new().await;
+    app.add_admin_with_permissions("auditor@example.com", &["audit.view"])
+        .await;
+    let owner = app.sign_in().await;
+    let auditor = app.sign_in_as("auditor@example.com").await;
+
+    let full = app.get("/admin", Some(&owner)).await;
+    let limited = app.get("/admin", Some(&auditor)).await;
+
+    for heading in ["People", "Monitoring", "Administration"] {
+        assert!(full.body.contains(heading), "owner sees {heading}");
+    }
+    assert!(limited.body.contains("Monitoring"));
+    assert!(!limited.body.contains("Administration"), "empty section hidden");
+}
+

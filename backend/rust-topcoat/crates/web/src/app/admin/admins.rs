@@ -21,6 +21,18 @@ use crate::{
 
 crate::auth::permission_layer!(app_domain::admins::permissions::VIEW);
 
+/// This section in the sidebar ([`crate::modules`]).
+pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
+    key: "admins",
+    nav: &[crate::modules::NavEntry {
+        label: "Admins",
+        section: crate::modules::NavSection::Administration,
+        permission: Some(app_domain::admins::permissions::VIEW),
+        href: |cx| topcoat::router::href!(index).resolve(cx),
+        exact: false,
+    }],
+};
+
 /// On phones the role and status move under the admin; "Joined" hides.
 pub(crate) const HEADERS: [Column; 5] = [
     Column::main("Admin"),

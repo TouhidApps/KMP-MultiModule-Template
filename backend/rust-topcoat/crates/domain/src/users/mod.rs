@@ -8,3 +8,9 @@ mod service;
 pub use model::{AppUser, UserFilter, UserStats, UserStatus};
 pub use repository::UserRepository;
 pub use service::UsersService;
+
+/// This feature in [`crate::registry::modules`].
+pub const MODULE: crate::registry::Module = crate::registry::Module {
+    key: "users",
+    permissions: permissions::GROUP,
+};

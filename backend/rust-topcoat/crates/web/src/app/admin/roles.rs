@@ -35,6 +35,18 @@ use crate::{
 
 crate::auth::permission_layer!(MANAGE);
 
+/// This section in the sidebar ([`crate::modules`]).
+pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
+    key: "roles",
+    nav: &[crate::modules::NavEntry {
+        label: "Roles",
+        section: crate::modules::NavSection::Administration,
+        permission: Some(MANAGE),
+        href: |cx| topcoat::router::href!(index).resolve(cx),
+        exact: false,
+    }],
+};
+
 const HEADERS: [Column; 4] = [
     Column::main("Role"),
     Column::secondary("Permissions"),

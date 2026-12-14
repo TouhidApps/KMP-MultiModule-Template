@@ -11,3 +11,9 @@ mod service;
 pub use model::{AuditAction, AuditEntry, AuditFilter};
 pub use repository::AuditRepository;
 pub use service::AuditService;
+
+/// This feature in [`crate::registry::modules`].
+pub const MODULE: crate::registry::Module = crate::registry::Module {
+    key: "audit",
+    permissions: permissions::GROUP,
+};

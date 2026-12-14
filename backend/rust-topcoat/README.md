@@ -63,12 +63,18 @@ rust-topcoat/
         └── src/
             ├── main.rs        #   config → logging → DB → migrations → serve
             ├── lib.rs         #   router(state): used by main and by tests
+            ├── modules.rs     #   module registry: sidebar entries per feature
             ├── state.rs       #   composition root (wires adapters into services)
             ├── auth.rs        #   session cookie → signed-in admin
             ├── http/          #   AppError → HTML / JSON responses, htmx helpers
             ├── ui/            #   design system: shell, auth layout, table, form, badge, alert…
             └── app/           #   file-based routes (module tree = URL tree)
 ```
+
+**Modules.** Each feature is one folder per layer, plugged in by one line in
+`crates/domain/src/registry.rs` and one in `crates/web/src/modules.rs`. Tests fail
+when the two lists differ. To add or remove one, follow
+[`docs/guides/add-backend-module.md`](../../docs/guides/add-backend-module.md).
 
 The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 `topcoat` because they are not in its `Cargo.toml`.

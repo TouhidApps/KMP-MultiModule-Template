@@ -1,6 +1,7 @@
 //! The Topcoat web application.
 //!
 //! - [`app`]: file-based routes. The module tree *is* the URL tree.
+//! - [`modules`]: what each feature adds to the sidebar (the module registry).
 //! - [`ui`]: the design system (layout, sidebar shell, tables, forms, badges).
 //! - [`state`]: services shared by every request (the composition root).
 //! - [`auth`]: who is signed in.
@@ -11,6 +12,7 @@
 pub mod app;
 pub mod auth;
 pub mod http;
+pub mod modules;
 pub mod state;
 pub mod static_files;
 pub mod ui;

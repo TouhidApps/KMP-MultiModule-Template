@@ -39,13 +39,13 @@ becomes the Owner.
 | `Permission`, `PermissionSet`, `Actor::require` | `crates/domain/src/shared/actor.rs` |
 | Roles: model, repository trait, service, catalog | `crates/domain/src/access/` |
 | Each feature's permissions | `crates/domain/src/<feature>/permissions.rs` |
-| Every feature's permission group, in editor order | `crates/domain/src/registry.rs` |
+| Every module (and so every permission group), in editor order | `crates/domain/src/registry.rs` |
 | PostgreSQL | `crates/infrastructure/src/postgres/roles.rs`, admins join in `admins.rs` |
 | Tables and seed | `migrations/20260101000006_create_roles_and_permissions.sql` |
 | Page guard (`permission_layer!`), `can`, `require` | `crates/web/src/auth.rs` |
 | Role editor pages | `crates/web/src/app/admin/roles.rs`, `roles/new.rs`, `roles/role_id.rs` |
 | Role picker on the admins list | `crates/web/src/app/admin/admins/rows.rs` |
-| Sidebar filtered by permission | `crates/web/src/ui/shell.rs` (`nav_items`) |
+| Sidebar entries and their permissions | each section's `MODULE` (`crates/web/src/modules.rs`), drawn by `crates/web/src/ui/shell.rs` |
 
 ## Tables
 
@@ -83,11 +83,11 @@ The dashboard needs no permission; each card appears only with the matching `vie
 1. Create `crates/domain/src/<feature>/permissions.rs` with `VIEW`, `MANAGE` (keys
    `<feature>.<action>`, lower case) and a `GROUP` for the editor. Copy
    `users/permissions.rs`.
-2. Add `<feature>::permissions::GROUP` to `registry::permission_catalog()`.
+2. Point the feature's `MODULE` at that `GROUP` and list it in `registry::modules()`.
 3. In the service, call `actor.require(MANAGE)?` at the top of every change.
 4. In the web section module, add
    `crate::auth::permission_layer!(app_domain::<feature>::permissions::VIEW);`
-   and an entry in `nav_items` with the same permission.
+   and give its `MODULE` sidebar entry the same permission.
 5. Add a migration that grants the new keys to the built-in roles, so existing
    installations match the code (the Owner needs nothing):
 

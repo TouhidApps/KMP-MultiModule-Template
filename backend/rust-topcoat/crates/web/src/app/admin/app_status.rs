@@ -28,6 +28,18 @@ use crate::{
 
 crate::auth::permission_layer!(app_domain::app_status::permissions::VIEW);
 
+/// This section in the sidebar ([`crate::modules`]).
+pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
+    key: "app_status",
+    nav: &[crate::modules::NavEntry {
+        label: "App status",
+        section: crate::modules::NavSection::Administration,
+        permission: Some(app_domain::app_status::permissions::VIEW),
+        href: |cx| topcoat::router::href!(index).resolve(cx),
+        exact: false,
+    }],
+};
+
 #[page]
 pub async fn index(cx: &Cx) -> Result<impl View> {
     let app = state(cx);

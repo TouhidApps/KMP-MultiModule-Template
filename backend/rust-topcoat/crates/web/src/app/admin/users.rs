@@ -21,6 +21,18 @@ use crate::{
 
 crate::auth::permission_layer!(app_domain::users::permissions::VIEW);
 
+/// This section in the sidebar ([`crate::modules`]).
+pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
+    key: "users",
+    nav: &[crate::modules::NavEntry {
+        label: "App users",
+        section: crate::modules::NavSection::People,
+        permission: Some(app_domain::users::permissions::VIEW),
+        href: |cx| topcoat::router::href!(index).resolve(cx),
+        exact: false,
+    }],
+};
+
 /// On phones the status moves under the user, and "Joined" hides.
 pub(crate) const HEADERS: [Column; 4] = [
     Column::main("User"),

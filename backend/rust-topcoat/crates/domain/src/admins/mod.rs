@@ -5,3 +5,9 @@ pub mod permissions;
 mod service;
 
 pub use service::AdminsService;
+
+/// This feature in [`crate::registry::modules`].
+pub const MODULE: crate::registry::Module = crate::registry::Module {
+    key: "admins",
+    permissions: permissions::GROUP,
+};

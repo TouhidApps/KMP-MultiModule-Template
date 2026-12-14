@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 0 in progress** (plan written 2026-12-15; 0.1 and 0.2 done). Update the checkboxes and the
+Status: **Phase 0 in progress** (plan written 2026-12-15; 0.1 to 0.3 done). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -76,7 +76,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 |---|---|---|---|
 | 0.1 | Commit current work | Commit `chore/template-hardening` (incl. `backend/`) | ☑ committed, not pushed |
 | 0.2 | Roles and permissions | Replace fixed roles with a **permission matrix**: roles table, role → permissions, editable on `/admin/roles`; Owner role cannot be removed or locked out. See `docs/features/roles-and-permissions.md` | ☑ |
-| 0.3 | Module registry | `register()` per feature: nav item, permissions, jobs; sidebar built from it | ☐ |
+| 0.3 | Module registry | One `MODULE` per feature in each layer, listed in `domain/src/registry.rs` and `web/src/modules.rs` (tests keep them in step); sidebar sections built from it. Jobs join in 0.7. Guide: `docs/guides/add-backend-module.md` | ☑ |
 | 0.4 | Settings store | Typed key-value settings (`bool/int/string/json/date`), grouped, edited on `/admin/settings`, cached in memory with a version number | ☐ |
 | 0.5 | Translated content | `Localized` type (`jsonb`), locale list in config, admin form widget with a tab per language | ☐ |
 | 0.6 | Files | `FileStorage` trait (local, S3-compatible), signed URLs for private files, image size and type checks | ☐ |
@@ -194,7 +194,7 @@ App: `feature/appStatus`, `about`, `home`, `language`, `more`, `notification`,
 |---|---|
 | `docs/ROADMAP.md` | This plan and its status |
 | `docs/features/<feature>.md` | One page per feature: purpose, tables, API routes, admin pages, permissions, settings keys, app screens, how to remove it |
-| `docs/guides/add-backend-module.md` | Step-by-step for a new admin/API module (written in 0.3) |
+| `docs/guides/add-backend-module.md` | Step-by-step for a new admin/API module, and how to remove one |
 | `docs/guides/add-app-feature.md` | Pointer to `kmp-feature-scaffold` plus project specifics |
 | `backend/rust-topcoat/README.md` | Run, layout, routes (kept short; links to `docs/`) |
 | `CLAUDE.md` | Points AI sessions to `docs/ROADMAP.md` and `docs/features/` |

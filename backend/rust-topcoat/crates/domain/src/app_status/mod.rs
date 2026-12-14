@@ -17,3 +17,9 @@ pub use model::{
 pub use repository::AppStatusRepository;
 pub use rules::resolve_update;
 pub use service::AppStatusService;
+
+/// This feature in [`crate::registry::modules`].
+pub const MODULE: crate::registry::Module = crate::registry::Module {
+    key: "app_status",
+    permissions: permissions::GROUP,
+};

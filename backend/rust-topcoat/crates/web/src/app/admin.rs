@@ -46,6 +46,18 @@ async fn layout(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     })
 }
 
+/// The dashboard in the sidebar ([`crate::modules`]). Every admin may open it.
+pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
+    key: "dashboard",
+    nav: &[crate::modules::NavEntry {
+        label: "Dashboard",
+        section: crate::modules::NavSection::Overview,
+        permission: None,
+        href: |cx| href!(dashboard).resolve(cx),
+        exact: true,
+    }],
+};
+
 const RECENT_ACTIVITY: u32 = 8;
 
 /// `GET /`: KPIs and the latest audit entries. Every admin may open it;

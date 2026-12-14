@@ -19,6 +19,18 @@ use crate::{
 
 crate::auth::permission_layer!(app_domain::audit::permissions::VIEW);
 
+/// This section in the sidebar ([`crate::modules`]).
+pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
+    key: "audit",
+    nav: &[crate::modules::NavEntry {
+        label: "Audit log",
+        section: crate::modules::NavSection::Monitoring,
+        permission: Some(app_domain::audit::permissions::VIEW),
+        href: |cx| topcoat::router::href!(index).resolve(cx),
+        exact: false,
+    }],
+};
+
 /// On phones the admin's email moves under the action, and the target hides.
 pub(crate) const HEADERS: [Column; 4] = [
     Column::main("When"),
