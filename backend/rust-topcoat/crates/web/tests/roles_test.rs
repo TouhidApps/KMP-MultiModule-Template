@@ -189,6 +189,8 @@ async fn the_sidebar_groups_links_and_hides_empty_sections() {
         assert!(full.body.contains(heading), "owner sees {heading}");
     }
     assert!(limited.body.contains("Monitoring"));
-    assert!(!limited.body.contains("Administration"), "empty section hidden");
+    assert!(
+        !limited.body.contains("Administration"),
+        "empty section hidden"
+    );
 }
-

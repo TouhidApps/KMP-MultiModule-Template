@@ -13,7 +13,8 @@ use app_domain::{
     app_status::AppStatusService,
     audit::AuditService,
     auth::{AuthDeps, AuthService, EmailCodeService, PasswordResetService, RegistrationService},
-    registry::permission_catalog,
+    registry::{permission_catalog, settings_catalog},
+    settings::SettingsService,
     users::UsersService,
 };
 use app_infrastructure::{
@@ -22,7 +23,7 @@ use app_infrastructure::{
     password::Argon2Hasher,
     postgres::{
         PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgOneTimeTokenRepository,
-        PgRoleRepository, PgSessionRepository, PgUserRepository,
+        PgRoleRepository, PgSessionRepository, PgSettingsRepository, PgUserRepository,
     },
     secrets::OsSecrets,
 };
@@ -54,6 +55,7 @@ pub struct AppState {
     pub users: Arc<UsersService>,
     pub audit: Arc<AuditService>,
     pub app_status: Arc<AppStatusService>,
+    pub settings: Arc<SettingsService>,
     pub health: Arc<dyn HealthCheck>,
 }
 
@@ -61,6 +63,7 @@ pub struct AppState {
 pub struct Features {
     pub users: Arc<UsersService>,
     pub app_status: Arc<AppStatusService>,
+    pub settings: Arc<SettingsService>,
     pub health: Arc<dyn HealthCheck>,
 }
 
@@ -84,6 +87,7 @@ impl AppState {
             admins: Arc::new(AdminsService::new(deps)),
             users: features.users,
             app_status: features.app_status,
+            settings: features.settings,
             health: features.health,
         })
     }
@@ -114,7 +118,13 @@ impl AppState {
             )),
             app_status: Arc::new(AppStatusService::new(
                 Arc::new(PgAppStatusRepository::new(pool.clone())),
+                audit.clone(),
+                clock.clone(),
+            )),
+            settings: Arc::new(SettingsService::new(
+                Arc::new(PgSettingsRepository::new(pool.clone())),
                 audit,
+                Arc::new(settings_catalog()),
                 clock,
             )),
             health: Arc::new(pool.clone()),

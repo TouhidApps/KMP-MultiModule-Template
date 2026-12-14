@@ -70,6 +70,10 @@ pub async fn document(
                 }
             </head>
             <body class="h-full font-sans text-slate-900 antialiased" hx-boost=(seo.is_none().then_some("true"))>
+                if seo.is_none() {
+                    // Shown while htmx works (see "motion" in styles/app.css).
+                    <div class="page-progress" aria-hidden="true"></div>
+                }
                 (child)
             </body>
         </html>

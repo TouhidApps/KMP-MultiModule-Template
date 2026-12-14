@@ -18,12 +18,13 @@ use app_domain::{
         SessionKey, SessionRepository, TokenPurpose,
     },
     registry::permission_catalog,
+    settings::SettingsRepository,
     shared::{Email, PermissionSet},
     users::{UserFilter, UserRepository, UserStatus},
 };
 use app_infrastructure::postgres::{
     PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgOneTimeTokenRepository,
-    PgRoleRepository, PgSessionRepository, PgUserRepository,
+    PgRoleRepository, PgSessionRepository, PgSettingsRepository, PgUserRepository,
 };
 use chrono::{Duration, DurationRound, Utc};
 use sqlx::PgPool;
@@ -408,4 +409,47 @@ async fn roles_round_trip_and_follow_admins(pool: PgPool) {
         .unwrap();
     assert!(roles.delete(support.id).await.unwrap());
     assert!(!roles.delete(BuiltinRole::Viewer.id()).await.unwrap());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn settings_store_changes_and_bump_the_version(pool: PgPool) {
+    let settings = PgSettingsRepository::new(pool.clone());
+    let admins = PgAdminRepository::new(pool);
+    let owner = admin("owner@example.com");
+    admins.insert(&owner, "hash").await.unwrap();
+
+    let empty = settings.load().await.unwrap();
+    assert_eq!(empty.version, 0);
+    assert_eq!(empty.values, Vec::new());
+
+    let first = settings
+        .save(
+            &[
+                ("settings.company_name".into(), "Acme".into()),
+                ("settings.show_disclaimer".into(), "true".into()),
+            ],
+            owner.id,
+            now(),
+        )
+        .await
+        .unwrap();
+    let second = settings
+        .save(
+            &[("settings.company_name".into(), "Acme Ltd".into())],
+            owner.id,
+            now(),
+        )
+        .await
+        .unwrap();
+
+    let loaded = settings.load().await.unwrap();
+    assert_eq!((first, second, loaded.version), (1, 2, 2));
+    assert_eq!(
+        loaded.values,
+        vec![
+            ("settings.company_name".to_owned(), "Acme Ltd".to_owned()),
+            ("settings.show_disclaimer".to_owned(), "true".to_owned()),
+        ]
+    );
 }

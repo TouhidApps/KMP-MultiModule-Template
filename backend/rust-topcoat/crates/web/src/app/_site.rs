@@ -166,7 +166,7 @@ async fn features(cx: &Cx) -> Result<impl View> {
                 section_heading(eyebrow: "Features", title: "Made for the way you use your phone")
                 <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
                     for (icon, title, text) in FEATURES {
-                        <div class="rounded-2xl border border-slate-200 bg-white p-6">
+                        <div class="card-lift rounded-2xl border border-slate-200 bg-white p-6">
                             <span class="flex size-11 items-center justify-center rounded-xl bg-brand-50 text-xl" aria-hidden="true">(icon)</span>
                             <h3 class="mt-4 font-semibold">(title)</h3>
                             <p class="mt-2 text-sm leading-6 text-slate-600">(text)</p>

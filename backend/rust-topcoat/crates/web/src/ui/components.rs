@@ -90,7 +90,7 @@ pub async fn stat_card(
     #[default] hint: Option<&str>,
 ) -> Result<impl View> {
     Ok(view! {
-        <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div class="card-lift rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <p class="text-sm font-medium text-slate-500">(label)</p>
             <p class="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">(value)</p>
             if let Some(hint) = hint {

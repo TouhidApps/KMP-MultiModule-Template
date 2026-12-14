@@ -28,7 +28,8 @@ use crate::{
         EmailCodeService, OneTimeToken, OneTimeTokenRepository, PasswordHasher,
         PasswordResetService, RegistrationService, SessionKey, SessionRepository, TokenPurpose,
     },
-    registry::permission_catalog,
+    registry::{permission_catalog, settings_catalog},
+    settings::{SettingsRepository, SettingsService, StoredSettings},
     shared::{Email, Mailer, OutgoingEmail, PermissionSet, SecretGenerator},
     users::{AppUser, UserFilter, UserRepository, UserStats, UserStatus, UsersService},
 };
@@ -47,6 +48,7 @@ pub struct InMemory {
     pub users: Arc<InMemoryUsers>,
     pub audit: Arc<InMemoryAudit>,
     pub app_status: Arc<InMemoryAppStatus>,
+    pub settings: Arc<InMemorySettings>,
     pub hasher: Arc<PlainTextHasher>,
     pub mailer: Arc<RecordingMailer>,
     pub secrets: Arc<CountingSecrets>,
@@ -73,6 +75,7 @@ impl InMemory {
             users: Arc::default(),
             audit: Arc::default(),
             app_status: Arc::default(),
+            settings: Arc::default(),
             hasher: Arc::new(PlainTextHasher),
             mailer: Arc::default(),
             secrets: Arc::default(),
@@ -139,6 +142,16 @@ impl InMemory {
     #[must_use]
     pub fn admins_service(&self) -> AdminsService {
         AdminsService::new(self.auth_deps())
+    }
+
+    #[must_use]
+    pub fn settings_service(&self) -> SettingsService {
+        SettingsService::new(
+            self.settings.clone(),
+            Arc::new(self.audit_service()),
+            Arc::new(settings_catalog()),
+            self.clock(),
+        )
     }
 
     #[must_use]
@@ -806,5 +819,44 @@ impl AppStatusRepository for InMemoryAppStatus {
     async fn save_maintenance(&self, maintenance: &Maintenance) -> AppResult<()> {
         *self.maintenance.lock().expect("lock") = maintenance.clone();
         Ok(())
+    }
+}
+
+/// Settings rows and the version, like the two SQL tables.
+#[derive(Debug, Default)]
+pub struct InMemorySettings(Mutex<StoredSettings>);
+
+impl InMemorySettings {
+    #[must_use]
+    pub fn stored(&self) -> StoredSettings {
+        self.0.lock().expect("lock").clone()
+    }
+}
+
+#[async_trait]
+impl SettingsRepository for InMemorySettings {
+    async fn load(&self) -> AppResult<StoredSettings> {
+        Ok(self.stored())
+    }
+
+    async fn save(
+        &self,
+        changes: &[(String, String)],
+        _admin_id: Uuid,
+        _at: DateTime<Utc>,
+    ) -> AppResult<i64> {
+        let mut stored = self.0.lock().expect("lock");
+        for (key, value) in changes {
+            match stored
+                .values
+                .iter_mut()
+                .find(|(existing, _)| existing == key)
+            {
+                Some((_, old)) => value.clone_into(old),
+                None => stored.values.push((key.clone(), value.clone())),
+            }
+        }
+        stored.version += 1;
+        Ok(stored.version)
     }
 }

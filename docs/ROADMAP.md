@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 0 in progress** (plan written 2026-12-15; 0.1 to 0.3 done). Update the checkboxes and the
+Status: **Phase 0 in progress** (plan written 2026-12-15; 0.1 to 0.4 done). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -22,7 +22,7 @@ section 7 and are deliberately left out.
 | App architecture | Multi-module, Clean, BaseViewModel | Same, plus Contract-based **MVI**, Navigation 3, Koin | `kmp-clean-architecture`, `kmp-feature-scaffold` |
 | Backend | PHP 8, hand-rolled router, `v1`/`v2` folders | **Rust**, Topcoat, Cargo crates `core → domain → infrastructure → web` | Type-safe, one binary, scales horizontally |
 | Database | MySQL, dated `.sql` files | **PostgreSQL** + SQLx, plain `.sql` migrations run at startup | JSONB, partial indexes, `SKIP LOCKED` queues |
-| Admin UI | jQuery + Bootstrap, JSON calls | **Server-rendered Topcoat + htmx + Tailwind** | No SPA build, works without JS for reads |
+| Admin UI | jQuery + Bootstrap, JSON calls | **Server-rendered Topcoat + htmx + Tailwind**, with CSS motion: page enter, fade-in of swapped content, progress bar, press feedback; off for reduced motion | No SPA build, works without JS for reads; no animation library |
 | Landing page | PHP templates | Topcoat `app/_site/` route group | Same binary, SSR, fast first paint |
 | Translated content | `title_en` / `title_bn` columns | **`jsonb` per field** `{"en": "...", "bn": "..."}`, locales listed in config | Works for any number of languages |
 | Cron | `cron.php` every minute | **Scheduler inside the server**, guarded by a Postgres advisory lock | Only one instance runs jobs, no OS cron |
@@ -77,12 +77,13 @@ page. Work top to bottom: later phases depend on earlier ones.
 | 0.1 | Commit current work | Commit `chore/template-hardening` (incl. `backend/`) | ☑ committed, not pushed |
 | 0.2 | Roles and permissions | Replace fixed roles with a **permission matrix**: roles table, role → permissions, editable on `/admin/roles`; Owner role cannot be removed or locked out. See `docs/features/roles-and-permissions.md` | ☑ |
 | 0.3 | Module registry | One `MODULE` per feature in each layer, listed in `domain/src/registry.rs` and `web/src/modules.rs` (tests keep them in step); sidebar sections built from it. Jobs join in 0.7. Guide: `docs/guides/add-backend-module.md` | ☑ |
-| 0.4 | Settings store | Typed key-value settings (`bool/int/string/json/date`), grouped, edited on `/admin/settings`, cached in memory with a version number | ☐ |
+| 0.4 | Settings store | Settings declared in code per module (type, default, public flag); only changes stored, with a version; cached 15 s; `/admin/settings` builds one form per module. See `docs/features/settings.md` | ☑ |
 | 0.5 | Translated content | `Localized` type (`jsonb`), locale list in config, admin form widget with a tab per language | ☐ |
 | 0.6 | Files | `FileStorage` trait (local, S3-compatible), signed URLs for private files, image size and type checks | ☐ |
 | 0.7 | Jobs and scheduler | `jobs` table + worker loop, cron-style schedules, advisory lock, retry with back-off, `/admin/jobs` page | ☐ |
 | 0.8 | Admin profile | Change own name, email and password; sign out other sessions; optional **TOTP 2FA** | ☐ |
 | 0.9 | Docker dev stack | `docker compose up` runs everything the backend needs; a `test` service runs the PostgreSQL tests (`--include-ignored`); MinIO added with 0.6; compose profiles keep optional services off; `.env` per environment; documented in `docs/guides/docker.md` | ☐ |
+| 0.10 | kmp.bd branding | Rename the template to the **kmp.bd** brand: app package and bundle id `bd.kmp.app` (Android namespace, iOS bundle, `config/*/env.properties`, Kotlin packages `com.touhidapps.*` → `bd.kmp.*`), admin panel and landing page named **KMP.BD** (default `APP_NAME`, logo, emails, page titles, `Acme` demo name), docs and README. One commit, with a checklist in `docs/guides/rename-project.md` that new projects reuse (step 9.4) | ☐ |
 
 ### Phase 1: App platform API (what every mobile app needs from its backend)
 

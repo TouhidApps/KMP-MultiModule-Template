@@ -24,10 +24,11 @@ pub enum AuditAction {
     RoleCreated,
     RoleUpdated,
     RoleDeleted,
+    SettingsUpdated,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -43,6 +44,7 @@ impl AuditAction {
         Self::RoleCreated,
         Self::RoleUpdated,
         Self::RoleDeleted,
+        Self::SettingsUpdated,
     ];
 
     /// The value stored in the database and used in filters.
@@ -64,6 +66,7 @@ impl AuditAction {
             Self::RoleCreated => "role.created",
             Self::RoleUpdated => "role.updated",
             Self::RoleDeleted => "role.deleted",
+            Self::SettingsUpdated => "settings.updated",
         }
     }
 
@@ -85,6 +88,7 @@ impl AuditAction {
             Self::RoleCreated => "Created role",
             Self::RoleUpdated => "Updated role",
             Self::RoleDeleted => "Deleted role",
+            Self::SettingsUpdated => "Changed settings",
         }
     }
 }

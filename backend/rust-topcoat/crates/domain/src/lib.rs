@@ -15,6 +15,7 @@ pub mod app_status;
 pub mod audit;
 pub mod auth;
 pub mod registry;
+pub mod settings;
 pub mod shared;
 pub mod users;
 

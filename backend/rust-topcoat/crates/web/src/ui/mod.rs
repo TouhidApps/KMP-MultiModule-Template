@@ -18,6 +18,18 @@
 //! - Tables: mark less important columns [`Column::secondary`] and repeat
 //!   their content under the main cell with [`PHONE_ONLY`].
 //! - Nothing depends on hover; every action is a visible button or link.
+//!
+//! # Motion
+//!
+//! Defined once in `styles/app.css` ("motion"), so pages get it for free:
+//!
+//! - Page content rises in on load; content htmx swaps in fades in; a thin
+//!   bar shows while a request runs; buttons press in; the phone menu slides.
+//! - Add `card-lift` to a card that links somewhere, and `data-animate` to an
+//!   element htmx replaces that is not a row, form or alert.
+//! - Keep it to 150–250ms and a few pixels. CSS only, no animation library.
+//! - `prefers-reduced-motion: reduce` turns all of it off
+//!   (`tests/motion_test.rs` checks this stays true).
 
 mod auth_layout;
 mod components;
@@ -30,7 +42,9 @@ mod table;
 
 pub use auth_layout::{CARD, SignInMethod, TEXT_LINK, auth_page, sign_in_tabs, welcome};
 pub use components::{Tone, alert, badge, empty_state, page_header, stat_card};
-pub use form::{checkbox_field, first_error, submit_button, text_field, textarea_field};
+pub use form::{
+    checkbox_field, first_error, select_field, submit_button, text_field, textarea_field,
+};
 pub use format::{date_time, relative_or_never};
 pub use layout::{Seo, document};
 pub use shell::admin_shell;

@@ -86,6 +86,7 @@ impl TestApp {
         let features = Features {
             users: Arc::new(fakes.users_service()),
             app_status: Arc::new(fakes.app_status_service()),
+            settings: Arc::new(fakes.settings_service()),
             health: health.clone(),
         };
         let state = AppState::new(AppEnv::Uat, fakes.auth_deps(), features).expect("state");

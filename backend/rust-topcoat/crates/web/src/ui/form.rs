@@ -83,6 +83,41 @@ pub async fn textarea_field(
     })
 }
 
+/// A labelled drop-down list. `options` are `(value, label)` pairs.
+#[component]
+pub async fn select_field(
+    cx: &Cx,
+    label: &str,
+    name: &str,
+    options: &[(&str, &str)],
+    #[default] value: &str,
+    #[default] error: Option<&str>,
+    #[default] hint: Option<&str>,
+) -> Result<impl View> {
+    let id = element_id(cx);
+    let has_error = error.is_some();
+    Ok(view! {
+        <div>
+            <label for=(&id) class="mb-1 block text-sm font-medium text-slate-700">(label)</label>
+            <select
+                id=(&id)
+                name=(name)
+                aria-invalid=(if has_error { "true" } else { "false" })
+                class=(class!(INPUT, "pr-8", "ring-rose-400" if has_error else "ring-slate-300"))
+            >
+                for (option_value, option_label) in options {
+                    <option value=(*option_value) selected=(*option_value == value)>(*option_label)</option>
+                }
+            </select>
+            if let Some(error) = error {
+                <p class="mt-1 text-xs text-rose-600">(error)</p>
+            } else if let Some(hint) = hint {
+                <p class="mt-1 text-xs text-slate-500">(hint)</p>
+            }
+        </div>
+    })
+}
+
 /// A checkbox that always submits a value: `"true"` when ticked, nothing otherwise.
 #[component]
 pub async fn checkbox_field(cx: &Cx, label: &str, name: &str, checked: bool) -> Result<impl View> {

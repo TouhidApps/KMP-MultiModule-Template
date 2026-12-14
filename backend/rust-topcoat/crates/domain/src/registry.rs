@@ -13,7 +13,11 @@
 //! See `docs/guides/add-backend-module.md`.
 
 use crate::{
-    access, access::PermissionCatalog, admins, app_status, audit, shared::PermissionGroup, users,
+    access::{self, PermissionCatalog},
+    admins, app_status, audit,
+    settings::{self, SettingDef, SettingsCatalog, SettingsGroup},
+    shared::PermissionGroup,
+    users,
 };
 
 /// One feature, as the rest of the system sees it.
@@ -23,6 +27,9 @@ pub struct Module {
     /// `<key>.` (`users.view`). Never rename: roles store permission keys.
     pub key: &'static str,
     pub permissions: PermissionGroup,
+    /// Runtime settings, edited on `/admin/settings` under the permission
+    /// group's label. Keys start with `<key>.` like permissions.
+    pub settings: &'static [SettingDef],
 }
 
 /// Every domain module, in role-editor order.
@@ -33,6 +40,7 @@ pub fn modules() -> Vec<Module> {
         app_status::MODULE,
         audit::MODULE,
         admins::MODULE,
+        settings::MODULE,
         access::MODULE,
     ]
 }
@@ -48,11 +56,52 @@ pub fn permission_catalog() -> PermissionCatalog {
     )
 }
 
+/// Every module's settings, one group per module that declares any.
+#[must_use]
+pub fn settings_catalog() -> SettingsCatalog {
+    SettingsCatalog::new(
+        modules()
+            .into_iter()
+            .filter(|module| !module.settings.is_empty())
+            .map(|module| SettingsGroup {
+                module: module.key,
+                label: if module.key == settings::MODULE.key {
+                    "General"
+                } else {
+                    module.permissions.label
+                },
+                settings: module.settings,
+            })
+            .collect(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{modules, permission_catalog};
+    use super::{modules, permission_catalog, settings_catalog};
+
+    #[test]
+    fn settings_belong_to_their_module_and_have_valid_defaults() {
+        let catalog = settings_catalog();
+        for module in modules() {
+            for def in module.settings {
+                assert!(
+                    def.key.starts_with(&format!("{}.", module.key)),
+                    "setting `{}` is not in module `{}`",
+                    def.key,
+                    module.key
+                );
+                assert!(
+                    def.parse(def.default).is_ok(),
+                    "bad default for `{}`",
+                    def.key
+                );
+            }
+        }
+        assert!(catalog.group("settings").is_some());
+    }
 
     #[test]
     fn module_keys_are_unique() {

@@ -100,12 +100,20 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/admin/audit-logs`, `/admin/audit-logs/rows` | Append-only audit log, filter by action |
 | GET | `/admin/app-status`, POST `./maintenance`, `./release-policy` | Maintenance mode and per-platform update policy |
 | GET | `/admin/admins`, `/admin/admins/rows`, POST `/admin/admins/{id}/approve`, `./disable`, `./enable`, `./role` | Approve registrations, disable or enable admins, change their role |
+| GET | `/admin/settings`, POST `./save` | Runtime settings, one form per module ([docs](../../docs/features/settings.md)) |
 | GET | `/admin/roles`, `/admin/roles/new`, `/admin/roles/{id}`, POST `./update`, `./delete` | Roles and the permission matrix ([docs](../../docs/features/roles-and-permissions.md)) |
 
 Every page under `app/admin/` is guarded by one `#[layer]` in `app/admin.rs`.
 The public site lives in the `app/_site/` route group (no URL segment). Its store
 buttons use the store URLs set on the App status page; edit the copy in
 `app/_site.rs`, and have `privacy.rs` / `terms.rs` reviewed before going live.
+
+### Motion
+
+Pages rise in on load, content htmx swaps in fades in, a thin progress bar shows
+while a request runs, and buttons press in. It is plain CSS in `styles/app.css`
+(no library, no extra JavaScript), 150–250ms, and switched off for anyone whose
+system asks for reduced motion. Rules: `src/ui/mod.rs`, "Motion".
 
 ### Mobile first
 

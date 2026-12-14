@@ -22,3 +22,168 @@
 .htmx-request.htmx-indicator {
   opacity: 1;
 }
+
+/* ------------------------------------------------------------------ motion
+ * Rules (see src/ui/mod.rs, "Motion"):
+ * - Short and quiet: 150–250ms, small distances, ease-out. Motion explains
+ *   what changed; it never delays the user.
+ * - CSS only: no animation library and no extra JavaScript, so the public
+ *   site stays script-free.
+ * - Everything stops for people who ask for reduced motion (last block).
+ */
+
+@theme {
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-enter: enter 240ms var(--ease-out-soft) both;
+  --animate-fade-in: fade-in 200ms ease-out both;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@layer base {
+  /* Colour and shadow changes ease instead of jumping. */
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: 150ms;
+    transition-timing-function: var(--ease-out-soft);
+  }
+
+  /* A press feels physical. */
+  button:not(:disabled):active,
+  a[class*="rounded-lg"]:active,
+  a[class*="rounded-xl"]:active {
+    transform: scale(0.97);
+  }
+}
+
+/* Page content rises in on load, top blocks first. */
+main > * {
+  animation: var(--animate-enter);
+}
+main > *:nth-child(2) {
+  animation-delay: 40ms;
+}
+main > *:nth-child(3) {
+  animation-delay: 80ms;
+}
+main > *:nth-child(n + 4) {
+  animation-delay: 120ms;
+}
+
+/* htmx: content it swaps in fades in. htmx adds .htmx-added to new
+   elements and removes it right after, so the transition runs. */
+:where(tbody > tr, form, [data-animate], [role="alert"]) {
+  transition:
+    opacity 200ms var(--ease-out-soft),
+    transform 200ms var(--ease-out-soft);
+}
+.htmx-added {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+/* While a row or form is being saved, it dims a little. */
+tr.htmx-request,
+form.htmx-request {
+  opacity: 0.6;
+}
+
+/* A thin progress bar while any htmx request runs (navigation, search,
+   saving). Shown after 150ms, so fast requests do not flicker. */
+.page-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease-out;
+}
+.page-progress::after {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--color-brand-600);
+  animation: progress 900ms ease-in-out infinite;
+}
+body:has(.htmx-request) .page-progress {
+  opacity: 1;
+  transition-delay: 150ms;
+}
+
+/* The phone menu slides down when opened. */
+details[open] > summary + * {
+  animation: var(--animate-enter);
+  animation-duration: 180ms;
+}
+
+/* Cards that link somewhere lift slightly on hover (desktop only). */
+@media (hover: hover) {
+  .card-lift {
+    transition:
+      transform 200ms var(--ease-out-soft),
+      box-shadow 200ms var(--ease-out-soft);
+  }
+  .card-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px -12px rgb(15 23 42 / 0.25);
+  }
+}
+
+/* The public site is plain HTML: browsers that support it cross-fade
+   between its pages. */
+@view-transition {
+  navigation: auto;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+}
+
+/* People who ask their system for less motion get none. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  button:not(:disabled):active,
+  a:active,
+  .card-lift:hover {
+    transform: none;
+  }
+  @view-transition {
+    navigation: none;
+  }
+}

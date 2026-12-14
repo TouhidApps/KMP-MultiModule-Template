@@ -10,4 +10,5 @@ pub use service::AdminsService;
 pub const MODULE: crate::registry::Module = crate::registry::Module {
     key: "admins",
     permissions: permissions::GROUP,
+    settings: &[],
 };

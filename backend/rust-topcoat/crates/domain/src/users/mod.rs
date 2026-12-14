@@ -13,4 +13,5 @@ pub use service::UsersService;
 pub const MODULE: crate::registry::Module = crate::registry::Module {
     key: "users",
     permissions: permissions::GROUP,
+    settings: &[],
 };
