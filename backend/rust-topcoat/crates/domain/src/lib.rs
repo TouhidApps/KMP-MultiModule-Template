@@ -9,10 +9,12 @@
 //!
 //! Nothing here knows about HTTP, HTML or a database driver.
 
+pub mod access;
 pub mod admins;
 pub mod app_status;
 pub mod audit;
 pub mod auth;
+pub mod registry;
 pub mod shared;
 pub mod users;
 

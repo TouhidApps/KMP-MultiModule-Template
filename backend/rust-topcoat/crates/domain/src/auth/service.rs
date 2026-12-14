@@ -10,10 +10,7 @@ use super::{
     model::{Admin, AdminSession, AdminStatus, SessionKey},
     throttle::LoginThrottle,
 };
-use crate::{
-    audit::AuditAction,
-    shared::{AdminRole, Email},
-};
+use crate::{access::BuiltinRole, audit::AuditAction, shared::Email};
 
 /// Password sign-in, sessions and the first-admin bootstrap.
 pub struct AuthService {
@@ -114,7 +111,7 @@ impl AuthService {
         Ok(())
     }
 
-    /// Creates the first admin from configuration. Does nothing once any admin
+    /// Creates the first admin, as an owner, from configuration. Does nothing once any admin
     /// exists, so the seed values can stay in the environment safely.
     pub async fn ensure_seed_admin(&self, seed: &SeedAdmin) -> AppResult<bool> {
         if self.deps.admins.count().await? > 0 {
@@ -130,7 +127,7 @@ impl AuthService {
                 .unwrap_or("Admin")
                 .to_owned(),
             email,
-            role: AdminRole::Admin,
+            role: self.deps.roles.builtin(BuiltinRole::Owner).await?,
             status: AdminStatus::Active,
             created_at: self.deps.clock.now(),
         };

@@ -24,6 +24,9 @@
 //!     ├── audit_logs.rs       GET  /admin/audit-logs
 //!     │   └── rows.rs         GET  /admin/audit-logs/rows   htmx fragment
 //!     ├── app_status.rs       GET  /admin/app-status, POST ./maintenance, ./release-policy
+//!     ├── roles.rs            GET  /admin/roles                     needs roles.manage
+//!     │   ├── new.rs          GET  /admin/roles/new, POST
+//!     │   └── role_id.rs      GET  /admin/roles/{role_id}, POST ./update, ./delete
 //!     └── admins.rs           GET  /admin/admins
 //!         ├── rows.rs         GET  /admin/admins/rows       htmx fragment
 //!         └── admin_id.rs     POST /admin/admins/{admin_id}/approve, ./disable, ./enable

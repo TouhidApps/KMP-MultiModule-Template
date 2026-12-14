@@ -10,7 +10,11 @@
 use std::sync::Arc;
 
 use app_core::config::{AppEnv, Secret, SeedAdmin};
-use app_domain::{auth::AdminStatus, testing::InMemory};
+use app_domain::{
+    access::BuiltinRole,
+    auth::{AdminRepository, AdminStatus},
+    testing::InMemory,
+};
 use app_infrastructure::{mail::LogMailer, telemetry};
 use app_web::{
     AppState, router,
@@ -56,10 +60,16 @@ async fn main() {
         })
         .await
         .expect("seed admin");
-    // Added after the seed, which only runs while no admin exists.
-    fakes
-        .add_admin("pending@example.com", AdminStatus::Pending)
+    // Added after the seed, which only runs while no admin exists. A pending
+    // registration, like one from /auth/register: a viewer waiting for approval.
+    let pending = fakes
+        .add_admin_with_role("pending@example.com", BuiltinRole::Viewer)
         .await;
+    fakes
+        .admins
+        .set_status(pending.id, AdminStatus::Pending)
+        .await
+        .expect("in-memory");
 
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
     topcoat::start(router(state)).await.expect("server");

@@ -19,6 +19,8 @@ use crate::{
     ui::{Column, Tone, alert, data_table, page_header},
 };
 
+crate::auth::permission_layer!(app_domain::admins::permissions::VIEW);
+
 /// On phones the role and status move under the admin; "Joined" hides.
 pub(crate) const HEADERS: [Column; 5] = [
     Column::main("Admin"),

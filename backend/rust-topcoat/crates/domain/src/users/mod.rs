@@ -1,6 +1,7 @@
 //! The KMP app's end users, as managed from the admin panel.
 
 mod model;
+pub mod permissions;
 mod repository;
 mod service;
 

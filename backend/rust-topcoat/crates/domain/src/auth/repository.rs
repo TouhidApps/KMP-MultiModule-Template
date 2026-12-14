@@ -25,6 +25,8 @@ pub trait AdminRepository: Send + Sync {
     /// Returns `false` when no admin has this id.
     async fn set_status(&self, id: Uuid, status: AdminStatus) -> AppResult<bool>;
     async fn set_password_hash(&self, id: Uuid, password_hash: &str) -> AppResult<bool>;
+    /// Returns `false` when no admin has this id.
+    async fn set_role(&self, id: Uuid, role_id: Uuid) -> AppResult<bool>;
 }
 
 #[async_trait]

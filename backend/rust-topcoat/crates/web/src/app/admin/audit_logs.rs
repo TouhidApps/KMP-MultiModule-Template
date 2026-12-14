@@ -17,6 +17,8 @@ use crate::{
     ui::{Column, data_table, page_header},
 };
 
+crate::auth::permission_layer!(app_domain::audit::permissions::VIEW);
+
 /// On phones the admin's email moves under the action, and the target hides.
 pub(crate) const HEADERS: [Column; 4] = [
     Column::main("When"),

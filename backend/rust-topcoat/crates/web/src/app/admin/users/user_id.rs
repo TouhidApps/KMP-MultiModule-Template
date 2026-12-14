@@ -84,7 +84,7 @@ async fn detail_row(cx: &Cx, term: &str, #[into] value: String) -> Result<impl V
 
 #[component]
 async fn status_card(cx: &Cx, user: &AppUser, notice: Option<&str>) -> Result<impl View> {
-    let can_write = signed_in(cx).role.can_write();
+    let can_write = crate::auth::can(cx, app_domain::users::permissions::MANAGE);
     let id: Uuid = user.id;
     let (action_url, action_label, confirm) = match user.status {
         UserStatus::Active => (

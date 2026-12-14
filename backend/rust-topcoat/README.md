@@ -90,10 +90,11 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/robots.txt`, `/sitemap.xml` | Crawlers may index the public site only |
 | GET | `/admin` | Dashboard: KPIs and recent activity |
 | GET | `/admin/users`, `/admin/users/rows` | Directory with live search, status filter and infinite scroll |
-| GET | `/admin/users/{id}`, POST `./suspend`, `./reactivate` | User detail and actions (Admin role only) |
+| GET | `/admin/users/{id}`, POST `./suspend`, `./reactivate` | User detail; actions need `users.manage` |
 | GET | `/admin/audit-logs`, `/admin/audit-logs/rows` | Append-only audit log, filter by action |
 | GET | `/admin/app-status`, POST `./maintenance`, `./release-policy` | Maintenance mode and per-platform update policy |
-| GET | `/admin/admins`, `/admin/admins/rows`, POST `/admin/admins/{id}/approve`, `./disable`, `./enable` | Approve registrations, disable or enable admins |
+| GET | `/admin/admins`, `/admin/admins/rows`, POST `/admin/admins/{id}/approve`, `./disable`, `./enable`, `./role` | Approve registrations, disable or enable admins, change their role |
+| GET | `/admin/roles`, `/admin/roles/new`, `/admin/roles/{id}`, POST `./update`, `./delete` | Roles and the permission matrix ([docs](../../docs/features/roles-and-permissions.md)) |
 
 Every page under `app/admin/` is guarded by one `#[layer]` in `app/admin.rs`.
 The public site lives in the `app/_site/` route group (no URL segment). Its store
@@ -107,7 +108,7 @@ enlarged with `sm:` / `md:` / `lg:`. The rules are in `src/ui/mod.rs`; the tests
 in `tests/mobile_first_test.rs` and `tests/responsive_test.rs` enforce them
 (no desktop-first `max-*:` classes, 44px tap targets, 16px inputs, tables that
 keep their actions on phones, a menu instead of the sidebar below `lg`).
-Roles are checked again in the domain services (`Viewer` is read-only).
+Each section checks its `view` permission in a layer, and the domain services check `manage` permissions again on every change.
 
 ## Accounts and sign-in
 
@@ -116,6 +117,7 @@ Roles are checked again in the domain services (`Viewer` is read-only).
 | Password | Argon2id; 5 failures per email lock it for 15 minutes; a wrong email takes as long as a wrong password. |
 | Email code | 6 digits from the OS random generator, valid 10 minutes, single use, 5 guesses per code, 3 codes per 15 minutes. Only a SHA-256 hash is stored. |
 | Forgot password | A 256-bit link, valid 30 minutes, single use, stored as a hash. Resetting signs the admin out everywhere. |
+| Roles | Owner, Admin and Viewer are built in; teams add their own. Every page and change checks a permission. Nobody grants what they do not have, and only owners change owners. See [roles and permissions](../../docs/features/roles-and-permissions.md). |
 | Registration | Creates a **pending viewer**. It cannot sign in until an admin approves it on `/admin/admins`; the owner gets an email. |
 
 The forgot-password, email-code and registration pages answer the same way whether

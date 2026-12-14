@@ -4,7 +4,9 @@ use app_core::{
 };
 use uuid::Uuid;
 
+use super::permissions::MANAGE;
 use crate::{
+    access::Role,
     audit::AuditAction,
     auth::{Admin, AdminStatus, AuthDeps, emails},
     shared::Actor,
@@ -91,6 +93,48 @@ impl AdminsService {
         Ok(admin)
     }
 
+    /// Gives an admin another role. The change applies on their next request.
+    ///
+    /// Rules that stop privilege escalation:
+    /// - nobody changes their own role;
+    /// - nobody grants a role with permissions they do not hold
+    ///   (so only owners make owners);
+    /// - only owners change another owner's role.
+    pub async fn change_role(&self, actor: &Actor, id: Uuid, role_id: Uuid) -> AppResult<Admin> {
+        actor.require(MANAGE)?;
+        if actor.admin_id == id {
+            return Err(AppError::Conflict(
+                "You cannot change your own role.".into(),
+            ));
+        }
+        let admin = self.deps.admins.find(id).await?.ok_or(AppError::NotFound)?;
+        require_owner_for_owner(actor, &admin)?;
+        let role: Role = self
+            .deps
+            .roles
+            .find(role_id)
+            .await?
+            .ok_or_else(|| AppError::field("role_id", "Choose a role from the list."))?;
+        if !actor.permissions.covers(&role.permissions) {
+            return Err(AppError::Forbidden);
+        }
+        if admin.role.id == role.id {
+            return Ok(admin);
+        }
+        if !self.deps.admins.set_role(id, role.id).await? {
+            return Err(AppError::NotFound);
+        }
+        self.deps
+            .audit
+            .record(
+                actor,
+                AuditAction::AdminRoleChanged,
+                Some(format!("{} → {}", admin.email.as_str(), role.name)),
+            )
+            .await?;
+        Ok(Admin { role, ..admin })
+    }
+
     async fn change_status(
         &self,
         actor: &Actor,
@@ -98,8 +142,9 @@ impl AdminsService {
         from: AdminStatus,
         to: AdminStatus,
     ) -> AppResult<Admin> {
-        actor.require_write()?;
+        actor.require(MANAGE)?;
         let mut admin = self.deps.admins.find(id).await?.ok_or(AppError::NotFound)?;
+        require_owner_for_owner(actor, &admin)?;
         if admin.status != from {
             return Err(AppError::Conflict(format!(
                 "This account is {}.",
@@ -114,14 +159,24 @@ impl AdminsService {
     }
 }
 
+/// Only an owner may change an owner, so the last owner cannot be locked out.
+fn require_owner_for_owner(actor: &Actor, admin: &Admin) -> AppResult<()> {
+    if admin.role.is_owner() && !actor.is_owner() {
+        Err(AppError::Forbidden)
+    } else {
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use app_core::clock::Clock;
     use chrono::Duration;
+    use uuid::Uuid;
 
     use crate::{
+        access::BuiltinRole,
         auth::{AdminStatus, SessionKey},
-        shared::AdminRole,
         testing::InMemory,
     };
 
@@ -171,10 +226,9 @@ mod tests {
     #[tokio::test]
     async fn viewers_cannot_manage_admins() {
         let fakes = InMemory::new();
-        let mut viewer = fakes
-            .add_admin("viewer@example.com", AdminStatus::Active)
+        let viewer = fakes
+            .add_admin_with_role("viewer@example.com", BuiltinRole::Viewer)
             .await;
-        viewer.role = AdminRole::Viewer;
         let new = fakes
             .add_admin("new@example.com", AdminStatus::Pending)
             .await;
@@ -184,5 +238,79 @@ mod tests {
             .approve(&viewer.actor(), new.id)
             .await;
         assert_eq!(result.unwrap_err().code(), "forbidden");
+    }
+
+    #[tokio::test]
+    async fn changes_a_role_and_audits_it() {
+        let fakes = InMemory::new();
+        let owner = fakes
+            .add_admin("owner@example.com", AdminStatus::Active)
+            .await;
+        let other = fakes
+            .add_admin_with_role("other@example.com", BuiltinRole::Viewer)
+            .await;
+        let service = fakes.admins_service();
+
+        let changed = service
+            .change_role(&owner.actor(), other.id, BuiltinRole::Admin.id())
+            .await
+            .unwrap();
+
+        assert_eq!(changed.role.builtin, Some(BuiltinRole::Admin));
+        let stored = fakes.admin_by_email(&other.email).unwrap();
+        assert_eq!(stored.role.builtin, Some(BuiltinRole::Admin));
+        let own = service
+            .change_role(&owner.actor(), owner.id, BuiltinRole::Viewer.id())
+            .await;
+        assert_eq!(own.unwrap_err().code(), "conflict");
+    }
+
+    #[tokio::test]
+    async fn only_owners_make_or_change_owners() {
+        let fakes = InMemory::new();
+        let owner = fakes
+            .add_admin("owner@example.com", AdminStatus::Active)
+            .await;
+        let admin = fakes
+            .add_admin_with_role("admin@example.com", BuiltinRole::Admin)
+            .await;
+        let viewer = fakes
+            .add_admin_with_role("viewer@example.com", BuiltinRole::Viewer)
+            .await;
+        let service = fakes.admins_service();
+
+        let promote = service
+            .change_role(&admin.actor(), viewer.id, BuiltinRole::Owner.id())
+            .await;
+        let demote_owner = service
+            .change_role(&admin.actor(), owner.id, BuiltinRole::Viewer.id())
+            .await;
+        let disable_owner = service.disable(&admin.actor(), owner.id).await;
+
+        assert_eq!(promote.unwrap_err().code(), "forbidden");
+        assert_eq!(demote_owner.unwrap_err().code(), "forbidden");
+        assert_eq!(disable_owner.unwrap_err().code(), "forbidden");
+        service
+            .change_role(&admin.actor(), viewer.id, BuiltinRole::Admin.id())
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_unknown_role_is_a_field_error() {
+        let fakes = InMemory::new();
+        let owner = fakes
+            .add_admin("owner@example.com", AdminStatus::Active)
+            .await;
+        let other = fakes
+            .add_admin("other@example.com", AdminStatus::Active)
+            .await;
+
+        let result = fakes
+            .admins_service()
+            .change_role(&owner.actor(), other.id, Uuid::now_v7())
+            .await;
+
+        assert_eq!(result.unwrap_err().code(), "validation_error");
     }
 }

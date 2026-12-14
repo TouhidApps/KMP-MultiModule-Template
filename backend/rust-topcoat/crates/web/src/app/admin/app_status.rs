@@ -26,6 +26,8 @@ use crate::{
     },
 };
 
+crate::auth::permission_layer!(app_domain::app_status::permissions::VIEW);
+
 #[page]
 pub async fn index(cx: &Cx) -> Result<impl View> {
     let app = state(cx);
@@ -143,7 +145,7 @@ async fn maintenance_form(
     values: MaintenanceValues,
     outcome: Outcome,
 ) -> Result<impl View> {
-    let can_write = signed_in(cx).role.can_write();
+    let can_write = crate::auth::can(cx, app_domain::app_status::permissions::MANAGE);
     Ok(view! {
         <form
             hx-post=(href!(save_maintenance))
@@ -275,7 +277,7 @@ async fn policy_form(
     values: PolicyValues,
     outcome: Outcome,
 ) -> Result<impl View> {
-    let can_write = signed_in(cx).role.can_write();
+    let can_write = crate::auth::can(cx, app_domain::app_status::permissions::MANAGE);
     Ok(view! {
         <form
             hx-post=(href!(save_release_policy))

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use app_core::{clock::Clock, error::AppResult};
 
+use super::permissions::MANAGE;
 use super::{
     model::{
         AppStatus, Maintenance, MaintenanceInput, Platform, ReleasePolicy, ReleasePolicyInput,
@@ -59,7 +60,7 @@ impl AppStatusService {
         platform: Platform,
         input: ReleasePolicyInput,
     ) -> AppResult<ReleasePolicy> {
-        actor.require_write()?;
+        actor.require(MANAGE)?;
         input.validate()?;
         let policy = ReleasePolicy {
             platform,
@@ -88,7 +89,7 @@ impl AppStatusService {
         actor: &Actor,
         input: MaintenanceInput,
     ) -> AppResult<Maintenance> {
-        actor.require_write()?;
+        actor.require(MANAGE)?;
         input.validate()?;
         let current = self.repository.maintenance().await?;
         let started_at = match (current.enabled, input.enabled) {
@@ -120,13 +121,14 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::{app_status::UpdateType, shared::AdminRole, testing::InMemory};
+    use crate::{app_status::UpdateType, shared::PermissionSet, testing::InMemory};
 
     fn admin() -> Actor {
         Actor {
             admin_id: Uuid::now_v7(),
             email: "owner@example.com".into(),
-            role: AdminRole::Admin,
+            role_name: "Owner".into(),
+            permissions: PermissionSet::All,
         }
     }
 
@@ -205,7 +207,7 @@ mod tests {
     async fn viewers_cannot_change_app_status() {
         let fakes = InMemory::new();
         let viewer = Actor {
-            role: AdminRole::Viewer,
+            permissions: PermissionSet::from_keys(["app_status.view"]),
             ..admin()
         };
         let error = fakes

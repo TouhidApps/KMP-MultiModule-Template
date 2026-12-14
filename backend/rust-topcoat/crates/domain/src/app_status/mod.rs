@@ -5,6 +5,7 @@
 //! app sends, so the app never compares version strings itself.
 
 mod model;
+pub mod permissions;
 mod repository;
 mod rules;
 mod service;

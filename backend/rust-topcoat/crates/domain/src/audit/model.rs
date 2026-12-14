@@ -20,10 +20,14 @@ pub enum AuditAction {
     AdminDisabled,
     AdminEnabled,
     PasswordReset,
+    AdminRoleChanged,
+    RoleCreated,
+    RoleUpdated,
+    RoleDeleted,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 15] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -35,6 +39,10 @@ impl AuditAction {
         Self::AdminDisabled,
         Self::AdminEnabled,
         Self::PasswordReset,
+        Self::AdminRoleChanged,
+        Self::RoleCreated,
+        Self::RoleUpdated,
+        Self::RoleDeleted,
     ];
 
     /// The value stored in the database and used in filters.
@@ -52,6 +60,10 @@ impl AuditAction {
             Self::AdminDisabled => "admin.disabled",
             Self::AdminEnabled => "admin.enabled",
             Self::PasswordReset => "admin.password_reset",
+            Self::AdminRoleChanged => "admin.role_changed",
+            Self::RoleCreated => "role.created",
+            Self::RoleUpdated => "role.updated",
+            Self::RoleDeleted => "role.deleted",
         }
     }
 
@@ -69,6 +81,10 @@ impl AuditAction {
             Self::AdminDisabled => "Disabled admin",
             Self::AdminEnabled => "Enabled admin",
             Self::PasswordReset => "Reset password",
+            Self::AdminRoleChanged => "Changed admin role",
+            Self::RoleCreated => "Created role",
+            Self::RoleUpdated => "Updated role",
+            Self::RoleDeleted => "Deleted role",
         }
     }
 }

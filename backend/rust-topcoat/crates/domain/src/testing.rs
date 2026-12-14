@@ -19,6 +19,7 @@ use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
 use crate::{
+    access::{BuiltinRole, PermissionCatalog, Role, RoleRepository, RoleSummary, RolesService},
     admins::AdminsService,
     app_status::{AppStatusRepository, AppStatusService, Maintenance, Platform, ReleasePolicy},
     audit::{AuditEntry, AuditFilter, AuditRepository, AuditService},
@@ -27,7 +28,8 @@ use crate::{
         EmailCodeService, OneTimeToken, OneTimeTokenRepository, PasswordHasher,
         PasswordResetService, RegistrationService, SessionKey, SessionRepository, TokenPurpose,
     },
-    shared::{AdminRole, Email, Mailer, OutgoingEmail, SecretGenerator},
+    registry::permission_catalog,
+    shared::{Email, Mailer, OutgoingEmail, PermissionSet, SecretGenerator},
     users::{AppUser, UserFilter, UserRepository, UserStats, UserStatus, UsersService},
 };
 
@@ -38,6 +40,8 @@ pub const TEST_PASSWORD: &str = "test password 123";
 pub struct InMemory {
     pub clock: Arc<FixedClock>,
     pub admins: Arc<InMemoryAdmins>,
+    pub roles: Arc<InMemoryRoles>,
+    pub catalog: Arc<PermissionCatalog>,
     pub sessions: Arc<InMemorySessions>,
     pub tokens: Arc<InMemoryTokens>,
     pub users: Arc<InMemoryUsers>,
@@ -53,9 +57,17 @@ impl InMemory {
     #[must_use]
     pub fn new() -> Self {
         let start = DateTime::from_timestamp(1_767_225_600, 0).expect("valid timestamp");
+        let catalog = Arc::new(permission_catalog());
+        let admin_rows = AdminRows::default();
+        let roles = Arc::new(InMemoryRoles::seeded(&catalog, start, admin_rows.clone()));
         Self {
             clock: Arc::new(FixedClock::at(start)),
-            admins: Arc::default(),
+            admins: Arc::new(InMemoryAdmins {
+                rows: admin_rows,
+                roles: roles.clone(),
+            }),
+            roles,
+            catalog,
             sessions: Arc::default(),
             tokens: Arc::default(),
             users: Arc::default(),
@@ -92,6 +104,7 @@ impl InMemory {
     pub fn auth_deps(&self) -> AuthDeps {
         AuthDeps {
             admins: self.admins.clone(),
+            roles: self.roles.clone(),
             sessions: self.sessions.clone(),
             tokens: self.tokens.clone(),
             hasher: self.hasher.clone(),
@@ -128,14 +141,49 @@ impl InMemory {
         AdminsService::new(self.auth_deps())
     }
 
-    /// Adds an admin with [`TEST_PASSWORD`], one second after the previous one.
+    #[must_use]
+    pub fn roles_service(&self) -> RolesService {
+        RolesService::new(
+            self.roles.clone(),
+            Arc::new(self.audit_service()),
+            self.catalog.clone(),
+            self.clock(),
+        )
+    }
+
+    /// Adds an **owner** with [`TEST_PASSWORD`], one second after the previous admin.
     pub async fn add_admin(&self, email: &str, status: AdminStatus) -> Admin {
-        let offset = i64::try_from(self.admins.0.lock().expect("lock").len()).expect("small");
+        let role = self.roles.get(BuiltinRole::Owner.id());
+        self.insert_admin(email, status, role).await
+    }
+
+    /// Adds an active admin with a built-in role.
+    pub async fn add_admin_with_role(&self, email: &str, role: BuiltinRole) -> Admin {
+        let role = self.roles.get(role.id());
+        self.insert_admin(email, AdminStatus::Active, role).await
+    }
+
+    /// Adds an active admin with a new custom role holding exactly `permissions`.
+    pub async fn add_admin_with_permissions(&self, email: &str, permissions: &[&str]) -> Admin {
+        let role = Role {
+            id: Uuid::now_v7(),
+            builtin: None,
+            name: format!("Custom for {email}"),
+            description: String::new(),
+            permissions: PermissionSet::from_keys(permissions.iter().copied()),
+            created_at: self.clock.now(),
+        };
+        self.roles.insert(&role).await.expect("unique role name");
+        self.insert_admin(email, AdminStatus::Active, role).await
+    }
+
+    async fn insert_admin(&self, email: &str, status: AdminStatus, role: Role) -> Admin {
+        let offset = i64::try_from(self.admins.rows.lock().expect("lock").len()).expect("small");
         let admin = Admin {
             id: Uuid::now_v7(),
             email: Email::parse(email).expect("valid test email"),
             name: email.split('@').next().unwrap_or(email).to_owned(),
-            role: AdminRole::Admin,
+            role,
             status,
             created_at: self.clock.now() + Duration::seconds(offset),
         };
@@ -149,13 +197,15 @@ impl InMemory {
 
     #[must_use]
     pub fn admin_by_email(&self, email: &Email) -> Option<Admin> {
-        self.admins
-            .0
+        let found = self
+            .admins
+            .rows
             .lock()
             .expect("lock")
             .iter()
             .find(|(admin, _)| &admin.email == email)
-            .map(|(admin, _)| admin.clone())
+            .map(|(admin, _)| admin.clone());
+        found.map(|admin| self.admins.with_current_role(admin))
     }
 
     #[must_use]
@@ -230,66 +280,94 @@ fn paginate<T: app_core::pagination::Keyed + Clone>(
     Page::from_rows(rows, page)
 }
 
-#[derive(Debug, Default)]
-pub struct InMemoryAdmins(Mutex<Vec<(Admin, String)>>);
+/// Admin rows shared by [`InMemoryAdmins`] and [`InMemoryRoles`], so role
+/// changes and admin counts stay consistent.
+pub type AdminRows = Arc<Mutex<Vec<(Admin, String)>>>;
+
+/// Like the SQL join: every read returns the admin with the role as stored now.
+#[derive(Debug)]
+pub struct InMemoryAdmins {
+    rows: AdminRows,
+    roles: Arc<InMemoryRoles>,
+}
+
+impl InMemoryAdmins {
+    fn with_current_role(&self, mut admin: Admin) -> Admin {
+        admin.role = self.roles.get(admin.role.id);
+        admin
+    }
+
+    fn read(&self, matches: impl Fn(&Admin) -> bool) -> Option<(Admin, String)> {
+        let found = self
+            .rows
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|(admin, _)| matches(admin))
+            .cloned();
+        found.map(|(admin, hash)| (self.with_current_role(admin), hash))
+    }
+
+    /// Moves an admin to another role, bypassing the service rules.
+    pub fn assign_role(&self, admin_id: Uuid, role_id: Uuid) {
+        let mut rows = self.rows.lock().expect("lock");
+        if let Some((admin, _)) = rows.iter_mut().find(|(admin, _)| admin.id == admin_id) {
+            admin.role.id = role_id;
+        }
+    }
+}
 
 #[async_trait]
 impl AdminRepository for InMemoryAdmins {
     async fn find(&self, id: Uuid) -> AppResult<Option<Admin>> {
-        let admins = self.0.lock().expect("lock");
-        Ok(admins
-            .iter()
-            .find(|(admin, _)| admin.id == id)
-            .map(|(admin, _)| admin.clone()))
+        Ok(self.read(|admin| admin.id == id).map(|(admin, _)| admin))
     }
 
     async fn find_credentials(&self, email: &Email) -> AppResult<Option<AdminCredentials>> {
-        let admins = self.0.lock().expect("lock");
-        Ok(admins
-            .iter()
-            .find(|(admin, _)| &admin.email == email)
-            .map(|(admin, hash)| AdminCredentials {
-                admin: admin.clone(),
-                password_hash: hash.clone(),
+        Ok(self
+            .read(|admin| &admin.email == email)
+            .map(|(admin, password_hash)| AdminCredentials {
+                admin,
+                password_hash,
             }))
     }
 
     async fn find_by_email(&self, email: &Email) -> AppResult<Option<Admin>> {
         Ok(self
-            .0
-            .lock()
-            .expect("lock")
-            .iter()
-            .find(|(admin, _)| &admin.email == email)
-            .map(|(admin, _)| admin.clone()))
+            .read(|admin| &admin.email == email)
+            .map(|(admin, _)| admin))
     }
 
     async fn count(&self) -> AppResult<u64> {
-        Ok(self.0.lock().expect("lock").len() as u64)
+        Ok(self.rows.lock().expect("lock").len() as u64)
     }
 
     async fn count_with_status(&self, status: AdminStatus) -> AppResult<u64> {
-        let admins = self.0.lock().expect("lock");
-        Ok(admins
+        let rows = self.rows.lock().expect("lock");
+        Ok(rows
             .iter()
             .filter(|(admin, _)| admin.status == status)
             .count() as u64)
     }
 
     async fn list(&self, page: &PageRequest) -> AppResult<Page<Admin>> {
-        let rows = self
-            .0
+        let rows: Vec<Admin> = self
+            .rows
             .lock()
             .expect("lock")
             .iter()
             .map(|(admin, _)| admin.clone())
             .collect();
+        let rows = rows
+            .into_iter()
+            .map(|admin| self.with_current_role(admin))
+            .collect();
         Ok(paginate(rows, page))
     }
 
     async fn set_status(&self, id: Uuid, status: AdminStatus) -> AppResult<bool> {
-        let mut admins = self.0.lock().expect("lock");
-        let Some((admin, _)) = admins.iter_mut().find(|(admin, _)| admin.id == id) else {
+        let mut rows = self.rows.lock().expect("lock");
+        let Some((admin, _)) = rows.iter_mut().find(|(admin, _)| admin.id == id) else {
             return Ok(false);
         };
         admin.status = status;
@@ -297,17 +375,26 @@ impl AdminRepository for InMemoryAdmins {
     }
 
     async fn set_password_hash(&self, id: Uuid, password_hash: &str) -> AppResult<bool> {
-        let mut admins = self.0.lock().expect("lock");
-        let Some((_, hash)) = admins.iter_mut().find(|(admin, _)| admin.id == id) else {
+        let mut rows = self.rows.lock().expect("lock");
+        let Some((_, hash)) = rows.iter_mut().find(|(admin, _)| admin.id == id) else {
             return Ok(false);
         };
         password_hash.clone_into(hash);
         Ok(true)
     }
 
+    async fn set_role(&self, id: Uuid, role_id: Uuid) -> AppResult<bool> {
+        let mut rows = self.rows.lock().expect("lock");
+        let Some((admin, _)) = rows.iter_mut().find(|(admin, _)| admin.id == id) else {
+            return Ok(false);
+        };
+        admin.role.id = role_id;
+        Ok(true)
+    }
+
     async fn insert(&self, admin: &Admin, password_hash: &str) -> AppResult<()> {
-        let mut admins = self.0.lock().expect("lock");
-        if admins
+        let mut rows = self.rows.lock().expect("lock");
+        if rows
             .iter()
             .any(|(existing, _)| existing.email == admin.email)
         {
@@ -315,8 +402,124 @@ impl AdminRepository for InMemoryAdmins {
                 "An admin with this email already exists.".into(),
             ));
         }
-        admins.push((admin.clone(), password_hash.to_owned()));
+        rows.push((admin.clone(), password_hash.to_owned()));
         Ok(())
+    }
+}
+
+/// Roles, seeded with the built-in ones like the SQL migration.
+#[derive(Debug)]
+pub struct InMemoryRoles {
+    roles: Mutex<Vec<Role>>,
+    admins: AdminRows,
+}
+
+impl InMemoryRoles {
+    #[must_use]
+    pub fn seeded(catalog: &PermissionCatalog, at: DateTime<Utc>, admins: AdminRows) -> Self {
+        Self {
+            roles: Mutex::new(
+                BuiltinRole::ALL
+                    .into_iter()
+                    .map(|role| role.seed(catalog, at))
+                    .collect(),
+            ),
+            admins,
+        }
+    }
+
+    /// # Panics
+    ///
+    /// Panics when the role does not exist: a broken test.
+    #[must_use]
+    pub fn get(&self, id: Uuid) -> Role {
+        self.roles
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|role| role.id == id)
+            .cloned()
+            .expect("the role exists")
+    }
+
+    fn name_taken(roles: &[Role], role: &Role) -> bool {
+        roles
+            .iter()
+            .any(|other| other.id != role.id && other.name.eq_ignore_ascii_case(&role.name))
+    }
+}
+
+#[async_trait]
+impl RoleRepository for InMemoryRoles {
+    async fn list(&self) -> AppResult<Vec<RoleSummary>> {
+        let mut roles = self.roles.lock().expect("lock").clone();
+        roles.sort_by_key(|role| {
+            let builtin_order = role
+                .builtin
+                .and_then(|builtin| BuiltinRole::ALL.iter().position(|b| *b == builtin));
+            (
+                builtin_order.is_none(),
+                builtin_order,
+                role.name.to_lowercase(),
+            )
+        });
+        let admins = self.admins.lock().expect("lock");
+        Ok(roles
+            .into_iter()
+            .map(|role| RoleSummary {
+                admin_count: admins
+                    .iter()
+                    .filter(|(admin, _)| admin.role.id == role.id)
+                    .count() as u64,
+                role,
+            })
+            .collect())
+    }
+
+    async fn find(&self, id: Uuid) -> AppResult<Option<Role>> {
+        Ok(self
+            .roles
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|role| role.id == id)
+            .cloned())
+    }
+
+    async fn insert(&self, role: &Role) -> AppResult<()> {
+        let mut roles = self.roles.lock().expect("lock");
+        if Self::name_taken(&roles, role) {
+            return Err(AppError::Conflict("This record already exists.".into()));
+        }
+        roles.push(role.clone());
+        Ok(())
+    }
+
+    async fn update(&self, role: &Role) -> AppResult<bool> {
+        let mut roles = self.roles.lock().expect("lock");
+        if Self::name_taken(&roles, role) {
+            return Err(AppError::Conflict("This record already exists.".into()));
+        }
+        let Some(stored) = roles.iter_mut().find(|stored| stored.id == role.id) else {
+            return Ok(false);
+        };
+        role.clone_into(stored);
+        Ok(true)
+    }
+
+    async fn delete(&self, id: Uuid) -> AppResult<bool> {
+        let mut roles = self.roles.lock().expect("lock");
+        let before = roles.len();
+        roles.retain(|role| role.id != id);
+        Ok(roles.len() < before)
+    }
+
+    async fn admin_count(&self, id: Uuid) -> AppResult<u64> {
+        let admins = self.admins.lock().expect("lock");
+        Ok(admins
+            .iter()
+            .filter(|(admin, _)| admin.role.id == id)
+            .count() as u64)
     }
 }
 

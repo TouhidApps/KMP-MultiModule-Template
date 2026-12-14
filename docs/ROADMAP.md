@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **plan, not started** (written 2026-12-15). Update the checkboxes and the
+Status: **Phase 0 in progress** (plan written 2026-12-15; 0.1 and 0.2 done). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -29,7 +29,8 @@ section 7 and are deliberately left out.
 | Background work | Inline in requests | **`jobs` table** worked with `FOR UPDATE SKIP LOCKED` | Retries, back-off, visible in the admin |
 | Uploads | `uploads/` folder | **`FileStorage` trait**: local disk (dev) or S3-compatible (UAT/PROD) | Stateless servers |
 | Push | Firebase Admin PHP | **FCM HTTP v1** from Rust (service-account JSON from env) | No PHP SDK |
-| Blue/green release | `releaseRouter` + `v1`/`v2` slots | Docker image + health check + rolling deploy (documented, not built) | Belongs to the platform, not the app |
+| Local services | Shared cPanel host | **Docker Compose**: PostgreSQL, Mailpit, S3-compatible storage (MinIO) and the server, one command | Same stack for every developer and for CI |
+| Blue/green release | `releaseRouter` + `v1`/`v2` slots | **Docker image** (multi-stage, distroless, non-root) + health check + rolling deploy | Belongs to the platform, not the app |
 | API docs | `help.md` | **OpenAPI** file generated from the routes, served at `/api/docs` in UAT only | Machine-readable, kept in sync by a test |
 | Environments | `deploy-env/{local,uat,production}` | `APP_ENV=uat|prod` (backend), `config/{uat,prod}` (app) | Already in place |
 
@@ -55,6 +56,8 @@ docs/features/<feature>.md          what it does, tables, routes, permissions, c
 - Each feature registers its admin nav entry, permissions and scheduled jobs in **one
   `register()` function**, so removing a feature means deleting its folders and one line.
 - Optional modules sit behind a Cargo feature (`--features ads,ai`), off by default.
+- Every external service a feature needs (database, mail, storage) gets a Docker
+  Compose service, so `docker compose up` is always enough to run and test it.
 
 **App:** `feature/<name>` with `data / domain / presentation / di`, tests first. Core
 modules follow the map in `.claude/skills/kmp-clean-architecture/SKILL.md` section 2b.
@@ -71,14 +74,15 @@ page. Work top to bottom: later phases depend on earlier ones.
 
 | # | Step | What | Status |
 |---|---|---|---|
-| 0.1 | Commit current work | Review and merge `chore/template-hardening` (incl. untracked `backend/`) | ☐ |
-| 0.2 | Roles and permissions | Replace fixed roles with a **permission matrix**: roles table, role → permissions, editable on `/admin/roles`; Owner role cannot be removed or locked out | ☐ |
+| 0.1 | Commit current work | Commit `chore/template-hardening` (incl. `backend/`) | ☑ committed, not pushed |
+| 0.2 | Roles and permissions | Replace fixed roles with a **permission matrix**: roles table, role → permissions, editable on `/admin/roles`; Owner role cannot be removed or locked out. See `docs/features/roles-and-permissions.md` | ☑ |
 | 0.3 | Module registry | `register()` per feature: nav item, permissions, jobs; sidebar built from it | ☐ |
 | 0.4 | Settings store | Typed key-value settings (`bool/int/string/json/date`), grouped, edited on `/admin/settings`, cached in memory with a version number | ☐ |
 | 0.5 | Translated content | `Localized` type (`jsonb`), locale list in config, admin form widget with a tab per language | ☐ |
 | 0.6 | Files | `FileStorage` trait (local, S3-compatible), signed URLs for private files, image size and type checks | ☐ |
 | 0.7 | Jobs and scheduler | `jobs` table + worker loop, cron-style schedules, advisory lock, retry with back-off, `/admin/jobs` page | ☐ |
 | 0.8 | Admin profile | Change own name, email and password; sign out other sessions; optional **TOTP 2FA** | ☐ |
+| 0.9 | Docker dev stack | `docker compose up` runs everything the backend needs; a `test` service runs the PostgreSQL tests (`--include-ignored`); MinIO added with 0.6; compose profiles keep optional services off; `.env` per environment; documented in `docs/guides/docker.md` | ☐ |
 
 ### Phase 1: App platform API (what every mobile app needs from its backend)
 
@@ -168,9 +172,9 @@ page. Work top to bottom: later phases depend on earlier ones.
 
 | # | Step | What | Status |
 |---|---|---|---|
-| 9.1 | Backend CI | `cargo fmt`, `clippy`, tests against a Postgres service in `.github/workflows` | ☐ |
+| 9.1 | Backend CI | `cargo fmt`, `clippy`, all tests (PostgreSQL ones included) against the same Postgres image as Docker Compose; build the Docker image on every PR | ☐ |
 | 9.2 | OpenAPI | Generated spec + a test that fails when a route is missing from it | ☐ |
-| 9.3 | Deploy guide | Docker image, env vars per environment, rolling/blue-green deploy, migrations, backups | ☐ |
+| 9.3 | Deploy guide | Publish the Docker image (tagged by version and commit), env vars per environment (UAT/PROD), rolling/blue-green deploy behind `/health`, migrations on start, backups | ☐ |
 | 9.4 | Rename guide | Script or checklist to rename brand, package and bundle IDs for a new project | ☐ |
 
 ## 5. Already in the template

@@ -4,6 +4,7 @@
 //! module depends on nothing but `shared`, so any feature may use it.
 
 mod model;
+pub mod permissions;
 mod repository;
 mod service;
 

@@ -1,4 +1,4 @@
-use app_domain::auth::Admin;
+use app_domain::{access, admins, app_status, audit, auth::Admin, shared::Permission, users};
 use topcoat::{
     Result,
     context::Cx,
@@ -10,7 +10,7 @@ use super::{
     components::{Tone, badge},
     layout::document,
 };
-use crate::{app, state::state, static_files::LOGO_URL};
+use crate::{app, auth::can, state::state, static_files::LOGO_URL};
 
 /// One sidebar entry, resolved for the current request.
 struct NavItem {
@@ -26,28 +26,59 @@ fn is_current_section(path: &str, url: &str, exact: bool) -> bool {
     path == url || (!exact && path.starts_with(url) && path[url.len()..].starts_with('/'))
 }
 
-fn nav_items(cx: &Cx) -> [NavItem; 5] {
+/// The sidebar. Each entry names the permission its section's layer
+/// requires, so admins only see links they can open.
+fn nav_items(cx: &Cx) -> Vec<NavItem> {
     let path = uri(cx).path();
     macro_rules! item {
-        ($label:literal, $handler:path) => {
-            item!($label, $handler, false)
+        ($label:literal, $handler:path, $permission:expr) => {
+            item!($label, $handler, $permission, false)
         };
-        ($label:literal, $handler:path, $exact:expr) => {{
-            let url = href!($handler).resolve(cx);
-            NavItem {
-                label: $label,
-                current: is_current_section(path, &url, $exact),
-                url,
-            }
+        ($label:literal, $handler:path, $permission:expr, $exact:expr) => {{
+            let permission: Option<Permission> = $permission;
+            permission
+                .is_none_or(|permission| can(cx, permission))
+                .then(|| {
+                    let url = href!($handler).resolve(cx);
+                    NavItem {
+                        label: $label,
+                        current: is_current_section(path, &url, $exact),
+                        url,
+                    }
+                })
         }};
     }
     [
-        item!("Dashboard", app::admin::dashboard, true),
-        item!("Users", app::admin::users::index),
-        item!("Audit log", app::admin::audit_logs::index),
-        item!("App status", app::admin::app_status::index),
-        item!("Admins", app::admin::admins::index),
+        item!("Dashboard", app::admin::dashboard, None, true),
+        item!(
+            "Users",
+            app::admin::users::index,
+            Some(users::permissions::VIEW)
+        ),
+        item!(
+            "Audit log",
+            app::admin::audit_logs::index,
+            Some(audit::permissions::VIEW)
+        ),
+        item!(
+            "App status",
+            app::admin::app_status::index,
+            Some(app_status::permissions::VIEW)
+        ),
+        item!(
+            "Admins",
+            app::admin::admins::index,
+            Some(admins::permissions::VIEW)
+        ),
+        item!(
+            "Roles",
+            app::admin::roles::index,
+            Some(access::permissions::MANAGE)
+        ),
     ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// The signed-in layout.
@@ -151,7 +182,7 @@ async fn account(cx: &Cx, admin: &Admin) -> Result<impl View> {
     Ok(view! {
         <div class="min-w-0 text-sm">
             <p class="truncate font-medium">(admin.name.as_str())</p>
-            <p class="truncate text-xs text-slate-500">(admin.email.as_str()) " · " (admin.role.as_str())</p>
+            <p class="truncate text-xs text-slate-500">(admin.email.as_str()) " · " (admin.role.name.as_str())</p>
         </div>
     })
 }

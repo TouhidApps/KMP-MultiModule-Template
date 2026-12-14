@@ -7,6 +7,7 @@ use super::{
     repository::{AdminRepository, OneTimeTokenRepository, SessionRepository},
 };
 use crate::{
+    access::RoleRepository,
     audit::AuditService,
     shared::{Mailer, SecretGenerator},
 };
@@ -17,6 +18,7 @@ use crate::{
 #[derive(Clone)]
 pub struct AuthDeps {
     pub admins: Arc<dyn AdminRepository>,
+    pub roles: Arc<dyn RoleRepository>,
     pub sessions: Arc<dyn SessionRepository>,
     pub tokens: Arc<dyn OneTimeTokenRepository>,
     pub hasher: Arc<dyn PasswordHasher>,

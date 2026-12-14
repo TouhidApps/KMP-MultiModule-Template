@@ -61,13 +61,14 @@ impl AuditService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{shared::AdminRole, testing::InMemory};
+    use crate::{shared::PermissionSet, testing::InMemory};
 
     fn actor() -> Actor {
         Actor {
             admin_id: Uuid::now_v7(),
             email: "owner@example.com".into(),
-            role: AdminRole::Admin,
+            role_name: "Owner".into(),
+            permissions: PermissionSet::All,
         }
     }
 

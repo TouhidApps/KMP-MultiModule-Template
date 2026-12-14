@@ -8,10 +8,12 @@ use app_core::{
     error::AppResult,
 };
 use app_domain::{
+    access::RolesService,
     admins::AdminsService,
     app_status::AppStatusService,
     audit::AuditService,
     auth::{AuthDeps, AuthService, EmailCodeService, PasswordResetService, RegistrationService},
+    registry::permission_catalog,
     users::UsersService,
 };
 use app_infrastructure::{
@@ -20,7 +22,7 @@ use app_infrastructure::{
     password::Argon2Hasher,
     postgres::{
         PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgOneTimeTokenRepository,
-        PgSessionRepository, PgUserRepository,
+        PgRoleRepository, PgSessionRepository, PgUserRepository,
     },
     secrets::OsSecrets,
 };
@@ -48,6 +50,7 @@ pub struct AppState {
     pub password_reset: Arc<PasswordResetService>,
     pub registration: Arc<RegistrationService>,
     pub admins: Arc<AdminsService>,
+    pub roles: Arc<RolesService>,
     pub users: Arc<UsersService>,
     pub audit: Arc<AuditService>,
     pub app_status: Arc<AppStatusService>,
@@ -72,6 +75,12 @@ impl AppState {
             email_codes: Arc::new(EmailCodeService::new(deps.clone())),
             password_reset: Arc::new(PasswordResetService::new(deps.clone())),
             registration: Arc::new(RegistrationService::new(deps.clone())),
+            roles: Arc::new(RolesService::new(
+                deps.roles.clone(),
+                deps.audit.clone(),
+                Arc::new(permission_catalog()),
+                deps.clock.clone(),
+            )),
             admins: Arc::new(AdminsService::new(deps)),
             users: features.users,
             app_status: features.app_status,
@@ -88,6 +97,7 @@ impl AppState {
         ));
         let deps = AuthDeps {
             admins: Arc::new(PgAdminRepository::new(pool.clone())),
+            roles: Arc::new(PgRoleRepository::new(pool.clone())),
             sessions: Arc::new(PgSessionRepository::new(pool.clone())),
             tokens: Arc::new(PgOneTimeTokenRepository::new(pool.clone())),
             hasher: Arc::new(Argon2Hasher),

@@ -8,6 +8,7 @@
 pub mod admins;
 pub mod app_status;
 pub mod audit_logs;
+pub mod roles;
 pub mod users;
 
 use topcoat::{
@@ -17,9 +18,14 @@ use topcoat::{
     view::{View, view},
 };
 
+use app_domain::{
+    admins::permissions as admins_perm, app_status::permissions as app_status_perm,
+    audit::permissions as audit_perm, users::permissions as users_perm,
+};
+
 use crate::{
     app::auth::login,
-    auth::{SignedIn, current_admin, signed_in},
+    auth::{SignedIn, can, current_admin, signed_in},
     http::{ResultExt, navigate},
     state::state,
     ui::{admin_shell, data_table, empty_state, page_header, stat_card},
@@ -42,14 +48,31 @@ async fn layout(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
 
 const RECENT_ACTIVITY: u32 = 8;
 
-/// `GET /`: KPIs and the latest audit entries.
+/// `GET /`: KPIs and the latest audit entries. Every admin may open it;
+/// each part shows only when the admin's role can view that feature.
 #[page]
 pub async fn dashboard(cx: &Cx) -> Result<impl View> {
     let app = state(cx);
-    let stats = app.users.stats().await.or_http()?;
-    let recent = app.audit.recent(RECENT_ACTIVITY).await.or_http()?;
-    let maintenance = app.app_status.maintenance().await.or_http()?;
-    let pending_admins = app.admins.pending_count().await.or_http()?;
+    let stats = if can(cx, users_perm::VIEW) {
+        Some(app.users.stats().await.or_http()?)
+    } else {
+        None
+    };
+    let recent = if can(cx, audit_perm::VIEW) {
+        Some(app.audit.recent(RECENT_ACTIVITY).await.or_http()?)
+    } else {
+        None
+    };
+    let maintenance = if can(cx, app_status_perm::VIEW) {
+        Some(app.app_status.maintenance().await.or_http()?)
+    } else {
+        None
+    };
+    let pending_admins = if can(cx, admins_perm::VIEW) {
+        app.admins.pending_count().await.or_http()?
+    } else {
+        0
+    };
 
     Ok(view! {
         page_header(title: "Dashboard", subtitle: Some("An overview of your app."))
@@ -62,29 +85,42 @@ pub async fn dashboard(cx: &Cx) -> Result<impl View> {
         }
 
         <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            stat_card(label: "Total users", value: stats.total.to_string())
-            stat_card(label: "Active", value: stats.active.to_string())
-            stat_card(label: "Suspended", value: stats.suspended.to_string())
-            stat_card(
-                label: "Maintenance",
-                value: if maintenance.enabled { "On" } else { "Off" },
-                hint: Some("Shown to every app user while on."),
-            )
-        </div>
-
-        <section class="mt-10">
-            <h2 class="mb-3 text-lg font-semibold">"Recent activity"</h2>
-            if recent.is_empty() {
-                empty_state(title: "No activity yet", message: "Admin actions will appear here.")
-            } else {
-                data_table(columns: &audit_logs::HEADERS, body_id: "recent-activity",
-                    #[key(entry.id.as_u128())]
-                    for entry in &recent {
-                        audit_logs::rows::audit_row(entry: entry)
-                    }
+            if let Some(stats) = &stats {
+                stat_card(label: "Total users", value: stats.total.to_string())
+                stat_card(label: "Active", value: stats.active.to_string())
+                stat_card(label: "Suspended", value: stats.suspended.to_string())
+            }
+            if let Some(maintenance) = &maintenance {
+                stat_card(
+                    label: "Maintenance",
+                    value: if maintenance.enabled { "On" } else { "Off" },
+                    hint: Some("Shown to every app user while on."),
                 )
             }
-        </section>
+        </div>
+
+        if let Some(recent) = &recent {
+            <section class="mt-10">
+                <h2 class="mb-3 text-lg font-semibold">"Recent activity"</h2>
+                if recent.is_empty() {
+                    empty_state(title: "No activity yet", message: "Admin actions will appear here.")
+                } else {
+                    data_table(columns: &audit_logs::HEADERS, body_id: "recent-activity",
+                        #[key(entry.id.as_u128())]
+                        for entry in recent {
+                            audit_logs::rows::audit_row(entry: entry)
+                        }
+                    )
+                }
+            </section>
+        }
+
+        if stats.is_none() && recent.is_none() && maintenance.is_none() {
+            empty_state(
+                title: "Nothing to show yet",
+                message: "Your role does not include any dashboard data. Ask an owner if you need more access.",
+            )
+        }
     })
 }
 

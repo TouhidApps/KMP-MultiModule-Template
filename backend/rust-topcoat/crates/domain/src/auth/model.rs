@@ -7,7 +7,10 @@ use app_core::{
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::shared::{Actor, AdminRole, Email};
+use crate::{
+    access::Role,
+    shared::{Actor, Email},
+};
 
 /// Whether an admin account may sign in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +65,8 @@ pub struct Admin {
     pub id: Uuid,
     pub email: Email,
     pub name: String,
-    pub role: AdminRole,
+    /// Loaded with the admin, so a role change applies on the next request.
+    pub role: Role,
     pub status: AdminStatus,
     pub created_at: DateTime<Utc>,
 }
@@ -73,7 +77,8 @@ impl Admin {
         Actor {
             admin_id: self.id,
             email: self.email.as_str().to_owned(),
-            role: self.role,
+            role_name: self.role.name.clone(),
+            permissions: self.role.permissions.clone(),
         }
     }
 

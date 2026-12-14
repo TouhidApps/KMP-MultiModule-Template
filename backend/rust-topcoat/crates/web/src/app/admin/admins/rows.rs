@@ -1,6 +1,10 @@
 //! `GET /admins/rows`: one page of admin rows plus the infinite-scroll trigger.
 
-use app_domain::auth::{Admin, AdminStatus};
+use app_domain::{
+    access::Role,
+    admins::permissions::MANAGE,
+    auth::{Admin, AdminStatus},
+};
 use topcoat::{
     Result,
     context::Cx,
@@ -10,7 +14,7 @@ use topcoat::{
 
 use super::{AdminsQuery, HEADERS, admin_id};
 use crate::{
-    auth::signed_in,
+    auth::{can, signed_in},
     http::{ResultExt, fragment},
     state::state,
     ui::{PHONE_ONLY, SECONDARY_CELL, Tone, badge, date_time, load_more_row},
@@ -25,6 +29,7 @@ pub async fn rows(cx: &Cx) -> Result<Response> {
 #[component]
 pub async fn admin_rows(cx: &Cx, query: &AdminsQuery) -> Result<impl View> {
     let admins = state(cx).admins.list(&query.page()?).await.or_http()?;
+    let roles = grantable_roles(cx).await?;
     let next_url = admins.next_cursor.clone().map(|cursor| {
         href!(rows)
             .query(AdminsQuery {
@@ -37,17 +42,35 @@ pub async fn admin_rows(cx: &Cx, query: &AdminsQuery) -> Result<impl View> {
     Ok(view! {
         #[key(admin.id.as_u128())]
         for admin in &admins.items {
-            admin_row(admin: admin)
+            admin_row(admin: admin, roles: &roles)
         }
         load_more_row(next_url: next_url, colspan: colspan)
     })
 }
 
-/// One admin. The action buttons replace this row with the updated one.
-#[component]
-pub async fn admin_row(cx: &Cx, admin: &Admin) -> Result<impl View> {
+/// The roles the signed-in admin may give: those whose permissions they
+/// hold. The service checks the same rule again.
+pub async fn grantable_roles(cx: &Cx) -> Result<Vec<Role>> {
     let me = signed_in(cx);
-    let can_act = me.role.can_write() && me.id != admin.id;
+    if !can(cx, MANAGE) {
+        return Ok(Vec::new());
+    }
+    let roles = state(cx).roles.list().await.or_http()?;
+    Ok(roles
+        .into_iter()
+        .map(|summary| summary.role)
+        .filter(|role| me.role.permissions.covers(&role.permissions))
+        .collect())
+}
+
+/// One admin. The action buttons replace this row with the updated one.
+/// `roles` are the roles the signed-in admin may give (see [`grantable_roles`]).
+#[component]
+pub async fn admin_row(cx: &Cx, admin: &Admin, roles: &[Role]) -> Result<impl View> {
+    let me = signed_in(cx);
+    let owner_guarded = admin.role.is_owner() && !me.role.is_owner();
+    let can_act = can(cx, MANAGE) && me.id != admin.id && !owner_guarded;
+    let role_url = href!(admin_id::change_role, admin_id: admin.id).resolve(cx);
     let id = admin.id;
     let action = match admin.status {
         AdminStatus::Pending => Some((
@@ -78,10 +101,23 @@ pub async fn admin_row(cx: &Cx, admin: &Admin) -> Result<impl View> {
                 <p class="text-xs break-all text-slate-500">(admin.email.as_str())</p>
                 <div class=(format!("mt-1.5 flex items-center gap-2 {PHONE_ONLY}"))>
                     badge(label: admin.status.label(), tone: status_tone(admin.status))
-                    <span class="text-xs text-slate-500 capitalize">(admin.role.as_str())</span>
+                    if !can_act {
+                        <span class="text-xs text-slate-500">(admin.role.name.as_str())</span>
+                    }
                 </div>
+                if can_act {
+                    <div class=(format!("mt-2 {PHONE_ONLY}"))>
+                        role_picker(admin: admin, roles: roles, url: role_url.as_str())
+                    </div>
+                }
             </td>
-            <td class=(format!("px-4 py-3 text-slate-600 capitalize {SECONDARY_CELL}"))>(admin.role.as_str())</td>
+            <td class=(format!("px-4 py-3 text-slate-600 {SECONDARY_CELL}"))>
+                if can_act {
+                    role_picker(admin: admin, roles: roles, url: role_url.as_str())
+                } else {
+                    (admin.role.name.as_str())
+                }
+            </td>
             <td class=(format!("px-4 py-3 {SECONDARY_CELL}"))>badge(label: admin.status.label(), tone: status_tone(admin.status))</td>
             <td class=(format!("px-4 py-3 whitespace-nowrap text-slate-500 {SECONDARY_CELL}"))>(date_time(admin.created_at))</td>
             <td class="px-4 py-3 text-right">
@@ -99,6 +135,32 @@ pub async fn admin_row(cx: &Cx, admin: &Admin) -> Result<impl View> {
                 }
             </td>
         </tr>
+    })
+}
+
+/// Changes the role as soon as another one is picked; the row is replaced.
+#[component]
+async fn role_picker(cx: &Cx, admin: &Admin, roles: &[Role], url: &str) -> Result<impl View> {
+    let label = format!("Role of {}", admin.name);
+    let current_listed = roles.iter().any(|role| role.id == admin.role.id);
+    Ok(view! {
+        <select
+            name="role_id"
+            aria-label=(label)
+            hx-post=(url)
+            hx-trigger="change"
+            hx-target="closest tr"
+            hx-swap="outerHTML"
+            class="block w-full rounded-lg border-0 py-2.5 pr-8 pl-3 text-base ring-1 ring-slate-300 ring-inset sm:w-auto sm:py-1.5 sm:text-sm focus:ring-2 focus:ring-brand-600"
+        >
+            if !current_listed {
+                <option value=(admin.role.id.to_string()) selected="">(admin.role.name.as_str())</option>
+            }
+            #[key(role.id.as_u128())]
+            for role in roles {
+                <option value=(role.id.to_string()) selected=(role.id == admin.role.id)>(role.name.as_str())</option>
+            }
+        </select>
     })
 }
 

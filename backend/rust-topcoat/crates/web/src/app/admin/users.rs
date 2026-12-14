@@ -19,6 +19,8 @@ use crate::{
     ui::{Column, data_table, page_header},
 };
 
+crate::auth::permission_layer!(app_domain::users::permissions::VIEW);
+
 /// On phones the status moves under the user, and "Joined" hides.
 pub(crate) const HEADERS: [Column; 4] = [
     Column::main("User"),

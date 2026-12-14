@@ -1,16 +1,18 @@
-//! `POST /admins/{admin_id}/approve`, `./disable` and `./enable`.
+//! `POST /admins/{admin_id}/approve`, `./disable`, `./enable` and `./role`.
 //! Each returns the updated table row for htmx to swap in.
 
 use app_domain::auth::Admin;
 use topcoat::{
     Result,
     context::Cx,
-    router::{module_param, response::Response, route},
+    router::{content::Form, module_param, response::Response, route},
     view::view,
 };
 use uuid::Uuid;
 
-use super::rows::admin_row;
+use serde::Deserialize;
+
+use super::rows::{admin_row, grantable_roles};
 use crate::{
     auth::signed_in,
     http::{ResultExt, fragment},
@@ -52,6 +54,23 @@ pub async fn enable(cx: &Cx) -> Result<Response> {
     row(cx, &admin).await
 }
 
+#[derive(Debug, Deserialize)]
+pub struct RoleForm {
+    role_id: Uuid,
+}
+
+#[route(POST "./role")]
+pub async fn change_role(cx: &Cx, Form(form): Form<RoleForm>) -> Result<Response> {
+    let actor = signed_in(cx).actor();
+    let admin = state(cx)
+        .admins
+        .change_role(&actor, *admin_id(cx)?, form.role_id)
+        .await
+        .or_http()?;
+    row(cx, &admin).await
+}
+
 async fn row(cx: &Cx, admin: &Admin) -> Result<Response> {
-    fragment(cx, view! { admin_row(admin: admin) }).await
+    let roles = grantable_roles(cx).await?;
+    fragment(cx, view! { admin_row(admin: admin, roles: &roles) }).await
 }

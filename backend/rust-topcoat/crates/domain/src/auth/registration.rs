@@ -8,10 +8,7 @@ use super::{
     model::{Admin, AdminStatus, Registration},
     throttle::LoginThrottle,
 };
-use crate::{
-    audit::AuditAction,
-    shared::{AdminRole, Email},
-};
+use crate::{access::BuiltinRole, audit::AuditAction, shared::Email};
 
 const MAX_NAME_CHARS: usize = 80;
 
@@ -64,7 +61,7 @@ impl RegistrationService {
             id: Uuid::now_v7(),
             email,
             name,
-            role: AdminRole::Viewer,
+            role: self.deps.roles.builtin(BuiltinRole::Viewer).await?,
             status: AdminStatus::Pending,
             created_at: now,
         };
@@ -120,8 +117,9 @@ mod tests {
     use app_core::error::AppError;
 
     use crate::{
+        access::BuiltinRole,
         auth::{AdminStatus, NewPassword, Registration},
-        shared::{AdminRole, Email},
+        shared::Email,
         testing::InMemory,
     };
 
@@ -145,7 +143,7 @@ mod tests {
         let email = Email::parse("ada@example.com").unwrap();
         let admin = fakes.admin_by_email(&email).expect("created");
         assert_eq!(admin.status, AdminStatus::Pending);
-        assert_eq!(admin.role, AdminRole::Viewer);
+        assert_eq!(admin.role.builtin, Some(BuiltinRole::Viewer));
         let sign_in = fakes
             .auth_service()
             .sign_in("ada@example.com", "analytical engine")

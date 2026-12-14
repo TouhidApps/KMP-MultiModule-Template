@@ -10,18 +10,20 @@
 
 use app_core::pagination::PageRequest;
 use app_domain::{
+    access::{BuiltinRole, Role, RoleRepository},
     app_status::{AppStatusRepository, Maintenance, Platform, ReleasePolicy},
     audit::{AuditAction, AuditEntry, AuditFilter, AuditRepository},
     auth::{
         Admin, AdminRepository, AdminSession, AdminStatus, OneTimeToken, OneTimeTokenRepository,
         SessionKey, SessionRepository, TokenPurpose,
     },
-    shared::{AdminRole, Email},
+    registry::permission_catalog,
+    shared::{Email, PermissionSet},
     users::{UserFilter, UserRepository, UserStatus},
 };
 use app_infrastructure::postgres::{
     PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgOneTimeTokenRepository,
-    PgSessionRepository, PgUserRepository,
+    PgRoleRepository, PgSessionRepository, PgUserRepository,
 };
 use chrono::{Duration, DurationRound, Utc};
 use sqlx::PgPool;
@@ -39,7 +41,7 @@ fn admin(email: &str) -> Admin {
         id: Uuid::now_v7(),
         email: Email::parse(email).unwrap(),
         name: "Owner".into(),
-        role: AdminRole::Admin,
+        role: BuiltinRole::Owner.seed(&permission_catalog(), now()),
         status: AdminStatus::Active,
         created_at: now(),
     }
@@ -179,7 +181,16 @@ async fn admins_and_sessions_round_trip(pool: PgPool) {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(found.admin, owner);
+    // The stored role carries the migration's timestamp, so compare it by id.
+    assert_eq!(found.admin.role.id, owner.role.id);
+    assert_eq!(found.admin.role.permissions, PermissionSet::All);
+    assert_eq!(
+        Admin {
+            role: owner.role.clone(),
+            ..found.admin
+        },
+        owner
+    );
     assert_eq!(found.password_hash, "hash");
     assert_eq!(admins.count().await.unwrap(), 1);
 
@@ -334,4 +345,67 @@ async fn app_status_upserts_policies_and_maintenance(pool: PgPool) {
     };
     repository.save_maintenance(&maintenance).await.unwrap();
     assert_eq!(repository.maintenance().await.unwrap(), maintenance);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn seeded_roles_match_the_code(pool: PgPool) {
+    let roles = PgRoleRepository::new(pool);
+    let catalog = permission_catalog();
+
+    for builtin in BuiltinRole::ALL {
+        let stored = roles.builtin(builtin).await.unwrap();
+        assert_eq!(
+            stored.permissions,
+            builtin.default_permissions(&catalog),
+            "migration and code disagree on the {} role",
+            builtin.key()
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn roles_round_trip_and_follow_admins(pool: PgPool) {
+    let roles = PgRoleRepository::new(pool.clone());
+    let admins = PgAdminRepository::new(pool);
+    let mut support = Role {
+        id: Uuid::now_v7(),
+        builtin: None,
+        name: "Support".into(),
+        description: "Answers users".into(),
+        permissions: PermissionSet::from_keys(["users.view"]),
+        created_at: now(),
+    };
+    roles.insert(&support).await.unwrap();
+    let duplicate = Role {
+        id: Uuid::now_v7(),
+        name: "SUPPORT".into(),
+        ..support.clone()
+    };
+    assert_eq!(
+        roles.insert(&duplicate).await.unwrap_err().code(),
+        "conflict"
+    );
+
+    support.permissions = PermissionSet::from_keys(["users.view", "users.manage"]);
+    assert!(roles.update(&support).await.unwrap());
+    assert_eq!(roles.find(support.id).await.unwrap(), Some(support.clone()));
+
+    let member = admin("member@example.com");
+    admins.insert(&member, "hash").await.unwrap();
+    assert!(admins.set_role(member.id, support.id).await.unwrap());
+    let loaded = admins.find(member.id).await.unwrap().unwrap();
+    assert_eq!(loaded.role, support);
+    assert_eq!(roles.admin_count(support.id).await.unwrap(), 1);
+    let listed = roles.list().await.unwrap();
+    assert_eq!(listed[0].role.builtin, Some(BuiltinRole::Owner));
+    assert_eq!(listed.last().unwrap().role.name, "Support");
+
+    admins
+        .set_role(member.id, BuiltinRole::Viewer.id())
+        .await
+        .unwrap();
+    assert!(roles.delete(support.id).await.unwrap());
+    assert!(!roles.delete(BuiltinRole::Viewer.id()).await.unwrap());
 }

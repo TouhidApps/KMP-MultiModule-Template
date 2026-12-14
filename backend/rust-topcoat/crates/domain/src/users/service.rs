@@ -6,6 +6,7 @@ use app_core::{
 };
 use uuid::Uuid;
 
+use super::permissions::MANAGE;
 use super::{
     model::{AppUser, UserFilter, UserStats, UserStatus},
     repository::UserRepository,
@@ -54,7 +55,7 @@ impl UsersService {
         status: UserStatus,
         action: AuditAction,
     ) -> AppResult<AppUser> {
-        actor.require_write()?;
+        actor.require(MANAGE)?;
         let user = self.get(id).await?;
         if user.status == status {
             return Ok(user);
@@ -72,13 +73,14 @@ impl UsersService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{audit::AuditFilter, shared::AdminRole, testing::InMemory};
+    use crate::{audit::AuditFilter, shared::PermissionSet, testing::InMemory};
 
-    fn actor(role: AdminRole) -> Actor {
+    fn actor(permissions: PermissionSet) -> Actor {
         Actor {
             admin_id: Uuid::now_v7(),
             email: "owner@example.com".into(),
-            role,
+            role_name: "Test".into(),
+            permissions,
         }
     }
 
@@ -89,7 +91,7 @@ mod tests {
         let service = fakes.users_service();
 
         let updated = service
-            .suspend(&actor(AdminRole::Admin), user.id)
+            .suspend(&actor(PermissionSet::All), user.id)
             .await
             .unwrap();
 
@@ -117,7 +119,7 @@ mod tests {
 
         let error = fakes
             .users_service()
-            .suspend(&actor(AdminRole::Viewer), user.id)
+            .suspend(&actor(PermissionSet::from_keys(["users.view"])), user.id)
             .await
             .unwrap_err();
 
@@ -129,7 +131,7 @@ mod tests {
         let fakes = InMemory::new();
         let error = fakes
             .users_service()
-            .reactivate(&actor(AdminRole::Admin), Uuid::now_v7())
+            .reactivate(&actor(PermissionSet::All), Uuid::now_v7())
             .await
             .unwrap_err();
         assert_eq!(error.code(), "not_found");

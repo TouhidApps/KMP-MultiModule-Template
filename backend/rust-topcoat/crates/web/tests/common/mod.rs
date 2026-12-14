@@ -10,8 +10,9 @@ use std::sync::{
 
 use app_core::config::{AppEnv, Secret, SeedAdmin};
 use app_domain::{
+    access::{BuiltinRole, Role, RoleRepository},
     auth::{Admin, AdminRepository, AdminStatus, PasswordHasher},
-    shared::{AdminRole, Email},
+    shared::{Email, PermissionSet},
     testing::InMemory,
 };
 use app_web::{
@@ -104,17 +105,38 @@ impl TestApp {
         }
     }
 
-    pub async fn add_viewer(&self) {
-        let viewer = Admin {
+    pub async fn add_viewer(&self) -> Admin {
+        let role = self.fakes.roles.get(BuiltinRole::Viewer.id());
+        self.add_admin(VIEWER_EMAIL, role).await
+    }
+
+    /// An active admin, signing in with [`PASSWORD`], whose new custom role
+    /// holds exactly `permissions`.
+    pub async fn add_admin_with_permissions(&self, email: &str, permissions: &[&str]) -> Admin {
+        let role = Role {
             id: Uuid::now_v7(),
-            email: Email::parse(VIEWER_EMAIL).unwrap(),
-            name: "Viewer".into(),
-            role: AdminRole::Viewer,
+            builtin: None,
+            name: format!("Role for {email}"),
+            description: String::new(),
+            permissions: PermissionSet::from_keys(permissions.iter().copied()),
+            created_at: chrono::Utc::now(),
+        };
+        self.fakes.roles.insert(&role).await.unwrap();
+        self.add_admin(email, role).await
+    }
+
+    pub async fn add_admin(&self, email: &str, role: Role) -> Admin {
+        let admin = Admin {
+            id: Uuid::now_v7(),
+            email: Email::parse(email).unwrap(),
+            name: email.split('@').next().unwrap().into(),
+            role,
             status: AdminStatus::Active,
             created_at: chrono::Utc::now(),
         };
         let hash = self.fakes.hasher.hash(PASSWORD).unwrap();
-        self.fakes.admins.insert(&viewer, &hash).await.unwrap();
+        self.fakes.admins.insert(&admin, &hash).await.unwrap();
+        admin
     }
 
     pub async fn send(&self, request: Request<Body>) -> TestResponse {
