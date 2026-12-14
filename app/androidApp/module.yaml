@@ -13,8 +13,8 @@ dependencies:
 settings:
   compose: enabled
   android:
-    namespace: com.touhidapps.kmp
-    applicationId: com.touhidapps.kmp
+    namespace: bd.kmp.app
+    applicationId: bd.kmp.app
     # Written by scripts/use_env.py from config/version.properties.
     versionCode: 1
     versionName: "0.0.1"

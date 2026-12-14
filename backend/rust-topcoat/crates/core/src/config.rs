@@ -119,7 +119,7 @@ pub enum ConfigError {
 
 const MIN_SEED_PASSWORD_LEN: usize = 12;
 const DEFAULT_MAX_CONNECTIONS: u32 = 10;
-const DEFAULT_APP_NAME: &str = "Admin";
+const DEFAULT_APP_NAME: &str = "KMP.BD";
 const DEV_BASE_URL: &str = "http://localhost:3000";
 const DEV_MAIL_FROM: &str = "no-reply@localhost";
 

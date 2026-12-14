@@ -27,9 +27,9 @@ services:
       mail: { condition: service_started }
     environment:
       APP_ENV: uat
-      APP_NAME: Acme
+      APP_NAME: KMP.BD
       APP_BASE_URL: http://localhost:3000
-      MAIL_FROM: Acme Admin <no-reply@localhost>
+      MAIL_FROM: KMP.BD Admin <no-reply@localhost>
       SMTP_URL: smtp://mail:1025
       DATABASE_URL: postgres://app:app@db:5432/app
       RUST_LOG: info

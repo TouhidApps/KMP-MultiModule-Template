@@ -1,0 +1,374 @@
+package bd.kmp.about.presentation
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import bd.kmp.about.AboutRouteParams
+import bd.kmp.about.presentation.AboutActions
+import bd.kmp.about.presentation.AboutContract
+import bd.kmp.common.constants.Const.Copyright
+import bd.kmp.common.constants.Const.Disclaimer
+import bd.kmp.common.constants.Const.PRIVACY_POLICY_PATH
+import bd.kmp.ui.env.LocalAppEnvironment
+import bd.kmp.ui.customUI.AppVersionText
+import bd.kmp.ui.customUI.MyAlertDialog
+import bd.kmp.ui.nav.Route
+import bd.kmp.ui.rememberScreenEnv
+import bd.kmp.ui.theme.Resources.Drawable.AppLogo
+import bd.kmp.ui.theme.Resources.Drawable.Bg
+import bd.kmp.ui.theme.RoundCorner10
+import bd.kmp.ui.theme.myFontFamily
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
+
+@Composable
+fun AboutScreen(
+    contract: AboutContract
+) {
+    val env = rememberScreenEnv()
+
+
+    val uriHandler = LocalUriHandler.current
+    val privacyPolicyUrl = LocalAppEnvironment.current.webUrl + PRIVACY_POLICY_PATH
+    var showDialog by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        // BG image
+        Image(
+            painter = painterResource(resource = Bg),
+            contentDescription = null, // background should be null
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(0.5F)
+        )
+
+        // Example content for the first tab
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(color = Color.Black.copy(alpha = 0.5f))
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(
+                modifier = Modifier.height(35.dp)
+            )
+
+            Column (
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (showDialog) {
+                    MyAlertDialog(
+                        title = env.strings.alert,
+                        desc = env.strings.thisWillOpenBrowserLink,
+                        okText = env.strings.okContinue,
+                        onDismiss = {
+                            showDialog = false
+                        },
+                        onCancel = {
+                            showDialog = false
+                        },
+                        onOk = {
+                            showDialog = false
+                            uriHandler.openUri(privacyPolicyUrl)
+                        }
+                    )
+                } // if showDialog
+
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .height(50.dp)
+                        .clip(shape = RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.7F))
+                        .padding(10.dp)
+                        .clickable {
+                              showDialog = true
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Info,
+                        tint = Color.White,
+                        modifier = Modifier.size(25.dp),
+                        contentDescription = "Privacy Policy Button"
+                    )
+                    Spacer(
+                        modifier = Modifier.width(5.dp)
+                    )
+                    Text(
+                        text = env.strings.privacyPolicy, style = TextStyle(
+                            color = Color.White,
+                            fontFamily = myFontFamily()
+                        )
+                    )
+                }
+
+                Spacer(
+                    modifier = Modifier.height(5.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .height(50.dp)
+                        .clip(shape = RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.7F))
+                        .padding(10.dp)
+                        .clickable {
+                            val data = Route.AboutNext.Data(title = env.strings.thirdPartyLicense, aboutType = AboutRouteParams.LICENSE)
+
+                            env.navigate(Route.AboutNext(data))
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Info,
+                        tint = Color.White,
+                        modifier = Modifier.size(25.dp),
+                        contentDescription = "Licenses"
+                    )
+                    Spacer(
+                        modifier = Modifier.width(5.dp)
+                    )
+                    Text(
+                        text = env.strings.thirdPartyLicense, style = TextStyle(
+                            color = Color.White,
+                            fontFamily = myFontFamily()
+                        )
+                    )
+                }
+
+                Spacer(
+                    modifier = Modifier.height(5.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .height(50.dp)
+                        .clip(shape = RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.7F))
+                        .padding(10.dp)
+                        .clickable {
+                            val data = Route.AboutNext.Data(title = env.strings.prominentDisclosure, aboutType = AboutRouteParams.DISCLOSURE)
+                            env.navigate(Route.AboutNext(data))
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Info,
+                        tint = Color.White,
+                        modifier = Modifier.size(25.dp),
+                        contentDescription = "Prominent Disclosure"
+                    )
+                    Spacer(
+                        modifier = Modifier.width(5.dp)
+                    )
+                    Text(
+                        text = env.strings.prominentDisclosure, style = TextStyle(
+                            color = Color.White,
+                            fontFamily = myFontFamily()
+                        )
+                    )
+                }
+                Spacer(
+                    modifier = Modifier.height(5.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .height(50.dp)
+                        .clip(shape = RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.7F))
+                        .padding(10.dp)
+                        .clickable {
+                            val data = Route.AboutNext.Data(title = env.strings.engineeringTools, aboutType = AboutRouteParams.TOOLS)
+                            env.navigate(Route.AboutNext(data))
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Info,
+                        tint = Color.White,
+                        modifier = Modifier.size(25.dp),
+                        contentDescription = "Engineering Tools"
+                    )
+                    Spacer(
+                        modifier = Modifier.width(5.dp)
+                    )
+                    Text(
+                        text = env.strings.engineeringTools, style = TextStyle(
+                            color = Color.White,
+                            fontFamily = myFontFamily()
+                        )
+                    )
+                }
+                Spacer(
+                    modifier = Modifier.height(5.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .height(50.dp)
+                        .clip(shape = RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.7F))
+                        .padding(10.dp)
+                        .clickable {
+                            val data = Route.AboutNext.Data(title = env.strings.contactUs, aboutType = AboutRouteParams.CONTACT_US)
+                            env.navigate(Route.AboutNext(data))
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Info,
+                        tint = Color.White,
+                        modifier = Modifier.size(25.dp),
+                        contentDescription = "Contact Us"
+                    )
+                    Spacer(
+                        modifier = Modifier.width(5.dp)
+                    )
+                    Text(
+                        text = env.strings.contactUs, style = TextStyle(
+                            color = Color.White,
+                            fontFamily = myFontFamily()
+                        )
+                    )
+                }
+
+                Spacer(
+                    modifier = Modifier.height(10.dp)
+                )
+                Spacer(
+                    modifier = Modifier.height(1.dp).fillMaxWidth().background(Color.White)
+                )
+                Spacer(
+                    modifier = Modifier.height(10.dp)
+                )
+
+                Image(
+                    painter = painterResource(resource = AppLogo),
+                    contentDescription = "App Logo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(55.dp)
+                        .clip(shape = RoundCorner10)
+                        .border(
+                            width = 1.dp,
+                            color = Color.White,
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                )
+
+                Text(
+                    text = env.strings.appName,
+                    style = TextStyle(
+                        color = Color.White,
+                        shadow = Shadow(
+                            color = Color.Black, offset = Offset(2f, 2f), blurRadius = 2f
+                        ),
+                        fontFamily = myFontFamily()
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    textAlign = TextAlign.Center
+                )
+
+                Text(
+                    text = env.strings.appSlogan,
+                    style = TextStyle(
+                        color = Color.LightGray,
+                        shadow = Shadow(
+                            color = Color.Black, offset = Offset(2f, 2f), blurRadius = 2f
+                        ),
+                        fontFamily = myFontFamily(),
+                        fontSize = 12.sp
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(
+                    modifier = Modifier.height(5.dp)
+                )
+
+                Text(
+                    text = Disclaimer,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(shape = RoundedCornerShape(4.dp))
+                        .padding(5.dp),
+                    style = TextStyle(
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontFamily = myFontFamily()
+                    )
+                )
+
+                Text(
+                    text = Copyright,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(shape = RoundedCornerShape(4.dp))
+                        .background(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Gray.copy(alpha = 0.8F),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                        .padding(5.dp),
+                    style = TextStyle(
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontFamily = myFontFamily()
+                    )
+                )
+
+                AppVersionText(modifier = Modifier.padding(top = 5.dp))
+            }
+        }
+    } // root box
+}

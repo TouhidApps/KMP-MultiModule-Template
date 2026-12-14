@@ -1,4 +1,4 @@
-package com.touhidapps.kmp.feature.alertwelcome
+package bd.kmp.feature.alertwelcome
 
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -6,7 +6,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.touhidapps.ui.LocalizationManager
+import bd.kmp.ui.LocalizationManager
 
 /**
  * Drop this next to your app content; it renders nothing once the user has

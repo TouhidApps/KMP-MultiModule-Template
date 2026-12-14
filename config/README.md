@@ -13,9 +13,9 @@ these git-ignored files:
 
 | Generated file | Used by |
 |---|---|
-| `core/common/src/com/touhidapps/common/env/GeneratedEnvironment.kt` | `AppEnvironment` (base URL, debug flag, version) |
+| `core/common/src/bd/kmp/common/env/GeneratedEnvironment.kt` | `AppEnvironment` (base URL, debug flag, version) |
 | `core/firebase/src/GeneratedFirebaseConfig.kt` | Firebase init on Android (`null` when no `google-services.json`) |
-| `app/androidApp/res/values/env_strings.xml` | Launcher name, "KMP Template (UAT)" in UAT |
+| `app/androidApp/res/values/env_strings.xml` | Launcher name, "KMP.BD (UAT)" in UAT |
 | `app/iosApp/src/GoogleService-Info.plist` | Copied when present |
 
 It also writes the display name and version into `app/iosApp/src/Info.plist`
@@ -42,6 +42,6 @@ refuses a shared project, a wrong bundle id or a Supabase secret key.
 CI and release scripts refuse to upload unless the environment is PROD:
 
 ```bash
-grep -q "EnvName.PROD" core/common/src/com/touhidapps/common/env/GeneratedEnvironment.kt \
+grep -q "EnvName.PROD" core/common/src/bd/kmp/common/env/GeneratedEnvironment.kt \
   || { echo "Refusing to release: environment is not PROD"; exit 1; }
 ```

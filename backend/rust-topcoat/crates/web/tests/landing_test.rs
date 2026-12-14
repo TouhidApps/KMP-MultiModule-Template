@@ -13,7 +13,7 @@ async fn landing_page_is_public_branded_and_indexable() {
     let page = app.get("/", None).await;
 
     assert_eq!(page.status, StatusCode::OK);
-    assert!(page.body.contains("Acme"));
+    assert!(page.body.contains("KMP.BD"));
     assert!(
         !page.body.contains("noindex"),
         "search engines may index it"
@@ -46,7 +46,7 @@ async fn store_buttons_use_the_urls_set_on_the_app_status_page() {
                 latest_version: "1.0.0".into(),
                 latest_build: 1,
                 min_supported_build: 1,
-                store_url: "https://play.google.com/store/apps/details?id=com.acme".into(),
+                store_url: "https://play.google.com/store/apps/details?id=bd.kmp.app".into(),
                 soft_update_enabled: true,
                 remind_after_hours: 24,
                 message: None,
@@ -59,7 +59,7 @@ async fn store_buttons_use_the_urls_set_on_the_app_status_page() {
 
     assert!(
         page.body
-            .contains("https://play.google.com/store/apps/details?id=com.acme")
+            .contains("https://play.google.com/store/apps/details?id=bd.kmp.app")
     );
     assert!(
         page.body.contains("Coming soon"),
@@ -74,7 +74,7 @@ async fn legal_pages_are_public() {
     for path in ["/privacy", "/terms"] {
         let page = app.get(path, None).await;
         assert_eq!(page.status, StatusCode::OK, "{path}");
-        assert!(page.body.contains("Acme"), "{path}");
+        assert!(page.body.contains("KMP.BD"), "{path}");
     }
 }
 

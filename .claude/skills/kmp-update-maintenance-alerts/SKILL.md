@@ -83,7 +83,7 @@ Public (no auth), rate limited, `Cache-Control: public, max-age=30`.
       "latestVersion": "1.2.0",
       "latestBuild": 15,
       "minSupportedBuild": 10,
-      "storeUrl": "https://play.google.com/store/apps/details?id=com.touhidapps.kmp",
+      "storeUrl": "https://play.google.com/store/apps/details?id=bd.kmp.app",
       "remindAfterHours": 24,
       "title": null,
       "message": "Faster checkout and bug fixes."

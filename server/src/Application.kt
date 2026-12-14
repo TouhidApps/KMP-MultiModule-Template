@@ -1,4 +1,4 @@
-package com.touhidapps.kmp.server
+package bd.kmp.server
 
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication

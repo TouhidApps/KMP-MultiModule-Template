@@ -147,8 +147,8 @@ Turn on signing in `app/androidApp/module.yaml`:
 ```yaml
 settings:
   android:
-    namespace: com.touhidapps.kmp
-    applicationId: com.touhidapps.kmp
+    namespace: bd.kmp.app
+    applicationId: bd.kmp.app
     versionName: "1.1.1"        # written by use_env.py from config/version.properties
     versionCode: 12
     signing:
@@ -280,7 +280,7 @@ Notes: --notes, --notes-file, else release-notes/<VERSION_NAME>.txt, else commit
 import argparse, json, os, pathlib, plistlib, re, shutil, subprocess, sys, tempfile, time, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ENV_KT = ROOT / "core/common/src/com/touhidapps/common/env/GeneratedEnvironment.kt"   # same path as use_env.py
+ENV_KT = ROOT / "core/common/src/bd/kmp/common/env/GeneratedEnvironment.kt"   # same path as use_env.py
 # Check `./kotlin package --help` for your toolchain version and adjust these two commands.
 ANDROID_BUILD = ["./kotlin", "package", "-m", "androidApp"]
 IOS_BUILD = ["bash", "scripts/build_ipa.sh"]

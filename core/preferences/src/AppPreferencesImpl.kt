@@ -1,6 +1,6 @@
-package com.touhidapps.kmp.core.preferences
+package bd.kmp.core.preferences
 
-import com.touhidapps.preferences.AppSettings
+import bd.kmp.preferences.AppSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow

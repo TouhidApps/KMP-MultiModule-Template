@@ -1,8 +1,8 @@
-package com.touhidapps.kmp
+package bd.kmp.app
 
 import android.app.Application
-import com.touhidapps.kmp.core.firebase.androidInitializeFirebase
-import com.touhidapps.kmp.core.firebase.generatedFirebaseConfig
+import bd.kmp.core.firebase.androidInitializeFirebase
+import bd.kmp.core.firebase.generatedFirebaseConfig
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 

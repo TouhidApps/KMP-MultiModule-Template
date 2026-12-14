@@ -14,7 +14,7 @@ import shutil
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ENV_KT = ROOT / "core/common/src/com/touhidapps/common/env/GeneratedEnvironment.kt"
+ENV_KT = ROOT / "core/common/src/bd/kmp/common/env/GeneratedEnvironment.kt"
 FIREBASE_KT = ROOT / "core/firebase/src/GeneratedFirebaseConfig.kt"
 IOS_PLIST_TARGET = ROOT / "app/iosApp/src/GoogleService-Info.plist"
 ANDROID_NAME_XML = ROOT / "app/androidApp/res/values/env_strings.xml"
@@ -96,7 +96,7 @@ def write_environment(props, web_url, version, supa):
     is_debug = "true" if props.get("IS_DEBUG", "false").lower() == "true" else "false"
     ENV_KT.parent.mkdir(parents=True, exist_ok=True)
     ENV_KT.write_text(f"""{GENERATED}
-package com.touhidapps.common.env
+package bd.kmp.common.env
 
 object GeneratedEnvironment {{
     val current = AppEnvironment(
@@ -118,7 +118,7 @@ def write_firebase_config(env, env_dir, props):
     if not gs_path.exists():
         # Never leave the other environment's config behind.
         FIREBASE_KT.write_text(f"""{GENERATED}
-package com.touhidapps.kmp.core.firebase
+package bd.kmp.core.firebase
 
 val generatedFirebaseConfig: FirebaseConfig? = null
 """)
@@ -136,7 +136,7 @@ val generatedFirebaseConfig: FirebaseConfig? = null
     info = gs["project_info"]
     check_not_shared_firebase(env, info["project_id"])
     FIREBASE_KT.write_text(f"""{GENERATED}
-package com.touhidapps.kmp.core.firebase
+package bd.kmp.core.firebase
 
 val generatedFirebaseConfig: FirebaseConfig? = FirebaseConfig(
     applicationId = {kt(client["client_info"]["mobilesdk_app_id"])},

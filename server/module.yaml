@@ -15,4 +15,4 @@ settings:
     serialization:
       enabled: true
   jvm:
-    mainClass: com.touhidapps.kmp.server.ApplicationKt
+    mainClass: bd.kmp.server.ApplicationKt

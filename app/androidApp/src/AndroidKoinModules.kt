@@ -1,12 +1,12 @@
-package com.touhidapps.kmp
+package bd.kmp.app
 
-import com.touhidapps.kmp.core.common.Analytics
-import com.touhidapps.kmp.core.common.NoOpAnalytics
-import com.touhidapps.kmp.core.database.AppDatabase
-import com.touhidapps.kmp.core.database.androidDatabaseBuilder
-import com.touhidapps.kmp.core.database.buildDatabase
-import com.touhidapps.kmp.core.firebase.FirebaseAnalytics
-import com.touhidapps.kmp.core.firebase.generatedFirebaseConfig
+import bd.kmp.core.common.Analytics
+import bd.kmp.core.common.NoOpAnalytics
+import bd.kmp.core.database.AppDatabase
+import bd.kmp.core.database.androidDatabaseBuilder
+import bd.kmp.core.database.buildDatabase
+import bd.kmp.core.firebase.FirebaseAnalytics
+import bd.kmp.core.firebase.generatedFirebaseConfig
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.Module
 import org.koin.dsl.module

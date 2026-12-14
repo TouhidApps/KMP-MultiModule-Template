@@ -256,7 +256,7 @@ The same file as `play-console-release` section 5. If it already exists, keep it
 import contextlib, os, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ENV_KT = ROOT / "core/common/src/com/touhidapps/common/env/GeneratedEnvironment.kt"   # same path as use_env.py
+ENV_KT = ROOT / "core/common/src/bd/kmp/common/env/GeneratedEnvironment.kt"   # same path as use_env.py
 
 
 def read_props(path):

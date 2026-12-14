@@ -1,9 +1,9 @@
-package com.touhidapps.kmp
+package bd.kmp.app
 
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import com.touhidapps.common.env.GeneratedEnvironment
-import com.touhidapps.common.localization.StringsEn
+import bd.kmp.common.env.GeneratedEnvironment
+import bd.kmp.common.localization.StringsEn
 import org.koin.core.context.startKoin
 
 fun main() {

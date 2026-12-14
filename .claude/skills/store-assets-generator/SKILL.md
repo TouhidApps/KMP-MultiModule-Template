@@ -465,11 +465,11 @@ come from the user or CI secrets, never from git or chat logs.
 
 ```bash
 # Google Play: images only (service-account JSON from Play Console > Setup > API access)
-fastlane supply --package_name com.touhidapps.kmp --json_key "$PLAY_JSON_KEY" \
+fastlane supply --package_name bd.kmp.app --json_key "$PLAY_JSON_KEY" \
   --skip_upload_apk --skip_upload_aab --skip_upload_metadata --skip_upload_changelogs
 
 # App Store: screenshots only (App Store Connect API key)
-fastlane deliver --api_key_path "$ASC_API_KEY_JSON" --app_identifier com.touhidapps.kmp \
+fastlane deliver --api_key_path "$ASC_API_KEY_JSON" --app_identifier bd.kmp.app \
   --skip_binary_upload --skip_metadata --skip_app_version_update --overwrite_screenshots
 ```
 - Use the bundle ID and package name from `config/prod/env.properties`.

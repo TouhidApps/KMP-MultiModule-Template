@@ -1,6 +1,6 @@
-package com.touhidapps.kmp.core.firebase
+package bd.kmp.core.firebase
 
-import com.touhidapps.kmp.core.common.Analytics
+import bd.kmp.core.common.Analytics
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.analytics.analytics
 

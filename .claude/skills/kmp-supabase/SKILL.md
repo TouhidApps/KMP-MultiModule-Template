@@ -134,7 +134,7 @@ data class SupabaseConfig(
     val url: String,                 // https://<uat-ref>.supabase.co  or  https://<prod-ref>.supabase.co
     val publishableKey: String,      // sb_publishable_... (or the legacy anon key). NEVER the secret key.
     val isDebug: Boolean,
-    val authScheme: String,          // deep link scheme, e.g. "com.touhidapps.kmp"
+    val authScheme: String,          // deep link scheme, e.g. "bd.kmp.app"
     val googleWebClientId: String? = null,   // only when Google sign-in is offered
 )
 ```
@@ -157,7 +157,7 @@ fun createAppSupabaseClient(
     install(Auth) {
         flowType = FlowType.PKCE      // never the implicit default for OAuth and magic links
         scheme = config.authScheme
-        host = "auth-callback"        // deep link: com.touhidapps.kmp://auth-callback
+        host = "auth-callback"        // deep link: bd.kmp.app://auth-callback
         this.sessionManager = sessionManager
         alwaysAutoRefresh = true
         autoLoadFromStorage = true
@@ -316,7 +316,7 @@ class AuthSupabaseSource(private val supabase: SupabaseClient) : AuthRemote {
   `SignedOut`, `RefreshFailed`). `app/shared` observes it once and navigates to
   login on `SignedOut`. Features never observe auth on their own.
 - **Deep links** (password reset, magic link, OAuth with PKCE): register
-  `com.touhidapps.kmp://auth-callback` in the Supabase dashboard
+  `bd.kmp.app://auth-callback` in the Supabase dashboard
   (Authentication > URL Configuration) for each project, add the intent filter
   in `AndroidManifest.xml` and `CFBundleURLTypes` in `Info.plist`, then call
   `supabase.handleDeeplinks(intent)` in `MainActivity.onCreate`/`onNewIntent`

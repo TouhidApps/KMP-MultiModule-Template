@@ -1,4 +1,4 @@
-package com.touhidapps.kmp.core.database
+package bd.kmp.core.database
 
 import androidx.room.ConstructedBy
 import androidx.room.Database

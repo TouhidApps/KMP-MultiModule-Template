@@ -1,4 +1,4 @@
-package com.touhidapps.kmp
+package bd.kmp.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity

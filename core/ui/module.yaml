@@ -35,8 +35,8 @@ settings:
     enabled: true
     resources:
       # Matches the old app's packageOfResClass, since theme/Resources.kt
-      # imports com.touhidapps.ui.Res directly (no ".resources" suffix).
-      packageName: com.touhidapps.ui
+      # imports bd.kmp.ui.Res directly (no ".resources" suffix).
+      packageName: bd.kmp.ui
       exposedAccessors: true
   kotlin:
     serialization:

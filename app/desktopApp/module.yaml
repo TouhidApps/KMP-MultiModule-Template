@@ -14,4 +14,4 @@ dependencies:
 settings:
   compose: enabled
   jvm:
-    mainClass: com.touhidapps.kmp.MainKt
+    mainClass: bd.kmp.app.MainKt

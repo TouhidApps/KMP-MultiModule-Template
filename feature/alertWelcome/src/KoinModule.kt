@@ -1,4 +1,4 @@
-package com.touhidapps.kmp.feature.alertwelcome
+package bd.kmp.feature.alertwelcome
 
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel

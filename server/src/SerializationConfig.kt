@@ -1,4 +1,4 @@
-package com.touhidapps.kmp.server
+package bd.kmp.server
 
 import kotlinx.serialization.json.Json
 import org.springframework.context.annotation.Configuration

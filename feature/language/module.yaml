@@ -30,5 +30,5 @@ settings:
   compose:
     enabled: true
     resources:
-      packageName: com.touhidapps.kmp.feature.language.resources
+      packageName: bd.kmp.feature.language.resources
       exposedAccessors: true

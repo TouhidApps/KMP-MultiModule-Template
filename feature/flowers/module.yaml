@@ -38,7 +38,7 @@ settings:
   compose:
     enabled: true
     resources:
-      packageName: com.touhidapps.kmp.feature.flowers.resources
+      packageName: bd.kmp.feature.flowers.resources
       exposedAccessors: true
   kotlin:
     serialization:

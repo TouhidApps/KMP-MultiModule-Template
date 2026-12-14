@@ -35,7 +35,7 @@ impl HealthCheck for AlwaysHealthy {
 async fn main() {
     telemetry::init(AppEnv::Uat);
     let mut fakes = InMemory::new();
-    fakes.site.app_name = "Acme".into();
+    fakes.site.app_name = "KMP.BD".into();
     for index in 1..=80 {
         let name = format!("Demo User {index}");
         fakes.add_user(

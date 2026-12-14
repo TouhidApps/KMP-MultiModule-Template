@@ -27,6 +27,21 @@ async fn health_is_unavailable_when_the_database_is_down() {
 }
 
 #[tokio::test]
+async fn cached_files_are_linked_with_a_content_version() {
+    let app = TestApp::new().await;
+
+    let page = app.get("/", None).await.body;
+
+    // A long cache is only safe when the URL changes with the content:
+    // a new logo or stylesheet must reach browsers that cached the old one.
+    assert!(
+        page.contains("/static/app.css?v="),
+        "stylesheet is versioned"
+    );
+    assert!(page.contains("/static/logo.svg?v="), "logo is versioned");
+}
+
+#[tokio::test]
 async fn static_files_are_served_with_long_cache() {
     let app = TestApp::new().await;
 

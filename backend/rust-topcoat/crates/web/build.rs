@@ -17,11 +17,18 @@ fn main() {
     let out_dir = std::env::var("OUT_DIR").expect("Cargo sets OUT_DIR");
     let css = fs::read(format!("{out_dir}/tailwind.css")).expect("Tailwind wrote its output");
 
-    // Content hash for cache busting: /static/app.css?v=<hash>.
-    let digest = Sha256::digest(&css);
-    let version = digest[..6].iter().fold(String::new(), |mut hex, byte| {
-        let _ = write!(hex, "{byte:02x}");
-        hex
-    });
-    println!("cargo:rustc-env=APP_CSS_VERSION={version}");
+    // Content hashes for cache busting: /static/app.css?v=<hash>. Files are
+    // cached forever, so the URL must change whenever the content does.
+    println!("cargo:rustc-env=APP_CSS_VERSION={}", short_hash(&css));
+    let logo = fs::read("assets/images/logo.svg").expect("the logo exists");
+    println!("cargo:rustc-env=LOGO_VERSION={}", short_hash(&logo));
+}
+
+fn short_hash(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)[..6]
+        .iter()
+        .fold(String::new(), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
 }

@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 0 in progress** (plan written 2026-12-15; 0.1 to 0.4 done). Update the checkboxes and the
+Status: **Phase 0 in progress** (plan written 2026-12-15; 0.1 to 0.4 and 0.10 done). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -83,7 +83,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 | 0.7 | Jobs and scheduler | `jobs` table + worker loop, cron-style schedules, advisory lock, retry with back-off, `/admin/jobs` page | ☐ |
 | 0.8 | Admin profile | Change own name, email and password; sign out other sessions; optional **TOTP 2FA** | ☐ |
 | 0.9 | Docker dev stack | `docker compose up` runs everything the backend needs; a `test` service runs the PostgreSQL tests (`--include-ignored`); MinIO added with 0.6; compose profiles keep optional services off; `.env` per environment; documented in `docs/guides/docker.md` | ☐ |
-| 0.10 | kmp.bd branding | Rename the template to the **kmp.bd** brand: app package and bundle id `bd.kmp.app` (Android namespace, iOS bundle, `config/*/env.properties`, Kotlin packages `com.touhidapps.*` → `bd.kmp.*`), admin panel and landing page named **KMP.BD** (default `APP_NAME`, logo, emails, page titles, `Acme` demo name), docs and README. One commit, with a checklist in `docs/guides/rename-project.md` that new projects reuse (step 9.4) | ☐ |
+| 0.10 | kmp.bd branding | App id and bundle id `bd.kmp.app`; Kotlin packages `com.touhidapps.*` → `bd.kmp.*` (`bd.kmp.app`, `bd.kmp.core.*`, `bd.kmp.feature.*`); app, admin panel and landing page named **KMP.BD** with a "K." admin logo. Demo API stays on `touhidapps.com`. Checklist for new projects: `docs/guides/rename-project.md` | ☑ |
 
 ### Phase 1: App platform API (what every mobile app needs from its backend)
 

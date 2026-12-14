@@ -22,7 +22,7 @@ async fn login_page_is_branded_and_links_to_every_option() {
     let page = app.get("/auth/login", None).await;
 
     assert_eq!(page.status, StatusCode::OK);
-    assert!(page.body.contains("Welcome to Acme admin panel"));
+    assert!(page.body.contains("Welcome to KMP.BD admin panel"));
     for link in [
         "/auth/forgot-password",
         "/auth/register",

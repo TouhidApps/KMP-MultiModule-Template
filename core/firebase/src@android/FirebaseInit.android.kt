@@ -1,4 +1,4 @@
-package com.touhidapps.kmp.core.firebase
+package bd.kmp.core.firebase
 
 import android.content.Context
 import dev.gitlive.firebase.Firebase

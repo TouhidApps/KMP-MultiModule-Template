@@ -131,7 +131,7 @@ async fn user_detail_page_renders() {
     assert_eq!(response.status, StatusCode::OK);
     assert!(response.body.contains("Suspend user"));
     assert!(
-        response.body.contains("<title>App users · Acme</title>"),
+        response.body.contains("<title>App users · KMP.BD</title>"),
         "App users stays highlighted"
     );
 }

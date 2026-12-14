@@ -1,8 +1,8 @@
-package com.touhidapps.kmp.feature.alertwelcome
+package bd.kmp.feature.alertwelcome
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.touhidapps.kmp.core.preferences.AppPreferences
+import bd.kmp.core.preferences.AppPreferences
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map

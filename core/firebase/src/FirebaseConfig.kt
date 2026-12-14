@@ -1,4 +1,4 @@
-package com.touhidapps.kmp.core.firebase
+package bd.kmp.core.firebase
 
 /**
  * The values that would otherwise come from `google-services.json` /

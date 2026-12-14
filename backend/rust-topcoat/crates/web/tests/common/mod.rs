@@ -81,7 +81,7 @@ impl TestApp {
     }
 
     async fn with(mut fakes: InMemory) -> Self {
-        fakes.site.app_name = "Acme".into();
+        fakes.site.app_name = "KMP.BD".into();
         let health = Arc::new(FakeHealth(AtomicBool::new(true)));
         let features = Features {
             users: Arc::new(fakes.users_service()),

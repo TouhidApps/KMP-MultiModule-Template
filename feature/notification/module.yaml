@@ -37,7 +37,7 @@ settings:
   compose:
     enabled: true
     resources:
-      packageName: com.touhidapps.kmp.feature.notification.resources
+      packageName: bd.kmp.feature.notification.resources
       exposedAccessors: true
   kotlin:
     serialization:

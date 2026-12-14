@@ -1,4 +1,4 @@
-package com.touhidapps.kmp.core.common
+package bd.kmp.core.common
 
 /**
  * Thin abstraction over an analytics backend so feature code never imports

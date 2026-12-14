@@ -13,7 +13,7 @@ python3 scripts/use_env.py uat   # pick the environment (required once after clo
 
 Every build targets **UAT** or **PROD**. `scripts/use_env.py` reads `config/<env>/` and
 generates the git-ignored `GeneratedEnvironment.kt` (base URL, debug flag, version), the
-Firebase config and the launcher name ("KMP Template (UAT)"). A build that fails with
+Firebase config and the launcher name ("KMP.BD (UAT)"). A build that fails with
 "Unresolved reference: GeneratedEnvironment" just needs the script. See
 [config/README.md](./config/README.md) for the per-environment files and the release check.
 

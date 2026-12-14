@@ -1,6 +1,6 @@
-package com.touhidapps.kmp.core.preferences
+package bd.kmp.core.preferences
 
-import com.touhidapps.preferences.AppSettings
+import bd.kmp.preferences.AppSettings
 
 /**
  * Plain non-sensitive key/value storage for feature data layers (caches,

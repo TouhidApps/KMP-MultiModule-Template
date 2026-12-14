@@ -38,6 +38,6 @@ settings:
   compose:
     enabled: true
     resources:
-      packageName: com.touhidapps.kmp.resources
+      packageName: bd.kmp.app.resources
       # Generate public accessors so other modules (and previews) can use Res.*
       exposedAccessors: true

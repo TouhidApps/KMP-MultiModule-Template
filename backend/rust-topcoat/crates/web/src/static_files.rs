@@ -22,7 +22,8 @@ const LOGO: &str = include_str!("../assets/images/logo.svg");
 /// URL of the compiled Tailwind stylesheet, versioned by its content hash.
 pub const STYLESHEET_URL: &str = concat!("/static/app.css?v=", env!("APP_CSS_VERSION"));
 pub const HTMX_URL: &str = "/static/htmx-2.0.10.min.js";
-pub const LOGO_URL: &str = "/static/logo.svg";
+/// URL of the logo, versioned by its content hash.
+pub const LOGO_URL: &str = concat!("/static/logo.svg?v=", env!("LOGO_VERSION"));
 
 type StaticFile = (
     [(topcoat::router::HeaderName, HeaderValue); 2],

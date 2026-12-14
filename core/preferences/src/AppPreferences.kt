@@ -1,4 +1,4 @@
-package com.touhidapps.kmp.core.preferences
+package bd.kmp.core.preferences
 
 import kotlinx.coroutines.flow.Flow
 

@@ -1,4 +1,4 @@
-package com.touhidapps.kmp.server
+package bd.kmp.server
 
 import kotlinx.serialization.Serializable
 import org.springframework.web.bind.annotation.GetMapping

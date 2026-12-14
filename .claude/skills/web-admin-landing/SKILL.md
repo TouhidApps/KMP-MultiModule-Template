@@ -407,7 +407,7 @@ Public response (the KMP app's contract, `kmp-update-maintenance-alerts` section
 ```json
 { "data": {
     "update": { "type": "soft", "latestVersion": "1.2.0", "latestBuild": 15, "minSupportedBuild": 10,
-                "storeUrl": "https://play.google.com/store/apps/details?id=com.touhidapps.kmp",
+                "storeUrl": "https://play.google.com/store/apps/details?id=bd.kmp.app",
                 "remindAfterHours": 24, "title": null, "message": "Faster checkout and bug fixes." },
     "maintenance": null,
     "serverTime": "2026-11-02T19:10:00Z" },

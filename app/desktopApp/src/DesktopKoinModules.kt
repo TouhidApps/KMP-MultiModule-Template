@@ -1,10 +1,10 @@
-package com.touhidapps.kmp
+package bd.kmp.app
 
-import com.touhidapps.kmp.core.common.Analytics
-import com.touhidapps.kmp.core.common.NoOpAnalytics
-import com.touhidapps.kmp.core.database.AppDatabase
-import com.touhidapps.kmp.core.database.buildDatabase
-import com.touhidapps.kmp.core.database.jvmDatabaseBuilder
+import bd.kmp.core.common.Analytics
+import bd.kmp.core.common.NoOpAnalytics
+import bd.kmp.core.database.AppDatabase
+import bd.kmp.core.database.buildDatabase
+import bd.kmp.core.database.jvmDatabaseBuilder
 import org.koin.core.module.Module
 import org.koin.dsl.module
 
