@@ -4,7 +4,7 @@
 //! The fields are built from the declarations (`SettingDef`), so a feature's
 //! new setting appears here without UI changes. See `docs/features/settings.md`.
 
-use app_core::error::FieldErrors;
+use app_core::{error::FieldErrors, locale::Localized};
 use app_domain::settings::{
     SettingDef, SettingKind, SettingsGroup, SettingsSnapshot,
     permissions::{MANAGE, VIEW},
@@ -22,8 +22,8 @@ use crate::{
     http::{ResultExt, fragment},
     state::state,
     ui::{
-        Tone, alert, badge, checkbox_field, first_error, page_header, select_field, submit_button,
-        text_field, textarea_field,
+        Tone, alert, badge, checkbox_field, first_error, localized_field, page_header,
+        select_field, submit_button, text_field, textarea_field,
     },
 };
 
@@ -132,6 +132,11 @@ async fn submitted_form(
         .settings
         .iter()
         .map(|def| {
+            if matches!(def.kind, SettingKind::Translated { .. }) {
+                let value = Localized::from_form(def.key, pairs)
+                    .map_or_else(|| snapshot.get(def).to_stored(), |value| value.to_json());
+                return (def, value);
+            }
             let submitted = pairs.iter().find(|(key, _)| key == def.key);
             let value = match (submitted, def.kind) {
                 (Some((_, value)), _) => value.clone(),
@@ -184,7 +189,7 @@ async fn form_body(
             <fieldset class="grid gap-5 md:grid-cols-2" disabled=(!can_write)>
                 #[key(def.key)]
                 for (def, value) in values {
-                    setting_field(def: def, value: value.as_str(), error: first_error(errors, def.key), changed: snapshot.is_changed(def))
+                    setting_field(def: def, value: value.as_str(), errors: errors, changed: snapshot.is_changed(def))
                 }
             </fieldset>
             if can_write {
@@ -202,10 +207,16 @@ async fn setting_field(
     cx: &Cx,
     def: &SettingDef,
     value: &str,
-    error: Option<&str>,
+    errors: &FieldErrors,
     changed: bool,
 ) -> Result<impl View> {
-    let wide = matches!(def.kind, SettingKind::LongText { .. });
+    let error = first_error(errors, def.key);
+    let wide = matches!(
+        def.kind,
+        SettingKind::LongText { .. } | SettingKind::Translated { .. }
+    );
+    let locales = state(cx).settings.locales();
+    let translated = Localized::from_json(value).unwrap_or_default();
     let hint = Some(def.help).filter(|help| !help.is_empty());
     Ok(view! {
         <div class=(if wide { "md:col-span-2" } else { "" })>
@@ -235,6 +246,9 @@ async fn setting_field(
                 }
                 SettingKind::Text { .. } => {
                     text_field(label: def.label, name: def.key, value: value, error: error, hint: hint)
+                }
+                SettingKind::Translated { multiline, .. } => {
+                    localized_field(label: def.label, name: def.key, locales: locales, value: &translated, errors: errors, multiline: multiline, hint: hint)
                 }
             }
             <div class="mt-1.5 flex flex-wrap gap-1.5">

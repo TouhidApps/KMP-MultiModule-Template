@@ -43,7 +43,8 @@ mod table;
 pub use auth_layout::{CARD, SignInMethod, TEXT_LINK, auth_page, sign_in_tabs, welcome};
 pub use components::{Tone, alert, badge, empty_state, page_header, stat_card};
 pub use form::{
-    checkbox_field, first_error, select_field, submit_button, text_field, textarea_field,
+    checkbox_field, first_error, localized_field, select_field, submit_button, text_field,
+    textarea_field,
 };
 pub use format::{date_time, relative_or_never};
 pub use layout::{Seo, document};

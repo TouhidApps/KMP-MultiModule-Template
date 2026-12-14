@@ -102,3 +102,50 @@ async fn an_unknown_module_is_not_found() {
 
     assert_eq!(response.status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn translated_settings_have_a_tab_per_language() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+
+    let page = app.get("/admin/settings", Some(&cookie)).await.body;
+
+    assert!(page.contains(r#"name="settings.about_text[en]""#));
+    assert!(page.contains(r#"name="settings.about_text[bn]""#));
+    assert!(page.contains("বাংলা"), "tabs use each language's own name");
+    assert!(
+        page.contains(r#"form="localized-tabs-only""#),
+        "tab buttons are not submitted"
+    );
+    assert!(page.contains("Empty: English is shown"));
+}
+
+#[tokio::test]
+async fn translations_save_per_language_and_errors_open_their_tab() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+    let long = "x".repeat(1001);
+
+    let saved = app
+        .post_form(
+            "/admin/settings/save",
+            "_module=settings&settings.about_text%5Ben%5D=Find+flowers&settings.about_text%5Bbn%5D=%E0%A6%AB%E0%A7%81%E0%A6%B2",
+            Some(&cookie),
+            true,
+        )
+        .await;
+    let invalid = app
+        .post_form(
+            "/admin/settings/save",
+            &format!("_module=settings&settings.disclaimer%5Bbn%5D={long}"),
+            Some(&cookie),
+            true,
+        )
+        .await;
+
+    assert!(saved.body.contains("Settings saved."));
+    assert!(saved.body.contains(">Find flowers</textarea>"));
+    assert!(saved.body.contains(">ফুল</textarea>"));
+    assert!(invalid.body.contains("Use at most 1000 characters."));
+    assert!(invalid.body.contains(r#"aria-label="has an error""#));
+}

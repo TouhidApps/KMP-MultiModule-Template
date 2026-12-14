@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use app_core::locale::{Locale, Locales, Localized};
+
 use crate::shared::Email;
 
 /// The type of a setting: decides the form field, the validation and the
@@ -22,6 +24,9 @@ pub enum SettingKind {
     Choice {
         options: &'static [(&'static str, &'static str)],
     },
+    /// Text in every offered language (`LOCALES`), each at most `max_chars`.
+    /// Stored as JSON; the form shows one tab per language.
+    Translated { max_chars: usize, multiline: bool },
 }
 
 /// A setting declared by a feature. Declared as a `const`, so code reads it
@@ -45,6 +50,7 @@ pub enum SettingValue {
     Bool(bool),
     Int(i64),
     Text(String),
+    Localized(Localized),
 }
 
 impl SettingValue {
@@ -55,6 +61,7 @@ impl SettingValue {
             Self::Bool(value) => value.to_string(),
             Self::Int(value) => value.to_string(),
             Self::Text(value) => value.clone(),
+            Self::Localized(value) => value.to_json(),
         }
     }
 }
@@ -109,6 +116,18 @@ impl SettingDef {
                 .find(|(value, _)| *value == text)
                 .map(|(value, _)| SettingValue::Text((*value).to_owned()))
                 .ok_or_else(|| "Choose an option from the list.".into()),
+            SettingKind::Translated { max_chars, .. } => {
+                let value = Localized::from_json(text)?;
+                if value
+                    .iter()
+                    .any(|(_, text)| text.chars().count() > max_chars)
+                {
+                    return Err(format!(
+                        "Use at most {max_chars} characters in each language."
+                    ));
+                }
+                Ok(SettingValue::Localized(value))
+            }
         }
     }
 
@@ -246,6 +265,22 @@ impl SettingsSnapshot {
             SettingValue::Text(value) => value,
             _ => "",
         }
+    }
+
+    /// A translated setting, every language.
+    #[must_use]
+    pub fn localized(&self, def: &SettingDef) -> &Localized {
+        static EMPTY: Localized = Localized::EMPTY;
+        match self.get(def) {
+            SettingValue::Localized(value) => value,
+            _ => &EMPTY,
+        }
+    }
+
+    /// A translated setting in one language, falling back to the default.
+    #[must_use]
+    pub fn text_in<'a>(&'a self, def: &SettingDef, locale: &Locale, locales: &Locales) -> &'a str {
+        self.localized(def).get(locale, locales)
     }
 
     /// Whether an admin set a value other than the default.

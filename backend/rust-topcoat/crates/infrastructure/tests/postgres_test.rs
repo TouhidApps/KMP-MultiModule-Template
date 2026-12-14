@@ -453,3 +453,22 @@ async fn settings_store_changes_and_bump_the_version(pool: PgPool) {
         ]
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn translated_text_round_trips_through_jsonb(pool: PgPool) {
+    use app_core::locale::Localized;
+    use sqlx::types::Json;
+
+    let text = Localized::new().with("en", "Hello").with("bn", "হ্যালো");
+
+    let (back, bangla): (Json<Localized>, Option<String>) =
+        sqlx::query_as("SELECT $1::jsonb, $1::jsonb ->> 'bn'")
+            .bind(Json(&text))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    assert_eq!(back.0, text);
+    assert_eq!(bangla.as_deref(), Some("হ্যালো"), "SQL can read one language");
+}

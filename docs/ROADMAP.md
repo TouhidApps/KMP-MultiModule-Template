@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 0 in progress** (plan written 2026-12-15; 0.1 to 0.4 and 0.10 done). Update the checkboxes and the
+Status: **Phase 0 in progress** (plan written 2026-12-15; 0.1 to 0.5 and 0.10 done). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -78,7 +78,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 | 0.2 | Roles and permissions | Replace fixed roles with a **permission matrix**: roles table, role → permissions, editable on `/admin/roles`; Owner role cannot be removed or locked out. See `docs/features/roles-and-permissions.md` | ☑ |
 | 0.3 | Module registry | One `MODULE` per feature in each layer, listed in `domain/src/registry.rs` and `web/src/modules.rs` (tests keep them in step); sidebar sections built from it. Jobs join in 0.7. Guide: `docs/guides/add-backend-module.md` | ☑ |
 | 0.4 | Settings store | Settings declared in code per module (type, default, public flag); only changes stored, with a version; cached 15 s; `/admin/settings` builds one form per module. See `docs/features/settings.md` | ☑ |
-| 0.5 | Translated content | `Localized` type (`jsonb`), locale list in config, admin form widget with a tab per language | ☐ |
+| 0.5 | Translated content | `Locale`, `Locales` (`LOCALES=en,bn`, default first) and `Localized` (`jsonb`, falls back to the default language) in `app_core::locale`; `localized_field` admin widget with a tab per language (no JS); About text and Disclaimer settings translated. See `docs/features/translations.md` | ☑ |
 | 0.6 | Files | `FileStorage` trait (local, S3-compatible), signed URLs for private files, image size and type checks | ☐ |
 | 0.7 | Jobs and scheduler | `jobs` table + worker loop, cron-style schedules, advisory lock, retry with back-off, `/admin/jobs` page | ☐ |
 | 0.8 | Admin profile | Change own name, email and password; sign out other sessions; optional **TOTP 2FA** | ☐ |

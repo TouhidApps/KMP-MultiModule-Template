@@ -4,6 +4,8 @@
 
 use std::{fmt, str::FromStr};
 
+use crate::locale::Locales;
+
 /// The deployment environment, mirroring the KMP app's UAT / PROD flavours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppEnv {
@@ -88,6 +90,8 @@ pub struct SiteConfig {
     pub base_url: String,
     /// Whether people can request an account. New accounts still need approval.
     pub registration_enabled: bool,
+    /// Languages for translated content (`LOCALES=en,bn`), default first.
+    pub locales: Locales,
 }
 
 /// Outgoing email. Without `smtp_url` (UAT only) emails are written to the log.
@@ -203,7 +207,16 @@ fn read_site(
         Some(raw) => parse_bool(&raw, "REGISTRATION_ENABLED")?,
     };
 
+    let locales = match non_empty(lookup, "LOCALES") {
+        None => Locales::default(),
+        Some(raw) => Locales::parse(&raw).map_err(|reason| ConfigError::Invalid {
+            key: "LOCALES",
+            reason,
+        })?,
+    };
+
     Ok(SiteConfig {
+        locales,
         app_name: non_empty(lookup, "APP_NAME").unwrap_or_else(|| DEFAULT_APP_NAME.to_owned()),
         base_url,
         registration_enabled,
@@ -321,6 +334,27 @@ mod tests {
             "trailing slash removed"
         );
         assert!(!site.registration_enabled);
+        assert_eq!(
+            site.locales,
+            crate::locale::Locales::default(),
+            "en,bn by default"
+        );
+    }
+
+    #[test]
+    fn reads_and_checks_the_language_list() {
+        let mut pairs = BASE.to_vec();
+        pairs.push(("LOCALES", "bn, en, ar"));
+        let site = Config::from_lookup(lookup(&pairs)).unwrap().site;
+        let mut bad = BASE.to_vec();
+        bad.push(("LOCALES", "en,English"));
+
+        assert_eq!(site.locales.default_locale().as_str(), "bn");
+        assert_eq!(site.locales.all().len(), 3);
+        assert!(matches!(
+            Config::from_lookup(lookup(&bad)),
+            Err(ConfigError::Invalid { key: "LOCALES", .. })
+        ));
     }
 
     #[test]

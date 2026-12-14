@@ -23,6 +23,39 @@
   opacity: 1;
 }
 
+/* ------------------------------------------------------- localized fields
+ * One tab per language (ui::localized_field). The radio buttons choose which
+ * panel shows; nth-child pairs tab N with panel N, for up to 8 languages.
+ */
+.localized-tab:has(input:checked) {
+  background-color: var(--color-brand-50);
+  color: var(--color-brand-700);
+  --tw-ring-color: var(--color-brand-200);
+}
+.localized-tab:has(input:focus-visible) {
+  outline: 2px solid var(--color-brand-600);
+  outline-offset: 2px;
+}
+.localized-panels > * {
+  display: none;
+}
+.localized:has(.localized-tabs > :nth-child(1) input:checked) .localized-panels > :nth-child(1),
+.localized:has(.localized-tabs > :nth-child(2) input:checked) .localized-panels > :nth-child(2),
+.localized:has(.localized-tabs > :nth-child(3) input:checked) .localized-panels > :nth-child(3),
+.localized:has(.localized-tabs > :nth-child(4) input:checked) .localized-panels > :nth-child(4),
+.localized:has(.localized-tabs > :nth-child(5) input:checked) .localized-panels > :nth-child(5),
+.localized:has(.localized-tabs > :nth-child(6) input:checked) .localized-panels > :nth-child(6),
+.localized:has(.localized-tabs > :nth-child(7) input:checked) .localized-panels > :nth-child(7),
+.localized:has(.localized-tabs > :nth-child(8) input:checked) .localized-panels > :nth-child(8) {
+  display: block;
+}
+/* Browsers without :has() show every language at once. */
+@supports not selector(:has(*)) {
+  .localized-panels > * {
+    display: block;
+  }
+}
+
 /* ------------------------------------------------------------------ motion
  * Rules (see src/ui/mod.rs, "Motion"):
  * - Short and quiet: 150–250ms, small distances, ease-out. Motion explains

@@ -83,6 +83,7 @@ impl InMemory {
                 app_name: "Test".into(),
                 base_url: "http://localhost:3000".into(),
                 registration_enabled: true,
+                locales: app_core::locale::Locales::default(),
             },
         }
     }
@@ -151,6 +152,7 @@ impl InMemory {
             Arc::new(self.audit_service()),
             Arc::new(settings_catalog()),
             self.clock(),
+            app_core::locale::Locales::default(),
         )
     }
 

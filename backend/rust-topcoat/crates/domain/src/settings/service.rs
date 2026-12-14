@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use app_core::{
     clock::Clock,
     error::{AppError, AppResult, FieldErrors},
+    locale::{Locales, Localized},
 };
 use chrono::{DateTime, Duration, Utc};
 
@@ -25,6 +26,7 @@ pub struct SettingsService {
     audit: Arc<AuditService>,
     catalog: Arc<SettingsCatalog>,
     clock: Arc<dyn Clock>,
+    locales: Locales,
     cache: Mutex<Option<(Arc<SettingsSnapshot>, DateTime<Utc>)>>,
 }
 
@@ -34,12 +36,14 @@ impl SettingsService {
         audit: Arc<AuditService>,
         catalog: Arc<SettingsCatalog>,
         clock: Arc<dyn Clock>,
+        locales: Locales,
     ) -> Self {
         Self {
             repository,
             audit,
             catalog,
             clock,
+            locales,
             cache: Mutex::new(None),
         }
     }
@@ -47,6 +51,12 @@ impl SettingsService {
     #[must_use]
     pub fn catalog(&self) -> &SettingsCatalog {
         &self.catalog
+    }
+
+    /// The languages translated settings are edited in.
+    #[must_use]
+    pub fn locales(&self) -> &Locales {
+        &self.locales
     }
 
     /// Every setting's current value. Cached for [`CACHE_SECONDS`].
@@ -88,14 +98,34 @@ impl SettingsService {
         let mut errors = FieldErrors::new();
         let mut changes = Vec::new();
         for def in group.settings {
-            let submitted = form
-                .iter()
-                .find(|(key, _)| key == def.key)
-                .map(|(_, value)| value.as_str());
-            let raw = match (submitted, def.kind) {
-                (None, SettingKind::Toggle) => "false".to_owned(),
-                (None, _) => current.get(def).to_stored(),
-                (Some(value), _) => value.to_owned(),
+            let raw = if let SettingKind::Translated { max_chars, .. } = def.kind {
+                // Sent as `key[en]`, `key[bn]`. Missing means unchanged.
+                let Some(submitted) = Localized::from_form(def.key, form) else {
+                    continue;
+                };
+                match submitted.validate(&self.locales, false, max_chars) {
+                    Ok(value) => value.to_json(),
+                    Err(problems) => {
+                        for problem in problems {
+                            let field = problem.locale.map_or_else(
+                                || def.key.to_owned(),
+                                |locale| format!("{}[{locale}]", def.key),
+                            );
+                            errors.entry(field).or_default().push(problem.message);
+                        }
+                        continue;
+                    }
+                }
+            } else {
+                let submitted = form
+                    .iter()
+                    .find(|(key, _)| key == def.key)
+                    .map(|(_, value)| value.as_str());
+                match (submitted, def.kind) {
+                    (None, SettingKind::Toggle) => "false".to_owned(),
+                    (None, _) => current.get(def).to_stored(),
+                    (Some(value), _) => value.to_owned(),
+                }
             };
             match def.parse(&raw) {
                 Ok(value) if &value != current.get(def) => {
@@ -142,7 +172,9 @@ mod tests {
         access::BuiltinRole,
         audit::AuditFilter,
         auth::AdminStatus,
-        settings::general::{COMPANY_NAME, DEFAULT_LANGUAGE, SHOW_DISCLAIMER, SUPPORT_EMAIL},
+        settings::general::{
+            ABOUT_TEXT, COMPANY_NAME, DEFAULT_LANGUAGE, SHOW_DISCLAIMER, SUPPORT_EMAIL,
+        },
         testing::InMemory,
     };
 
@@ -229,6 +261,53 @@ mod tests {
 
         assert!(!off.bool(&SHOW_DISCLAIMER));
         assert_eq!(again.version, off.version, "no change, no new version");
+    }
+
+    #[tokio::test]
+    async fn translated_settings_keep_offered_languages_and_check_each() {
+        let fakes = InMemory::new();
+        let owner = fakes
+            .add_admin("owner@example.com", AdminStatus::Active)
+            .await
+            .actor();
+        let service = fakes.settings_service();
+        let long = "x".repeat(1001);
+
+        let saved = service
+            .update(
+                &owner,
+                "settings",
+                &form(&[
+                    ("settings.about_text[en]", " Find flowers "),
+                    ("settings.about_text[bn]", "ফুল খুঁজুন"),
+                    ("settings.about_text[fr]", "Pas offert"),
+                ]),
+            )
+            .await
+            .unwrap();
+        let error = service
+            .update(
+                &owner,
+                "settings",
+                &form(&[("settings.disclaimer[bn]", &long)]),
+            )
+            .await
+            .unwrap_err();
+
+        let about = saved.localized(&ABOUT_TEXT);
+        assert_eq!(about.exact("en"), Some("Find flowers"));
+        assert_eq!(about.exact("bn"), Some("ফুল খুঁজুন"));
+        assert_eq!(about.exact("fr"), None, "not an offered language");
+        let AppError::Validation(fields) = error else {
+            panic!("expected a validation error");
+        };
+        assert!(fields.contains_key("settings.disclaimer[bn]"));
+        let kept = service.snapshot().await.unwrap();
+        assert_eq!(
+            kept.localized(&ABOUT_TEXT),
+            about,
+            "a form without the field keeps it"
+        );
     }
 
     #[tokio::test]

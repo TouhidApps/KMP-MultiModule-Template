@@ -46,7 +46,10 @@ pub const ABOUT_TEXT: SettingDef = SettingDef {
     key: "settings.about_text",
     label: "About text",
     help: "What the app does, in a few sentences.",
-    kind: SettingKind::LongText { max_chars: 1000 },
+    kind: SettingKind::Translated {
+        max_chars: 1000,
+        multiline: true,
+    },
     default: "",
     public: true,
 };
@@ -64,7 +67,10 @@ pub const DISCLAIMER: SettingDef = SettingDef {
     key: "settings.disclaimer",
     label: "Disclaimer",
     help: "For example: \"Not affiliated with any government agency.\"",
-    kind: SettingKind::LongText { max_chars: 1000 },
+    kind: SettingKind::Translated {
+        max_chars: 1000,
+        multiline: true,
+    },
     default: "",
     public: true,
 };

@@ -126,6 +126,7 @@ impl AppState {
                 audit,
                 Arc::new(settings_catalog()),
                 clock,
+                config.site.locales.clone(),
             )),
             health: Arc::new(pool.clone()),
         };

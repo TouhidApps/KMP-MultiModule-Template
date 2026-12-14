@@ -17,9 +17,9 @@ Settings that every project needs come with the template, under **General**:
 | `settings.support_email` | email | yes | Help screen; empty hides it |
 | `settings.website_url` | URL | yes | About screen |
 | `settings.default_language` | choice: `en`, `bn` | yes | until the user picks one |
-| `settings.about_text` | long text (1000) | yes | About screen |
+| `settings.about_text` | translated long text (1000 per language) | yes | About screen |
 | `settings.show_disclaimer` | on/off | yes | shows the disclaimer |
-| `settings.disclaimer` | long text (1000) | yes | About screen |
+| `settings.disclaimer` | translated long text (1000 per language) | yes | About screen |
 
 They replace the `TODO` constants in the app's `core/common/.../Const.kt` once
 remote config (step 1.3) sends them.
@@ -27,7 +27,10 @@ remote config (step 1.3) sends them.
 ## Rules
 
 - **Types:** `Toggle`, `Number { min, max }`, `Text { max_chars }`,
-  `LongText { max_chars }`, `Email`, `Url` (http/https only), `Choice { options }`.
+  `LongText { max_chars }`, `Email`, `Url` (http/https only), `Choice { options }`,
+  `Translated { max_chars, multiline }` (one tab per language in `LOCALES`, stored as
+  JSON, read with `snapshot.text_in(&DEF, &locale, &locales)`; see
+  [translations](translations.md)).
   Values are trimmed and checked; emails are lower-cased.
 - **Defaults live in code.** The database stores only values an admin changed, so
   a new setting needs no migration. A stored value that no longer parses (its type
