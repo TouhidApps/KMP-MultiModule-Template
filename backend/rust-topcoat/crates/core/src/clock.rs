@@ -32,6 +32,10 @@ impl FixedClock {
         let mut now = self.0.lock().expect("clock lock poisoned");
         *now += by;
     }
+
+    pub fn set(&self, to: DateTime<Utc>) {
+        *self.0.lock().expect("clock lock poisoned") = to;
+    }
 }
 
 impl Clock for FixedClock {

@@ -15,6 +15,7 @@
 use crate::{
     access::{self, PermissionCatalog},
     admins, app_status, audit,
+    jobs::{self, JobCatalog, JobDef, ScheduleDef},
     settings::{self, SettingDef, SettingsCatalog, SettingsGroup},
     shared::PermissionGroup,
     users,
@@ -30,6 +31,11 @@ pub struct Module {
     /// Runtime settings, edited on `/admin/settings` under the permission
     /// group's label. Keys start with `<key>.` like permissions.
     pub settings: &'static [SettingDef],
+    /// Background job kinds; each needs a handler in `app_web::jobs`. Kinds
+    /// start with `<key>.`.
+    pub jobs: &'static [JobDef],
+    /// Recurring runs of this module's jobs.
+    pub schedules: &'static [ScheduleDef],
 }
 
 /// Every domain module, in role-editor order.
@@ -41,8 +47,24 @@ pub fn modules() -> Vec<Module> {
         audit::MODULE,
         admins::MODULE,
         settings::MODULE,
+        jobs::MODULE,
         access::MODULE,
     ]
+}
+
+/// Every module's jobs and schedules.
+#[must_use]
+pub fn job_catalog() -> JobCatalog {
+    JobCatalog {
+        jobs: modules()
+            .iter()
+            .flat_map(|module| module.jobs.iter().copied())
+            .collect(),
+        schedules: modules()
+            .iter()
+            .flat_map(|module| module.schedules.iter().copied())
+            .collect(),
+    }
 }
 
 /// Every permission of every module.
@@ -80,7 +102,37 @@ pub fn settings_catalog() -> SettingsCatalog {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{modules, permission_catalog, settings_catalog};
+    use super::{job_catalog, modules, permission_catalog, settings_catalog};
+
+    #[test]
+    fn jobs_belong_to_their_module_and_schedules_are_valid() {
+        let catalog = job_catalog();
+        let mut kinds = BTreeSet::new();
+        for module in modules() {
+            for job in module.jobs {
+                assert!(
+                    job.kind.starts_with(&format!("{}.", module.key)),
+                    "job `{}` is not in module `{}`",
+                    job.kind,
+                    module.key
+                );
+                assert!(kinds.insert(job.kind), "job `{}` declared twice", job.kind);
+                assert!(job.max_attempts >= 1, "{}", job.kind);
+            }
+        }
+        for schedule in &catalog.schedules {
+            assert!(
+                catalog.job(schedule.kind).is_some(),
+                "{} has no JobDef",
+                schedule.kind
+            );
+            assert!(
+                schedule.next_after(chrono::Utc::now()).is_some(),
+                "{}",
+                schedule.kind
+            );
+        }
+    }
 
     #[test]
     fn settings_belong_to_their_module_and_have_valid_defaults() {

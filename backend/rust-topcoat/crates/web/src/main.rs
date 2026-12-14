@@ -1,16 +1,8 @@
-//! Server entry point: config → logging → database → migrations → serve.
-
-use std::time::Duration;
+//! Server entry point: config → logging → database → migrations → jobs → serve.
 
 use app_core::config::Config;
-use app_infrastructure::{
-    db,
-    postgres::{PgOneTimeTokenRepository, PgSessionRepository},
-    telemetry,
-};
-use app_web::{AppState, router};
-
-const CLEANUP_INTERVAL: Duration = Duration::from_hours(1);
+use app_infrastructure::{db, telemetry};
+use app_web::{AppState, jobs, router};
 
 #[tokio::main]
 async fn main() {
@@ -37,32 +29,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         tracing::info!(email = %seed.email, "created the first admin");
     }
 
-    tokio::spawn(clean_up_expired(
-        PgSessionRepository::new(pool.clone()),
-        PgOneTimeTokenRepository::new(pool),
-    ));
+    // Expired sessions and codes are cleaned by the scheduled
+    // `admins.cleanup_sessions` job (docs/features/jobs.md).
+    let (runner, scheduler) = jobs::postgres(&pool);
+    jobs::spawn(&runner, scheduler, config.job_workers);
 
     // Reads HOST and PORT (default 127.0.0.1:3000).
     topcoat::start(router(state)).await?;
     Ok(())
-}
-
-/// Expired sessions, codes and links are already rejected on use; this only
-/// keeps the tables small.
-async fn clean_up_expired(sessions: PgSessionRepository, tokens: PgOneTimeTokenRepository) {
-    let mut interval = tokio::time::interval(CLEANUP_INTERVAL);
-    loop {
-        interval.tick().await;
-        let now = chrono::Utc::now();
-        match sessions.delete_expired(now).await {
-            Ok(0) => {}
-            Ok(removed) => tracing::info!(removed, "removed expired admin sessions"),
-            Err(error) => tracing::warn!(%error, "could not remove expired sessions"),
-        }
-        match tokens.delete_expired(now).await {
-            Ok(0) => {}
-            Ok(removed) => tracing::info!(removed, "removed expired codes and links"),
-            Err(error) => tracing::warn!(%error, "could not remove expired codes and links"),
-        }
-    }
 }

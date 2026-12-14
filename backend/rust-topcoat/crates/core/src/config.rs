@@ -138,6 +138,10 @@ pub struct Config {
     pub site: SiteConfig,
     pub mail: MailConfig,
     pub files: FilesConfig,
+    /// Background job workers in this process (`JOB_WORKERS`, default 2).
+    /// `0` runs no jobs here: for web-only replicas when another process
+    /// runs them. The scheduler runs whenever workers do.
+    pub job_workers: u32,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -150,6 +154,8 @@ pub enum ConfigError {
 
 const MIN_SEED_PASSWORD_LEN: usize = 12;
 const DEFAULT_MAX_CONNECTIONS: u32 = 10;
+const DEFAULT_JOB_WORKERS: u32 = 2;
+const MAX_JOB_WORKERS: u32 = 32;
 const DEFAULT_APP_NAME: &str = "KMP.BD";
 const DEV_BASE_URL: &str = "http://localhost:3000";
 const DEV_MAIL_FROM: &str = "no-reply@localhost";
@@ -182,6 +188,18 @@ impl Config {
         let site = read_site(&lookup, env)?;
         let mail = read_mail(&lookup, env)?;
         let files = read_files(&lookup, env)?;
+        let job_workers = match non_empty(&lookup, "JOB_WORKERS") {
+            None => DEFAULT_JOB_WORKERS,
+            Some(raw) => match raw.parse::<u32>() {
+                Ok(value) if value <= MAX_JOB_WORKERS => value,
+                _ => {
+                    return Err(ConfigError::Invalid {
+                        key: "JOB_WORKERS",
+                        reason: format!("expected 0 to {MAX_JOB_WORKERS}"),
+                    });
+                }
+            },
+        };
 
         Ok(Self {
             env,
@@ -191,6 +209,7 @@ impl Config {
             site,
             mail,
             files,
+            job_workers,
         })
     }
 }
@@ -545,6 +564,21 @@ mod tests {
     fn requires_database_url() {
         let result = Config::from_lookup(lookup(&[BASE[0]]));
         assert_eq!(result, Err(ConfigError::Missing("DATABASE_URL")));
+    }
+
+    #[test]
+    fn job_workers_default_to_two_and_may_be_zero() {
+        let with = |value: &'static str| {
+            let mut pairs = BASE.to_vec();
+            pairs.push(("JOB_WORKERS", value));
+            Config::from_lookup(lookup(&pairs)).map(|config| config.job_workers)
+        };
+
+        assert_eq!(Config::from_lookup(lookup(&BASE)).unwrap().job_workers, 2);
+        assert_eq!(with("0"), Ok(0));
+        assert_eq!(with("8"), Ok(8));
+        assert!(with("33").is_err());
+        assert!(with("many").is_err());
     }
 
     #[test]

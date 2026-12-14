@@ -5,6 +5,7 @@
 //! - [`ui`]: the design system (layout, sidebar shell, tables, forms, badges).
 //! - [`state`]: services shared by every request (the composition root).
 //! - [`auth`]: who is signed in.
+//! - [`jobs`]: background job handlers and the worker loops.
 //! - [`http`]: maps domain errors to HTML and JSON responses.
 //!
 //! [`router`] is public so `tests/` can drive the app without a network socket.
@@ -12,6 +13,7 @@
 pub mod app;
 pub mod auth;
 pub mod http;
+pub mod jobs;
 pub mod modules;
 pub mod state;
 pub mod static_files;

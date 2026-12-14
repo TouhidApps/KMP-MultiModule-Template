@@ -9,10 +9,15 @@
 
 use std::sync::Arc;
 
-use app_core::config::{AppEnv, Secret, SeedAdmin};
+use app_core::{
+    clock::Clock,
+    config::{AppEnv, Secret, SeedAdmin},
+};
 use app_domain::{
     access::BuiltinRole,
     auth::{AdminRepository, AdminStatus},
+    jobs::{Enqueue, JobRepository, builtin},
+    registry::job_catalog,
     testing::InMemory,
 };
 use app_infrastructure::{mail::LogMailer, telemetry};
@@ -51,6 +56,7 @@ async fn main() {
         app_status: Arc::new(fakes.app_status_service()),
         settings: Arc::new(fakes.settings_service()),
         files: Arc::new(fakes.files_service()),
+        jobs: Arc::new(fakes.jobs_service()),
         health: Arc::new(AlwaysHealthy),
     };
     let state = AppState::new(AppEnv::Uat, deps, features).expect("state");
@@ -73,6 +79,59 @@ async fn main() {
         .await
         .expect("in-memory");
 
+    seed_jobs(&fakes).await;
+
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
     topcoat::start(router(state)).await.expect("server");
+}
+
+/// Planned schedules and one job in each state, for `/admin/jobs`. The
+/// preview runs no workers: its clock stands still.
+async fn seed_jobs(fakes: &InMemory) {
+    fakes
+        .scheduler(Arc::new(job_catalog()))
+        .tick()
+        .await
+        .expect("in-memory");
+    let jobs = fakes.jobs_service();
+    let queue = |kind: &'static str, delay: Option<chrono::Duration>| {
+        let jobs = &jobs;
+        async move {
+            jobs.enqueue(
+                kind,
+                serde_json::Value::Null,
+                Enqueue {
+                    delay,
+                    unique_key: None,
+                },
+            )
+            .await
+            .expect("in-memory")
+            .expect("queued")
+        }
+    };
+    queue(builtin::CLEANUP.kind, None).await;
+    let runner = fakes.job_runner(app_web::jobs::handlers(app_web::jobs::HandlerDeps {
+        jobs: fakes.jobs.clone(),
+        sessions: fakes.sessions.clone(),
+        tokens: fakes.tokens.clone(),
+        clock: fakes.clock(),
+    }));
+    runner.run_once(10).await.expect("in-memory");
+    let failed = queue(builtin::SESSIONS_CLEANUP.kind, None).await;
+    fakes
+        .jobs
+        .fail(
+            failed,
+            fakes.clock.now(),
+            "Demo: the database did not answer in time.",
+            None,
+        )
+        .await
+        .expect("in-memory");
+    queue(
+        builtin::SESSIONS_CLEANUP.kind,
+        Some(chrono::Duration::hours(1)),
+    )
+    .await;
 }

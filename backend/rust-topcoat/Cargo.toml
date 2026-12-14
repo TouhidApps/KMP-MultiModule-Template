@@ -55,6 +55,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 # Build + test
 sha2 = "0.10"
 hmac = "0.12"
+# Cron patterns for scheduled jobs.
+croner = "5"
 http = "1"
 
 [workspace.lints.rust]

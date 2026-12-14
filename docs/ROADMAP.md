@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 0 in progress** (plan written 2026-12-15; 0.1 to 0.6 and 0.10 done). Update the checkboxes and the
+Status: **Phase 0 in progress** (plan written 2026-12-15; 0.1 to 0.7 and 0.10 done). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -80,7 +80,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 | 0.4 | Settings store | Settings declared in code per module (type, default, public flag); only changes stored, with a version; cached 15 s; `/admin/settings` builds one form per module. See `docs/features/settings.md` | ☑ |
 | 0.5 | Translated content | `Locale`, `Locales` (`LOCALES=en,bn`, default first) and `Localized` (`jsonb`, falls back to the default language) in `app_core::locale`; `localized_field` admin widget with a tab per language (no JS); About text and Disclaimer settings translated. See `docs/features/translations.md` | ☑ |
 | 0.6 | Files | `FilesService`: type from content (PNG, JPEG, WebP, GIF, PDF; no SVG), image size from the header, upload policies, `files` table, storage in a folder or any S3-compatible bucket (`object_store`), signed expiring URLs for private files, `GET /files/{*key}` with safe headers; SeaweedFS as local S3 (`--profile s3`). See `docs/features/files.md` | ☑ |
-| 0.7 | Jobs and scheduler | `jobs` table + worker loop, cron-style schedules, advisory lock, retry with back-off, `/admin/jobs` page | ☐ |
+| 0.7 | Jobs and scheduler | `jobs` table claimed with `FOR UPDATE SKIP LOCKED` (leases, crash takeover), retry with exponential back-off, unique keys, cron schedules (UTC) advanced by compare-and-set so one server queues each run, worker loops per process (`JOB_WORKERS`), `/admin/jobs` page (counts, schedules with run now / pause, list with retry / cancel), built-in cleanup jobs. See `docs/features/jobs.md` | ☑ |
 | 0.8 | Admin profile | Change own name, email and password; sign out other sessions; optional **TOTP 2FA** | ☐ |
 | 0.9 | Docker dev stack | `docker compose up` runs everything the backend needs; a `test` service runs the PostgreSQL tests (`--include-ignored`); S3 (SeaweedFS) added with 0.6; compose profiles keep optional services off; `.env` per environment; documented in `docs/guides/docker.md` | ☐ |
 | 0.10 | kmp.bd branding | App id and bundle id `bd.kmp.app`; Kotlin packages `com.touhidapps.*` → `bd.kmp.*` (`bd.kmp.app`, `bd.kmp.core.*`, `bd.kmp.feature.*`); app, admin panel and landing page named **KMP.BD** with a "K." admin logo. Demo API stays on `touhidapps.com`. Checklist for new projects: `docs/guides/rename-project.md` | ☑ |

@@ -35,6 +35,10 @@ Then:
    `<key>_service()` helper.
 4. Unit-test the service with the fakes: rules, validation, permission
    (`forbidden` without `MANAGE`), audit entry.
+5. Background work (optional): declare `JobDef`s in `MODULE.jobs` (kinds
+   start with `<key>.`) and `ScheduleDef`s in `MODULE.schedules`, implement
+   `JobHandler`, and register it in `crates/web/src/jobs.rs`. A test fails
+   until every kind has a handler. See `docs/features/jobs.md`.
 
 ## 2. Database (`migrations/`, `crates/infrastructure/`)
 

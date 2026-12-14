@@ -98,7 +98,7 @@ impl ScheduleDef {
     /// "At 03:15", for the admin page.
     #[must_use]
     pub fn describe(&self) -> String {
-        self.parsed().describe()
+        self.parsed().describe().trim_end_matches('.').to_owned()
     }
 }
 
@@ -246,7 +246,9 @@ pub const JOB_TIMEOUT_SECONDS: i64 = 9 * 60;
 /// Wait before retry `attempt` (1-based): 30 s, 1 min, 2 min, ... at most 1 h.
 #[must_use]
 pub fn retry_delay(attempt: i32) -> Duration {
-    let exponent = u32::try_from(attempt.saturating_sub(1)).unwrap_or(0).min(12);
+    let exponent = u32::try_from(attempt.saturating_sub(1))
+        .unwrap_or(0)
+        .min(12);
     Duration::seconds((30_i64 << exponent).min(60 * 60))
 }
 
@@ -281,11 +283,12 @@ mod tests {
             Some(Utc.with_ymd_and_hms(2026, 12, 16, 3, 15, 0).unwrap()),
             "strictly after"
         );
-        assert_eq!(
-            daily.next_after(at - Duration::minutes(1)),
-            Some(at)
+        assert_eq!(daily.next_after(at - Duration::minutes(1)), Some(at));
+        assert_ne!(daily.describe(), "");
+        assert!(
+            !daily.describe().ends_with('.'),
+            "the page adds (UTC) after it"
         );
-        assert!(!daily.describe().is_empty());
     }
 
     #[test]

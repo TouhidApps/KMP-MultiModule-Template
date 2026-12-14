@@ -36,6 +36,8 @@ pub trait SessionRepository: Send + Sync {
     async fn delete(&self, key: &SessionKey) -> AppResult<()>;
     /// Signs the admin out everywhere (after a password reset or when disabled).
     async fn delete_for_admin(&self, admin_id: Uuid) -> AppResult<()>;
+    /// Removes sessions that expired before `now`. Returns how many.
+    async fn delete_expired(&self, now: DateTime<Utc>) -> AppResult<u64>;
 }
 
 #[async_trait]
@@ -60,4 +62,6 @@ pub trait OneTimeTokenRepository: Send + Sync {
     async fn consume(&self, id: Uuid, now: DateTime<Utc>) -> AppResult<bool>;
     /// Invalidates every unused token of `purpose` for the admin.
     async fn revoke_all(&self, admin_id: Uuid, purpose: TokenPurpose) -> AppResult<()>;
+    /// Removes codes and links that expired before `before`. Returns how many.
+    async fn delete_expired(&self, before: DateTime<Utc>) -> AppResult<u64>;
 }

@@ -507,3 +507,67 @@ async fn files_are_recorded_with_their_uploader(pool: PgPool) {
     assert_eq!(by_key, by_id);
     assert_eq!(files.find(id).await.unwrap(), None);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn jobs_are_claimed_once_retried_and_unique(pool: PgPool) {
+    use app_domain::jobs::{Job, JobRepository, JobStatus};
+    use app_infrastructure::postgres::PgJobRepository;
+
+    let jobs = PgJobRepository::new(pool);
+    let at = now();
+    let job = |key: Option<&str>| Job {
+        id: Uuid::now_v7(),
+        kind: "jobs.cleanup".into(),
+        payload: serde_json::json!({"n": 1}),
+        status: JobStatus::Queued,
+        attempts: 0,
+        max_attempts: 3,
+        run_at: at,
+        locked_until: None,
+        last_error: None,
+        unique_key: key.map(str::to_owned),
+        created_at: at,
+        finished_at: None,
+    };
+    let first = job(Some("k"));
+
+    assert!(jobs.insert(&first).await.unwrap());
+    assert!(!jobs.insert(&job(Some("k"))).await.unwrap(), "unique key");
+    let claimed = jobs
+        .claim(at, at + Duration::minutes(10), 10)
+        .await
+        .unwrap();
+    let again = jobs
+        .claim(at, at + Duration::minutes(10), 10)
+        .await
+        .unwrap();
+    jobs.fail(first.id, at, "boom", Some(at + Duration::seconds(30)))
+        .await
+        .unwrap();
+    let retried = jobs.find(first.id).await.unwrap().unwrap();
+    jobs.fail(first.id, at, "boom", None).await.unwrap();
+    let dead = jobs.find(first.id).await.unwrap().unwrap();
+
+    assert_eq!(claimed.len(), 1);
+    assert_eq!(claimed[0].attempts, 1);
+    assert_eq!(claimed[0].payload, serde_json::json!({"n": 1}));
+    assert_eq!(again.len(), 0);
+    assert_eq!(retried.status, JobStatus::Queued);
+    assert_eq!(dead.status, JobStatus::Dead);
+    assert!(jobs.requeue(first.id, at).await.unwrap());
+    assert!(jobs.insert(&job(Some("k"))).await.is_ok());
+
+    jobs.ensure_schedule("jobs.cleanup", at).await.unwrap();
+    assert!(
+        jobs.advance_schedule("jobs.cleanup", at, at + Duration::days(1))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !jobs
+            .advance_schedule("jobs.cleanup", at, at + Duration::days(1))
+            .await
+            .unwrap()
+    );
+}

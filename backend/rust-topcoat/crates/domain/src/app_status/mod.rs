@@ -23,4 +23,6 @@ pub const MODULE: crate::registry::Module = crate::registry::Module {
     key: "app_status",
     permissions: permissions::GROUP,
     settings: &[],
+    jobs: &[],
+    schedules: &[],
 };

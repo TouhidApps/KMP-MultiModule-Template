@@ -29,6 +29,10 @@ use crate::{
         PasswordResetService, RegistrationService, SessionKey, SessionRepository, TokenPurpose,
     },
     files::{FileRepository, FileStorage, FilesService, StoredFile, UrlSigner},
+    jobs::{
+        Job, JobCatalog, JobFilter, JobHandlers, JobRepository, JobRunner, JobStatus, JobsService,
+        ScheduleState, Scheduler,
+    },
     registry::{permission_catalog, settings_catalog},
     settings::{SettingsRepository, SettingsService, StoredSettings},
     shared::{Email, Mailer, OutgoingEmail, PermissionSet, SecretGenerator},
@@ -52,6 +56,7 @@ pub struct InMemory {
     pub settings: Arc<InMemorySettings>,
     pub storage: Arc<InMemoryStorage>,
     pub files: Arc<InMemoryFiles>,
+    pub jobs: Arc<InMemoryJobs>,
     pub hasher: Arc<PlainTextHasher>,
     pub mailer: Arc<RecordingMailer>,
     pub secrets: Arc<CountingSecrets>,
@@ -81,6 +86,7 @@ impl InMemory {
             settings: Arc::default(),
             storage: Arc::default(),
             files: Arc::default(),
+            jobs: Arc::default(),
             hasher: Arc::new(PlainTextHasher),
             mailer: Arc::default(),
             secrets: Arc::default(),
@@ -148,6 +154,32 @@ impl InMemory {
     #[must_use]
     pub fn admins_service(&self) -> AdminsService {
         AdminsService::new(self.auth_deps())
+    }
+
+    /// Jobs for the declared catalog.
+    #[must_use]
+    pub fn jobs_service(&self) -> JobsService {
+        self.jobs_service_with(Arc::new(crate::registry::job_catalog()))
+    }
+
+    #[must_use]
+    pub fn jobs_service_with(&self, catalog: Arc<JobCatalog>) -> JobsService {
+        JobsService::new(
+            self.jobs.clone(),
+            Arc::new(self.audit_service()),
+            catalog,
+            self.clock(),
+        )
+    }
+
+    #[must_use]
+    pub fn job_runner(&self, handlers: JobHandlers) -> JobRunner {
+        JobRunner::new(self.jobs.clone(), handlers, self.clock())
+    }
+
+    #[must_use]
+    pub fn scheduler(&self, catalog: Arc<JobCatalog>) -> Scheduler {
+        Scheduler::new(self.jobs.clone(), catalog, self.clock())
     }
 
     #[must_use]
@@ -575,6 +607,13 @@ impl SessionRepository for InMemorySessions {
         Ok(())
     }
 
+    async fn delete_expired(&self, now: DateTime<Utc>) -> AppResult<u64> {
+        let mut sessions = self.0.lock().expect("lock");
+        let before = sessions.len();
+        sessions.retain(|_, session| session.expires_at >= now);
+        Ok((before - sessions.len()) as u64)
+    }
+
     async fn delete_for_admin(&self, admin_id: Uuid) -> AppResult<()> {
         self.0
             .lock()
@@ -648,6 +687,13 @@ impl OneTimeTokenRepository for InMemoryTokens {
             }
             _ => Ok(false),
         }
+    }
+
+    async fn delete_expired(&self, before: DateTime<Utc>) -> AppResult<u64> {
+        let mut tokens = self.0.lock().expect("lock");
+        let count = tokens.len();
+        tokens.retain(|(token, _)| token.expires_at >= before);
+        Ok((count - tokens.len()) as u64)
     }
 
     async fn revoke_all(&self, admin_id: Uuid, purpose: TokenPurpose) -> AppResult<()> {
@@ -944,6 +990,231 @@ impl FileRepository for InMemoryFiles {
 
     async fn delete(&self, id: Uuid) -> AppResult<()> {
         self.0.lock().expect("lock").retain(|file| file.id != id);
+        Ok(())
+    }
+}
+
+/// The `jobs` and `job_schedules` tables.
+#[derive(Debug, Default)]
+pub struct InMemoryJobs {
+    jobs: Mutex<Vec<Job>>,
+    schedules: Mutex<Vec<ScheduleState>>,
+}
+
+#[async_trait]
+impl JobRepository for InMemoryJobs {
+    async fn insert(&self, job: &Job) -> AppResult<bool> {
+        let mut jobs = self.jobs.lock().expect("lock");
+        let duplicate = job.unique_key.is_some()
+            && jobs.iter().any(|other| {
+                other.unique_key == job.unique_key
+                    && matches!(other.status, JobStatus::Queued | JobStatus::Running)
+            });
+        if !duplicate {
+            jobs.push(job.clone());
+        }
+        Ok(!duplicate)
+    }
+
+    async fn claim(
+        &self,
+        now: DateTime<Utc>,
+        locked_until: DateTime<Utc>,
+        limit: i64,
+    ) -> AppResult<Vec<Job>> {
+        let mut jobs = self.jobs.lock().expect("lock");
+        let mut due: Vec<&mut Job> = jobs
+            .iter_mut()
+            .filter(|job| match job.status {
+                JobStatus::Queued => job.run_at <= now,
+                JobStatus::Running => job.locked_until.is_some_and(|until| until <= now),
+                _ => false,
+            })
+            .collect();
+        due.sort_by_key(|job| job.run_at);
+        Ok(due
+            .into_iter()
+            .take(usize::try_from(limit).unwrap_or(0))
+            .map(|job| {
+                job.status = JobStatus::Running;
+                job.attempts += 1;
+                job.locked_until = Some(locked_until);
+                job.clone()
+            })
+            .collect())
+    }
+
+    async fn succeed(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<()> {
+        if let Some(job) = self
+            .jobs
+            .lock()
+            .expect("lock")
+            .iter_mut()
+            .find(|job| job.id == id)
+        {
+            job.status = JobStatus::Succeeded;
+            job.locked_until = None;
+            job.finished_at = Some(at);
+        }
+        Ok(())
+    }
+
+    async fn fail(
+        &self,
+        id: Uuid,
+        at: DateTime<Utc>,
+        error: &str,
+        retry_at: Option<DateTime<Utc>>,
+    ) -> AppResult<()> {
+        if let Some(job) = self
+            .jobs
+            .lock()
+            .expect("lock")
+            .iter_mut()
+            .find(|job| job.id == id)
+        {
+            job.last_error = Some(error.to_owned());
+            job.locked_until = None;
+            if let Some(retry_at) = retry_at {
+                job.status = JobStatus::Queued;
+                job.run_at = retry_at;
+            } else {
+                job.status = JobStatus::Dead;
+                job.finished_at = Some(at);
+            }
+        }
+        Ok(())
+    }
+
+    async fn find(&self, id: Uuid) -> AppResult<Option<Job>> {
+        Ok(self
+            .jobs
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|job| job.id == id)
+            .cloned())
+    }
+
+    async fn list(&self, filter: &JobFilter, page: &PageRequest) -> AppResult<Page<Job>> {
+        let mut jobs: Vec<Job> = self
+            .jobs
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|job| filter.status.is_none_or(|status| job.status == status))
+            .filter(|job| filter.kind.as_ref().is_none_or(|kind| &job.kind == kind))
+            .filter(|job| {
+                page.after
+                    .is_none_or(|after| (job.created_at, job.id) < (after.created_at, after.id))
+            })
+            .cloned()
+            .collect();
+        jobs.sort_by_key(|job| std::cmp::Reverse((job.created_at, job.id)));
+        jobs.truncate(usize::try_from(page.fetch_size()).unwrap_or(0));
+        Ok(Page::from_rows(jobs, page))
+    }
+
+    async fn counts(&self) -> AppResult<Vec<(JobStatus, i64)>> {
+        let jobs = self.jobs.lock().expect("lock");
+        Ok(JobStatus::ALL
+            .into_iter()
+            .map(|status| {
+                let count = jobs.iter().filter(|job| job.status == status).count();
+                (status, i64::try_from(count).unwrap_or(i64::MAX))
+            })
+            .filter(|(_, count)| *count > 0)
+            .collect())
+    }
+
+    async fn requeue(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<bool> {
+        let mut jobs = self.jobs.lock().expect("lock");
+        let Some(job) = jobs.iter_mut().find(|job| {
+            job.id == id && matches!(job.status, JobStatus::Dead | JobStatus::Cancelled)
+        }) else {
+            return Ok(false);
+        };
+        job.status = JobStatus::Queued;
+        job.attempts = 0;
+        job.run_at = at;
+        job.finished_at = None;
+        Ok(true)
+    }
+
+    async fn cancel(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<bool> {
+        let mut jobs = self.jobs.lock().expect("lock");
+        let Some(job) = jobs
+            .iter_mut()
+            .find(|job| job.id == id && job.status == JobStatus::Queued)
+        else {
+            return Ok(false);
+        };
+        job.status = JobStatus::Cancelled;
+        job.finished_at = Some(at);
+        Ok(true)
+    }
+
+    async fn delete_finished(&self, status: JobStatus, before: DateTime<Utc>) -> AppResult<u64> {
+        let mut jobs = self.jobs.lock().expect("lock");
+        let count = jobs.len();
+        jobs.retain(|job| !(job.status == status && job.finished_at.is_some_and(|at| at < before)));
+        Ok((count - jobs.len()) as u64)
+    }
+
+    async fn schedules(&self) -> AppResult<Vec<ScheduleState>> {
+        Ok(self.schedules.lock().expect("lock").clone())
+    }
+
+    async fn ensure_schedule(&self, kind: &str, next_run_at: DateTime<Utc>) -> AppResult<()> {
+        let mut schedules = self.schedules.lock().expect("lock");
+        if !schedules.iter().any(|state| state.kind == kind) {
+            schedules.push(ScheduleState {
+                kind: kind.to_owned(),
+                enabled: true,
+                next_run_at,
+                last_run_at: None,
+            });
+        }
+        Ok(())
+    }
+
+    async fn advance_schedule(
+        &self,
+        kind: &str,
+        due: DateTime<Utc>,
+        next: DateTime<Utc>,
+    ) -> AppResult<bool> {
+        let mut schedules = self.schedules.lock().expect("lock");
+        let Some(state) = schedules
+            .iter_mut()
+            .find(|state| state.kind == kind && state.next_run_at == due)
+        else {
+            return Ok(false);
+        };
+        state.last_run_at = Some(due);
+        state.next_run_at = next;
+        Ok(true)
+    }
+
+    async fn set_schedule_enabled(
+        &self,
+        kind: &str,
+        enabled: bool,
+        next_run_at: DateTime<Utc>,
+    ) -> AppResult<()> {
+        let mut schedules = self.schedules.lock().expect("lock");
+        match schedules.iter_mut().find(|state| state.kind == kind) {
+            Some(state) => {
+                state.enabled = enabled;
+                state.next_run_at = next_run_at;
+            }
+            None => schedules.push(ScheduleState {
+                kind: kind.to_owned(),
+                enabled,
+                next_run_at,
+                last_run_at: None,
+            }),
+        }
         Ok(())
     }
 }

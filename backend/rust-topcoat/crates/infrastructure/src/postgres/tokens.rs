@@ -17,16 +17,6 @@ impl PgOneTimeTokenRepository {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
-
-    /// Removes expired tokens. Call it periodically from a background task.
-    pub async fn delete_expired(&self, now: DateTime<Utc>) -> AppResult<u64> {
-        let result = sqlx::query("DELETE FROM admin_one_time_tokens WHERE expires_at <= $1")
-            .bind(now)
-            .execute(&self.pool)
-            .await
-            .map_err(db_error)?;
-        Ok(result.rows_affected())
-    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -137,6 +127,15 @@ impl OneTimeTokenRepository for PgOneTimeTokenRepository {
         .await
         .map_err(db_error)?;
         Ok(result.rows_affected() == 1)
+    }
+
+    async fn delete_expired(&self, before: DateTime<Utc>) -> AppResult<u64> {
+        let result = sqlx::query("DELETE FROM admin_one_time_tokens WHERE expires_at < $1")
+            .bind(before)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(result.rows_affected())
     }
 
     async fn revoke_all(&self, admin_id: Uuid, purpose: TokenPurpose) -> AppResult<()> {

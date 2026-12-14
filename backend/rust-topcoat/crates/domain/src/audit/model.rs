@@ -25,10 +25,15 @@ pub enum AuditAction {
     RoleUpdated,
     RoleDeleted,
     SettingsUpdated,
+    JobRetried,
+    JobCancelled,
+    JobRunNow,
+    ScheduleEnabled,
+    ScheduleDisabled,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 21] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -45,6 +50,11 @@ impl AuditAction {
         Self::RoleUpdated,
         Self::RoleDeleted,
         Self::SettingsUpdated,
+        Self::JobRetried,
+        Self::JobCancelled,
+        Self::JobRunNow,
+        Self::ScheduleEnabled,
+        Self::ScheduleDisabled,
     ];
 
     /// The value stored in the database and used in filters.
@@ -67,6 +77,11 @@ impl AuditAction {
             Self::RoleUpdated => "role.updated",
             Self::RoleDeleted => "role.deleted",
             Self::SettingsUpdated => "settings.updated",
+            Self::JobRetried => "job.retried",
+            Self::JobCancelled => "job.cancelled",
+            Self::JobRunNow => "job.run_now",
+            Self::ScheduleEnabled => "schedule.enabled",
+            Self::ScheduleDisabled => "schedule.disabled",
         }
     }
 
@@ -89,6 +104,11 @@ impl AuditAction {
             Self::RoleUpdated => "Updated role",
             Self::RoleDeleted => "Deleted role",
             Self::SettingsUpdated => "Changed settings",
+            Self::JobRetried => "Retried job",
+            Self::JobCancelled => "Cancelled job",
+            Self::JobRunNow => "Started job",
+            Self::ScheduleEnabled => "Resumed schedule",
+            Self::ScheduleDisabled => "Paused schedule",
         }
     }
 }
