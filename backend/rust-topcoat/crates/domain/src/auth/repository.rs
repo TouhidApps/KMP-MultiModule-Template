@@ -1,0 +1,61 @@
+use app_core::{
+    error::AppResult,
+    pagination::{Page, PageRequest},
+};
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use uuid::Uuid;
+
+use super::model::{
+    Admin, AdminCredentials, AdminSession, AdminStatus, OneTimeToken, SessionKey, TokenPurpose,
+};
+use crate::shared::Email;
+
+#[async_trait]
+pub trait AdminRepository: Send + Sync {
+    async fn find(&self, id: Uuid) -> AppResult<Option<Admin>>;
+    async fn find_by_email(&self, email: &Email) -> AppResult<Option<Admin>>;
+    async fn find_credentials(&self, email: &Email) -> AppResult<Option<AdminCredentials>>;
+    async fn count(&self) -> AppResult<u64>;
+    async fn count_with_status(&self, status: AdminStatus) -> AppResult<u64>;
+    /// Newest first, `(created_at DESC, id DESC)`.
+    async fn list(&self, page: &PageRequest) -> AppResult<Page<Admin>>;
+    /// Fails with `conflict` when the email is taken.
+    async fn insert(&self, admin: &Admin, password_hash: &str) -> AppResult<()>;
+    /// Returns `false` when no admin has this id.
+    async fn set_status(&self, id: Uuid, status: AdminStatus) -> AppResult<bool>;
+    async fn set_password_hash(&self, id: Uuid, password_hash: &str) -> AppResult<bool>;
+}
+
+#[async_trait]
+pub trait SessionRepository: Send + Sync {
+    async fn insert(&self, session: &AdminSession) -> AppResult<()>;
+    async fn find(&self, key: &SessionKey) -> AppResult<Option<AdminSession>>;
+    async fn delete(&self, key: &SessionKey) -> AppResult<()>;
+    /// Signs the admin out everywhere (after a password reset or when disabled).
+    async fn delete_for_admin(&self, admin_id: Uuid) -> AppResult<()>;
+}
+
+#[async_trait]
+pub trait OneTimeTokenRepository: Send + Sync {
+    async fn insert(&self, token: &OneTimeToken) -> AppResult<()>;
+    /// The newest unused, unexpired token of `purpose` for the admin.
+    async fn latest_active(
+        &self,
+        admin_id: Uuid,
+        purpose: TokenPurpose,
+        now: DateTime<Utc>,
+    ) -> AppResult<Option<OneTimeToken>>;
+    /// An unused, unexpired token with this hash.
+    async fn find_active_by_hash(
+        &self,
+        purpose: TokenPurpose,
+        hash: &[u8; 32],
+        now: DateTime<Utc>,
+    ) -> AppResult<Option<OneTimeToken>>;
+    async fn record_failed_attempt(&self, id: Uuid) -> AppResult<()>;
+    /// Marks the token used. `false` when it was already used (lost a race).
+    async fn consume(&self, id: Uuid, now: DateTime<Utc>) -> AppResult<bool>;
+    /// Invalidates every unused token of `purpose` for the admin.
+    async fn revoke_all(&self, admin_id: Uuid, purpose: TokenPurpose) -> AppResult<()>;
+}

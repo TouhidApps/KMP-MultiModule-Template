@@ -7,7 +7,7 @@ import org.koin.dsl.module
 
 /**
  * Bindings that need a web (wasmJs)-only API, so they can't live in
- * [appModule]. Combined with it in `main()`.
+ * [appModules]. Combined with it in `main()`.
  */
 val webKoinModule: Module = module {
     // core/database and core/firebase don't target wasmJs (see their

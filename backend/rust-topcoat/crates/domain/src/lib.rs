@@ -1,0 +1,20 @@
+//! Business rules, one module per feature.
+//!
+//! Each feature has the same shape:
+//!
+//! - `model.rs`: entities, value objects and inputs.
+//! - `repository.rs`: storage *traits*. The SQL lives in `app-infrastructure`.
+//! - `service.rs`: use cases. They receive their dependencies through the
+//!   constructor and are unit tested with the in-memory fakes in [`testing`].
+//!
+//! Nothing here knows about HTTP, HTML or a database driver.
+
+pub mod admins;
+pub mod app_status;
+pub mod audit;
+pub mod auth;
+pub mod shared;
+pub mod users;
+
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;

@@ -9,26 +9,29 @@ import com.touhidapps.network.NetworkError
 import com.touhidapps.network.ResultNet
 import com.touhidapps.network.safeApiCall
 
-class FlowerListRepositoryImpl(private val api: FlowerListApi) :
-    FlowerListRepository {
+/**
+ * Keeps the last loaded list in memory so the details screen opens without a
+ * second request. Registered as a Koin `single` so both screens share it.
+ */
+class FlowerListRepositoryImpl(
+    private val api: FlowerListApi,
+) : FlowerListRepository {
 
-    // When no need to cache data
-//    override suspend fun getFlowers(): ResultNet<FlowersModel, NetworkError> =
-//        safeApiCall {
-//            api.getFlowers().toDomain()
-//        }
-
-
-    // With cache as next page need to show specific flower from the list
-    private var cachedFlowers: List<FlowerModel> = emptyList() // Simple cache
+    private var cachedFlowers: List<FlowerModel> = emptyList()
 
     override suspend fun getFlowers(): ResultNet<FlowersModel, NetworkError> = safeApiCall {
-        val domainModel = api.getFlowers().toDomain()
-        cachedFlowers = domainModel.flowers // Store in cache
-        domainModel
+        api.getFlowers().toDomain().also { cachedFlowers = it.flowers }
     }
 
-    override fun getFlowerById(id: Int): FlowerModel? {
-        return cachedFlowers.find { it.id == id }
+    override suspend fun getFlowerById(id: Int): ResultNet<FlowerModel, NetworkError> {
+        cachedFlowers.firstOrNull { it.id == id }?.let { return ResultNet.Success(it) }
+
+        // Empty cache: the details screen was restored on its own (process death).
+        return when (val result = getFlowers()) {
+            is ResultNet.Error -> result
+            is ResultNet.Success -> result.data.flowers.firstOrNull { it.id == id }
+                ?.let { ResultNet.Success(it) }
+                ?: ResultNet.Error(NetworkError.NotFound(log = "Flower $id not found"))
+        }
     }
 }

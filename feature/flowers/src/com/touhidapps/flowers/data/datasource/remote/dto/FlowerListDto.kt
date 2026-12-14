@@ -3,30 +3,23 @@ package com.touhidapps.flowers.data.datasource.remote.dto
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-// datasource/remote/dto/NoticesDto.kt
 @Serializable
 data class FlowersDto(
-
-    @SerialName("myJsonObject" ) var myJsonObject : List<com.touhidapps.flowers.data.datasource.remote.dto.MyJsonObject> = arrayListOf()
-
+    @SerialName("myJsonObject") val myJsonObject: List<FlowerDto> = emptyList(),
 )
 
 @Serializable
-data class MyJsonObject (
-
-    @SerialName("id"         ) var id         : Int?              = null,
-    @SerialName("isActive"   ) var isActive   : Boolean?          = null,
-    @SerialName("name"       ) var name       : String?           = null,
-    @SerialName("details"    ) var details    : String?           = null,
-    @SerialName("imgData"    ) var imgData    : com.touhidapps.flowers.data.datasource.remote.dto.ImgData?          = com.touhidapps.flowers.data.datasource.remote.dto.ImgData(),
-    @SerialName("attributes" ) var attributes : List<String>?     = arrayListOf()
-
+data class FlowerDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("isActive") val isActive: Boolean? = null,
+    @SerialName("name") val name: String? = null,
+    @SerialName("details") val details: String? = null,
+    @SerialName("imgData") val imgData: ImgDataDto? = null,
+    @SerialName("attributes") val attributes: List<String>? = null,
 )
 
 @Serializable
-data class ImgData (
-
-    @SerialName("fileName" ) var fileName : String? = null,
-    @SerialName("baseUrl"  ) var baseUrl  : String? = null
-
+data class ImgDataDto(
+    @SerialName("fileName") val fileName: String? = null,
+    @SerialName("baseUrl") val baseUrl: String? = null,
 )

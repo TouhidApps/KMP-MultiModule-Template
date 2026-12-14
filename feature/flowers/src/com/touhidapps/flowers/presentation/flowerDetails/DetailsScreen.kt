@@ -2,6 +2,7 @@ package com.touhidapps.flowers.presentation.flowerDetails
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -21,29 +22,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.touhidapps.flowers.domain.model.FlowerModel
+import com.touhidapps.ui.customUI.ErrorWithRetry
 import com.touhidapps.ui.customUI.MyAsyncImage
+import com.touhidapps.ui.customUI.ProgressUi
+import com.touhidapps.ui.error.message
 import com.touhidapps.ui.rememberScreenEnv
-
 
 @Composable
 fun DetailsScreen(contract: DetailsContract) {
-
     val env = rememberScreenEnv()
+    val state by contract.state.collectAsStateWithLifecycle()
 
-    val state by contract.state.collectAsStateWithLifecycle() // collectAsState() for reactive recomposition.
-
-
-    Column(modifier = Modifier.fillMaxSize().padding(15.dp)) {
-
-        ItemCard(item = state.flowerModel)
-
+    Box(modifier = Modifier.fillMaxSize().padding(15.dp), contentAlignment = Alignment.TopCenter) {
+        val error = state.error
+        val flower = state.flower
+        when {
+            error != null -> ErrorWithRetry(
+                message = env.strings.message(error),
+                retryText = env.strings.tryAgain,
+                onRetry = { contract.onEvent(DetailsEvents.Retry) },
+            )
+            flower != null -> ItemCard(item = flower)
+        }
+        ProgressUi(state.isLoading)
     }
-
 }
 
 @Composable
 fun ItemCard(
-    item: FlowerModel?,
+    item: FlowerModel,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {}
 ) {
@@ -56,42 +63,38 @@ fun ItemCard(
     ) {
         Column {
 
-            // Image
-            MyAsyncImage("${item?.imgData?.baseUrl}${item?.imgData?.fileName}")
+            MyAsyncImage(item.imageUrl)
 
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
 
-                // Title + Status
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = item?.name ?: "",
+                        text = item.name,
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f)
                     )
 
-                    if (item?.isActive == true) {
-                        StatusChip("Active")
+                    if (item.isActive) {
+                        StatusChip(rememberScreenEnv().strings.active)
                     }
                 }
 
-                // Details
                 Text(
-                    text = item?.details ?: "",
+                    text = item.details,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                // Attributes
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    item?.attributes?.forEach {
+                    item.attributes.forEach {
                         AttributeChip(it)
                     }
                 }

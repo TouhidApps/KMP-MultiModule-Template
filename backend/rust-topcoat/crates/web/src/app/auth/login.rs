@@ -1,0 +1,139 @@
+//! `GET /auth/login` shows the branded sign-in page; `POST /auth/login`
+//! checks the password.
+//!
+//! The form posts with htmx and swaps only itself on failure. Without
+//! JavaScript it falls back to a normal POST and a redirect.
+
+use app_core::error::AppError;
+use serde::Deserialize;
+use topcoat::{
+    Result,
+    context::Cx,
+    htmx::hx_request,
+    router::{
+        content::Form, error::see_other, href, page, query_params, response::Response, route,
+    },
+    view::{View, component, view},
+};
+
+use super::{forgot_password, register};
+use crate::{
+    app::admin,
+    auth::{current_admin, start_session},
+    http::{fragment, navigate, to_http},
+    state::state,
+    ui::{
+        CARD, SignInMethod, TEXT_LINK, Tone, alert, auth_page, sign_in_tabs, submit_button,
+        text_field, welcome,
+    },
+};
+
+const WRONG_CREDENTIALS: &str = "Email or password is incorrect.";
+const NOT_ACTIVE: &str = "Your account is waiting for approval or has been disabled. \
+                          Contact an administrator.";
+const PASSWORD_CHANGED: &str = "Password changed. Sign in with your new password.";
+
+#[query_params(error = bad_request)]
+pub struct LoginQuery {
+    failed: Option<String>,
+    notice: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LoginInput {
+    email: String,
+    password: String,
+}
+
+#[page]
+pub async fn page(cx: &Cx) -> Result<impl View> {
+    if current_admin(cx).await?.is_some() {
+        return Err(see_other(href!(admin::dashboard).resolve(cx)).into());
+    }
+    let query = query_params::<LoginQuery>(cx)?;
+    let error = query.failed.is_some().then_some(WRONG_CREDENTIALS);
+    let notice = (query.notice.as_deref() == Some("password-changed")).then_some(PASSWORD_CHANGED);
+    let app_name = state(cx).site.app_name.as_str();
+
+    Ok(view! {
+        auth_page(title: "Sign in", heading: welcome(app_name), subheading: Some("Sign in to continue."),
+            sign_in_tabs(active: SignInMethod::Password)
+            login_form(email: "", error: error, notice: notice)
+            register_prompt()
+        )
+    })
+}
+
+#[route(POST)]
+pub async fn submit(cx: &Cx, Form(input): Form<LoginInput>) -> Result<Response> {
+    match state(cx).auth.sign_in(&input.email, &input.password).await {
+        Ok(admin) => {
+            start_session(cx, &admin).await?;
+            navigate(cx, &href!(admin::dashboard).resolve(cx))
+        }
+        Err(error) => failed(cx, &input.email, error).await,
+    }
+}
+
+async fn failed(cx: &Cx, email: &str, error: AppError) -> Result<Response> {
+    let message = match &error {
+        AppError::Unauthorized | AppError::Validation(_) => WRONG_CREDENTIALS.to_owned(),
+        AppError::Forbidden => NOT_ACTIVE.to_owned(),
+        AppError::RateLimited => error.public_message(),
+        _ => return Err(to_http(error)),
+    };
+    if !hx_request(cx) {
+        let url = format!("{}?failed=1", href!(page).resolve(cx));
+        return navigate(cx, &url);
+    }
+    fragment(
+        cx,
+        view! { login_form(email: email, error: Some(message.as_str()), notice: None) },
+    )
+    .await
+}
+
+#[component]
+async fn login_form(
+    cx: &Cx,
+    email: &str,
+    error: Option<&str>,
+    notice: Option<&str>,
+) -> Result<impl View> {
+    Ok(view! {
+        <form
+            method="post"
+            action=(href!(submit))
+            hx-post=(href!(submit))
+            hx-swap="outerHTML"
+            class=(CARD)
+        >
+            if let Some(notice) = notice {
+                alert(message: notice, tone: Tone::Success)
+            }
+            if let Some(error) = error {
+                alert(message: error, tone: Tone::Danger)
+            }
+            text_field(label: "Email", name: "email", value: email, input_type: "email", required: true, autocomplete: Some("username"))
+            text_field(label: "Password", name: "password", input_type: "password", required: true, autocomplete: Some("current-password"))
+            <div class="flex justify-end text-sm">
+                <a href=(href!(forgot_password::page)) class=(TEXT_LINK)>"Forgot password?"</a>
+            </div>
+            submit_button(label: "Sign in", full_width: true)
+        </form>
+    })
+}
+
+/// "Don't have an account? Request access", when registration is on.
+#[component]
+pub async fn register_prompt(cx: &Cx) -> Result<impl View> {
+    let enabled = state(cx).registration.is_enabled();
+    Ok(view! {
+        if enabled {
+            <p class="mt-6 text-center text-sm text-slate-500">
+                "Don't have an account? "
+                <a href=(href!(register::page)) class=(TEXT_LINK)>"Request access"</a>
+            </p>
+        }
+    })
+}

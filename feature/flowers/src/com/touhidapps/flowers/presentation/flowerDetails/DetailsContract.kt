@@ -5,8 +5,6 @@ import kotlinx.coroutines.flow.StateFlow
 
 interface DetailsContract {
     val state: StateFlow<DetailsState>
-    fun onEvent(event: DetailsEvents)
     val actions: Flow<DetailsActions>
+    fun onEvent(event: DetailsEvents)
 }
-
-

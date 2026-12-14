@@ -1,17 +1,20 @@
 package com.touhidapps.common.constants
 
+/**
+ * Static texts for the About pages. Replace every placeholder with your own
+ * app's details before release. Translatable UI text belongs in `Strings`.
+ */
 object Const {
 
-    val AppName = "KMP Template"
-    val AppSlogan = "Makes app development easy"
+    /** Appended to `AppEnvironment.webUrl`, so UAT and PROD each open their own page. */
+    const val PRIVACY_POLICY_PATH = "en/privacy?view=app"
 
-    val PrivacyPolicyUrl = "https://touhidapps.com/apps/mrtmatebd/privacy-policy.php"
-
+    // TODO - list the libraries your app ships, with their licenses.
     val License = """
             Third party software licenses:
 
-            [name] - v0.0.14 or older
-            Link: https://github.com/abc/name
+            [library name] - v1.0.0
+            Link: https://github.com/example/library
             MIT License
 
             Copyright (c) Example 2026
@@ -35,44 +38,37 @@ object Const {
             SOFTWARE.
         """.trimIndent()
 
+    // TODO - describe what your app does with user data and where its content comes from.
     val Disclosure = """
             [Prominent Disclosure]
-            
-            Disclaimer- This app does not represent a government entity. This is a personally developed, third-party and unofficial app.
-            Data like MRT fare and time schedule are collected from dmtcl.portal.gov.bd. This app is not supported by government or any associated companies.
-            
-            This app is developed by Md Touhidul Islam
-            It is personally developed with various open source libraries and projects.
-            
-            This is not a part of any government organisation or Dhaka Mass Transit Company Limited (DMTCL).
-            This app does not provide any government info or DMTCL info.
-            This app provides informations from various websites and community provided informations.
-            
-            This app does not modify/change/edit any NFC card data. It only shows/read NFC card data to show balance and transactions for user and NFC feature is completely offline, we do not keep its data anywhere online.
-            
-            If you have any complain, issue or opinion please contact with this email: touhidapps@gmail.com. I will take proper step on that matter.
+
+            Describe here what data the app collects, why, and where its content comes from.
+            State clearly if the app is unofficial or not affiliated with any organisation.
+
+            Contact: support@example.com
         """.trimIndent()
 
+    // TODO - list the tools and services your app uses.
     val Tech = """
             A list of used technologies:
-            1. Tools: Android Studio, Xcode &amp; Kotlin Multiplatform,
-            2. Bangla Font: SolaimanLipi by omicronlab,
-            3. Images &amp; Icons: AI generated,
-            4. Firebase firestore,
-            5. SQLDelight, MySQL &amp; PHP.
+            1. Kotlin Multiplatform and Compose Multiplatform
+            2. Ktor, Koin, Navigation 3, Room
+            3. Bangla font: SolaimanLipi by omicronlab
         """.trimIndent()
 
+    // TODO - your support contact.
     val ContactUs = """
-            Please email to contact with me:
-            Email: touhidapps@gmail.com
+            Please email us:
+            Email: support@example.com
         """.trimIndent()
 
+    // TODO - your disclaimer, or remove it from the About page.
     val Disclaimer = """
-        Disclaimer- This app does not represent a government entity. This is a personally developed, third-party and unofficial app. Data like are collected from example.com. This app is not supported by government or any associated companies.
+        Disclaimer: replace this text with your app's disclaimer.
     """.trimIndent()
 
+    // TODO - your copyright holder.
     val Copyright = """
-        "Copyright ©️ 2026 Touhid Apps!"
+        Copyright © 2026 Your Company
     """.trimIndent()
-
 }

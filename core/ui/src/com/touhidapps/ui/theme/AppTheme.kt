@@ -4,7 +4,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 
-
 @Composable
 fun AppTheme(
     colorSchemeIndex: Int = 0,
@@ -12,7 +11,6 @@ fun AppTheme(
     isSystemInDark: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-
     MaterialTheme(
         colorScheme = when(colorSchemeIndex) {
             0 -> lightColorScheme
@@ -22,13 +20,6 @@ fun AppTheme(
             else -> lightColorScheme
         },
         typography = myTypography(),
-//        typography = when(fontIndex) {
-//            0 -> Typography()
-//            1 -> appCustomTypography(myFont())
-//            2 -> appCustomTypography(meriendaFont())
-//            else -> Typography()
-//        },
         content = content
     )
-
 }

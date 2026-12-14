@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.touhidapps.notification.domain.model.NotificationData
+import com.touhidapps.ui.customUI.ErrorWithRetry
+import com.touhidapps.ui.error.message
 import com.touhidapps.ui.rememberScreenEnv
 
 @Composable
@@ -40,7 +42,7 @@ fun NotificationScreen(contract: NotificationContract) {
             Text(text = env.strings.notifications, style = MaterialTheme.typography.headlineMedium)
             if (state.notifications.isNotEmpty()) {
                 TextButton(onClick = { contract.onEvent(NotificationEvents.MarkAllRead) }) {
-                    Text(env.strings.okContinue)
+                    Text(env.strings.markAllRead)
                 }
             }
         }
@@ -49,13 +51,11 @@ fun NotificationScreen(contract: NotificationContract) {
             when {
                 state.isLoading -> CircularProgressIndicator()
 
-                state.errorMessage != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(state.errorMessage!!, style = MaterialTheme.typography.bodyMedium)
-                    Button(
-                        onClick = { contract.onEvent(NotificationEvents.Load) },
-                        modifier = Modifier.padding(top = 12.dp),
-                    ) { Text(env.strings.okContinue) }
-                }
+                state.error != null -> ErrorWithRetry(
+                    message = env.strings.message(state.error!!),
+                    retryText = env.strings.tryAgain,
+                    onRetry = { contract.onEvent(NotificationEvents.Load) },
+                )
 
                 state.notifications.isEmpty() -> Text(env.strings.notificationsEmpty)
 

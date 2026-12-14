@@ -1,0 +1,41 @@
+# Local stack: PostgreSQL + Mailpit (catches emails) + the server.
+#   docker compose up --build
+#   open http://localhost:3000  (sign in with SEED_ADMIN_* below)
+#   open http://localhost:8025  (sign-in codes and reset links)
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    ports: ["5432:5432"]
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app"]
+      interval: 2s
+      retries: 20
+
+  mail:
+    image: axllent/mailpit:v1.27
+    ports: ["8025:8025", "1025:1025"]
+
+  server:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+      mail: { condition: service_started }
+    environment:
+      APP_ENV: uat
+      APP_NAME: Acme
+      APP_BASE_URL: http://localhost:3000
+      MAIL_FROM: Acme Admin <no-reply@localhost>
+      SMTP_URL: smtp://mail:1025
+      DATABASE_URL: postgres://app:app@db:5432/app
+      RUST_LOG: info
+      SEED_ADMIN_EMAIL: owner@example.com
+      SEED_ADMIN_PASSWORD: change-me-now-please
+    ports: ["3000:3000"]
+
+volumes:
+  db-data:

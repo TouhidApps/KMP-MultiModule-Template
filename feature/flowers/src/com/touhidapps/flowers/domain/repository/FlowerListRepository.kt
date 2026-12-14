@@ -6,8 +6,8 @@ import com.touhidapps.network.NetworkError
 import com.touhidapps.network.ResultNet
 
 interface FlowerListRepository {
-    suspend fun getFlowers(): ResultNet<com.touhidapps.flowers.domain.model.FlowersModel, NetworkError>
+    suspend fun getFlowers(): ResultNet<FlowersModel, NetworkError>
 
-    fun getFlowerById(id: Int): com.touhidapps.flowers.domain.model.FlowerModel?
-
+    /** From the cache when possible, otherwise loads the list. */
+    suspend fun getFlowerById(id: Int): ResultNet<FlowerModel, NetworkError>
 }

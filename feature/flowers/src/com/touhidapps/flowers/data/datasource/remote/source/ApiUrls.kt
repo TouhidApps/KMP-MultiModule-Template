@@ -1,7 +1,9 @@
 package com.touhidapps.flowers.data.datasource.remote.source
 
+/**
+ * Endpoint paths for this feature. Relative, with no leading "/", so a
+ * path-based UAT base URL (https://abc.com/uat/) keeps its prefix.
+ */
 object ApiUrls {
-    const val V1 = "/api/demo"
-
-    const val FLOWER = "$V1/jsondemoapi.php?option=2"
+    const val FLOWERS = "api/demo/jsondemoapi.php"
 }

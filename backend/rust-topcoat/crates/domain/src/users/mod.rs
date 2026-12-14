@@ -1,0 +1,9 @@
+//! The KMP app's end users, as managed from the admin panel.
+
+mod model;
+mod repository;
+mod service;
+
+pub use model::{AppUser, UserFilter, UserStats, UserStatus};
+pub use repository::UserRepository;
+pub use service::UsersService;

@@ -1,8 +1,4 @@
 package com.touhidapps.language.presentation
 
-
-
-sealed interface LanguageActions { // HomeEffects
-    data class ShowSnackbar(val message: String) : LanguageActions
-
-}
+/** One-off effects (navigation, snackbars). None yet; add them here. */
+sealed interface LanguageActions

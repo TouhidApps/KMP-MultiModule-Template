@@ -10,34 +10,18 @@ import com.touhidapps.flowers.presentation.flowerList.FlowerListScreen
 import com.touhidapps.flowers.presentation.flowerList.FlowerListViewModel
 import com.touhidapps.ui.nav.Route
 import com.touhidapps.ui.nav.TwoPaneScene
+import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
-import org.koin.mp.KoinPlatform.getKoin
-
 
 fun EntryProviderScope<NavKey>.flowersEntry() {
 
-    entry<Route.FlowerList>(
-        metadata = TwoPaneScene.twoPane()
-    ) { key ->
-
-        val contract: FlowerListContract = getKoin().get<FlowerListViewModel>(
-//            parameters = { parametersOf(key.data?.flowerRouteModel?.toDomainModel()) }
-        )
-
+    entry<Route.FlowerList>(metadata = TwoPaneScene.twoPane()) {
+        val contract: FlowerListContract = koinViewModel<FlowerListViewModel>()
         FlowerListScreen(contract)
-
     }
 
-    entry<Route.FlowerDetails>(
-        metadata = TwoPaneScene.twoPane()
-    ) { key ->
-
-        val contract: DetailsContract = getKoin().get<DetailsViewModel>(
-            parameters = { parametersOf(key.data?.flowerId) }
-        )
-
+    entry<Route.FlowerDetails>(metadata = TwoPaneScene.twoPane()) { key ->
+        val contract: DetailsContract = koinViewModel<DetailsViewModel> { parametersOf(key.flowerId) }
         DetailsScreen(contract)
-
     }
-
 }

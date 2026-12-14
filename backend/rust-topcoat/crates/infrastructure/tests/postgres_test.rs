@@ -1,0 +1,337 @@
+//! Repository tests against a real PostgreSQL.
+//!
+//! Each test gets a fresh database with all migrations applied
+//! (`#[sqlx::test]`). They need a server, so they are ignored by default:
+//!
+//! ```sh
+//! DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres \
+//!   cargo test -p app-infrastructure -- --include-ignored
+//! ```
+
+use app_core::pagination::PageRequest;
+use app_domain::{
+    app_status::{AppStatusRepository, Maintenance, Platform, ReleasePolicy},
+    audit::{AuditAction, AuditEntry, AuditFilter, AuditRepository},
+    auth::{
+        Admin, AdminRepository, AdminSession, AdminStatus, OneTimeToken, OneTimeTokenRepository,
+        SessionKey, SessionRepository, TokenPurpose,
+    },
+    shared::{AdminRole, Email},
+    users::{UserFilter, UserRepository, UserStatus},
+};
+use app_infrastructure::postgres::{
+    PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgOneTimeTokenRepository,
+    PgSessionRepository, PgUserRepository,
+};
+use chrono::{Duration, DurationRound, Utc};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+/// PostgreSQL stores microseconds; trim so round-trips compare equal.
+fn now() -> chrono::DateTime<Utc> {
+    Utc::now()
+        .duration_trunc(Duration::microseconds(1))
+        .unwrap()
+}
+
+fn admin(email: &str) -> Admin {
+    Admin {
+        id: Uuid::now_v7(),
+        email: Email::parse(email).unwrap(),
+        name: "Owner".into(),
+        role: AdminRole::Admin,
+        status: AdminStatus::Active,
+        created_at: now(),
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn admin_status_password_and_listing(pool: PgPool) {
+    let admins = PgAdminRepository::new(pool.clone());
+    let sessions = PgSessionRepository::new(pool);
+    let owner = admin("owner@example.com");
+    let mut pending = admin("new@example.com");
+    pending.status = AdminStatus::Pending;
+    pending.created_at = owner.created_at + Duration::seconds(1);
+    admins.insert(&owner, "hash").await.unwrap();
+    admins.insert(&pending, "hash").await.unwrap();
+
+    assert_eq!(
+        admins
+            .count_with_status(AdminStatus::Pending)
+            .await
+            .unwrap(),
+        1
+    );
+    let page = admins.list(&PageRequest::default()).await.unwrap();
+    assert_eq!(page.items[0].id, pending.id, "newest first");
+
+    assert!(
+        admins
+            .set_status(pending.id, AdminStatus::Active)
+            .await
+            .unwrap()
+    );
+    assert!(
+        admins
+            .set_password_hash(owner.id, "new-hash")
+            .await
+            .unwrap()
+    );
+    let found = admins
+        .find_credentials(&owner.email)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.password_hash, "new-hash");
+
+    let key = SessionKey([5; 32]);
+    let session = AdminSession {
+        key,
+        admin_id: owner.id,
+        expires_at: now() + Duration::hours(1),
+    };
+    sessions.insert(&session).await.unwrap();
+    sessions.delete_for_admin(owner.id).await.unwrap();
+    assert_eq!(sessions.find(&key).await.unwrap(), None);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn one_time_tokens_are_single_use(pool: PgPool) {
+    let admins = PgAdminRepository::new(pool.clone());
+    let tokens = PgOneTimeTokenRepository::new(pool);
+    let owner = admin("owner@example.com");
+    admins.insert(&owner, "hash").await.unwrap();
+    let token = OneTimeToken {
+        id: Uuid::now_v7(),
+        admin_id: owner.id,
+        purpose: TokenPurpose::LoginCode,
+        hash: [9; 32],
+        expires_at: now() + Duration::minutes(10),
+        failed_attempts: 0,
+    };
+    tokens.insert(&token).await.unwrap();
+
+    tokens.record_failed_attempt(token.id).await.unwrap();
+    let active = tokens
+        .latest_active(owner.id, TokenPurpose::LoginCode, now())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(active.failed_attempts, 1);
+    let by_hash = tokens
+        .find_active_by_hash(TokenPurpose::LoginCode, &[9; 32], now())
+        .await
+        .unwrap();
+    assert_eq!(by_hash.map(|found| found.id), Some(token.id));
+
+    assert!(tokens.consume(token.id, now()).await.unwrap());
+    assert!(
+        !tokens.consume(token.id, now()).await.unwrap(),
+        "second use loses"
+    );
+    let none = tokens
+        .latest_active(owner.id, TokenPurpose::LoginCode, now())
+        .await
+        .unwrap();
+    assert_eq!(none, None);
+
+    let expired = OneTimeToken {
+        id: Uuid::now_v7(),
+        expires_at: now() - Duration::minutes(1),
+        ..token
+    };
+    tokens.insert(&expired).await.unwrap();
+    assert_eq!(tokens.delete_expired(now()).await.unwrap(), 1);
+}
+
+async fn insert_user(pool: &PgPool, email: &str, name: Option<&str>, minutes_ago: i64) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query("INSERT INTO app_users (id, email, name, created_at) VALUES ($1, $2, $3, $4)")
+        .bind(id)
+        .bind(email)
+        .bind(name)
+        .bind(now() - Duration::minutes(minutes_ago))
+        .execute(pool)
+        .await
+        .unwrap();
+    id
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn admins_and_sessions_round_trip(pool: PgPool) {
+    let admins = PgAdminRepository::new(pool.clone());
+    let sessions = PgSessionRepository::new(pool);
+    let owner = admin("owner@example.com");
+
+    admins.insert(&owner, "hash").await.unwrap();
+    let duplicate = admins
+        .insert(&admin("owner@example.com"), "hash")
+        .await
+        .unwrap_err();
+    assert_eq!(duplicate.code(), "conflict");
+
+    let found = admins
+        .find_credentials(&owner.email)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.admin, owner);
+    assert_eq!(found.password_hash, "hash");
+    assert_eq!(admins.count().await.unwrap(), 1);
+
+    let session = AdminSession {
+        key: SessionKey([1; 32]),
+        admin_id: owner.id,
+        expires_at: now() + Duration::hours(1),
+    };
+    sessions.insert(&session).await.unwrap();
+    assert_eq!(
+        sessions.find(&session.key).await.unwrap(),
+        Some(session.clone())
+    );
+
+    assert_eq!(
+        sessions
+            .delete_expired(now() + Duration::hours(2))
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(sessions.find(&session.key).await.unwrap(), None);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn users_search_filter_and_paginate(pool: PgPool) {
+    let users = PgUserRepository::new(pool.clone());
+    for index in 0..5 {
+        insert_user(&pool, &format!("user{index}@example.com"), None, index).await;
+    }
+    let grace = insert_user(&pool, "grace@navy.mil", Some("Grace Hopper"), 10).await;
+
+    let by_name = users
+        .list(
+            &UserFilter::new(Some("HOPPER"), None),
+            &PageRequest::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(by_name.items.len(), 1);
+
+    let wildcard = users
+        .list(&UserFilter::new(Some("%"), None), &PageRequest::default())
+        .await
+        .unwrap();
+    assert!(wildcard.items.is_empty(), "% is matched literally");
+
+    let first = users
+        .list(&UserFilter::default(), &PageRequest::first(4))
+        .await
+        .unwrap();
+    assert_eq!(first.items.len(), 4);
+    let next = PageRequest::from_query(Some(4), first.next_cursor.as_deref()).unwrap();
+    let second = users.list(&UserFilter::default(), &next).await.unwrap();
+    assert_eq!(second.items.len(), 2);
+    assert_eq!(second.next_cursor, None);
+    assert_eq!(second.items.last().unwrap().id, grace, "oldest last");
+
+    assert!(
+        users
+            .set_status(grace, UserStatus::Suspended)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !users
+            .set_status(Uuid::now_v7(), UserStatus::Suspended)
+            .await
+            .unwrap()
+    );
+    let suspended = users
+        .list(
+            &UserFilter::new(None, Some(UserStatus::Suspended)),
+            &PageRequest::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(suspended.items.len(), 1);
+
+    let stats = users.stats().await.unwrap();
+    assert_eq!((stats.total, stats.active, stats.suspended), (6, 5, 1));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn audit_log_is_append_only(pool: PgPool) {
+    let audit = PgAuditRepository::new(pool.clone());
+    let entry = AuditEntry {
+        id: Uuid::now_v7(),
+        actor_admin_id: Uuid::now_v7(),
+        actor_email: "owner@example.com".into(),
+        action: AuditAction::UserSuspended,
+        target: Some("user:1".into()),
+        created_at: now(),
+    };
+    audit.insert(&entry).await.unwrap();
+
+    let filter = AuditFilter {
+        action: Some(AuditAction::UserSuspended),
+    };
+    let page = audit.list(&filter, &PageRequest::default()).await.unwrap();
+    assert_eq!(page.items, vec![entry]);
+
+    let update = sqlx::query("UPDATE audit_logs SET target = NULL")
+        .execute(&pool)
+        .await;
+    let delete = sqlx::query("DELETE FROM audit_logs").execute(&pool).await;
+    assert!(
+        update.is_err() && delete.is_err(),
+        "audit rows cannot change"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn app_status_upserts_policies_and_maintenance(pool: PgPool) {
+    let repository = PgAppStatusRepository::new(pool);
+    assert_eq!(
+        repository.maintenance().await.unwrap(),
+        Maintenance::default()
+    );
+    assert_eq!(repository.release_policies().await.unwrap(), Vec::new());
+
+    let mut policy = ReleasePolicy {
+        platform: Platform::Ios,
+        latest_version: "1.2.0".into(),
+        latest_build: 15,
+        min_supported_build: 10,
+        store_url: "https://apps.apple.com/app/id1".into(),
+        soft_update_enabled: true,
+        remind_after_hours: 24,
+        message: None,
+        updated_at: now(),
+    };
+    repository.save_release_policy(&policy).await.unwrap();
+    policy.latest_build = 16;
+    repository.save_release_policy(&policy).await.unwrap();
+    assert_eq!(
+        repository.release_policy(Platform::Ios).await.unwrap(),
+        Some(policy)
+    );
+    assert_eq!(
+        repository.release_policy(Platform::Android).await.unwrap(),
+        None
+    );
+
+    let maintenance = Maintenance {
+        enabled: true,
+        message: Some("Back soon".into()),
+        started_at: Some(now()),
+    };
+    repository.save_maintenance(&maintenance).await.unwrap();
+    assert_eq!(repository.maintenance().await.unwrap(), maintenance);
+}

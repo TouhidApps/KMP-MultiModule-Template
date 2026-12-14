@@ -2,8 +2,8 @@ product:
   type: kmp/lib
   platforms: [ jvm, android, iosArm64, iosSimulatorArm64, wasmJs ]
 
-# Ported from the old app's feature/flowers: a full data/domain/presentation
-# stack (remote list + details) wired through core/network's ResultNet.
+# The reference feature: data/domain/presentation layers, MVI contract,
+# remote list + details through core/network's ResultNet, with tests.
 dependencies:
   - //core/common
   - //core/ui
@@ -26,6 +26,11 @@ dependencies:
   - $libs.coil.compose
   - $libs.coil.network.ktor3
 
+test-dependencies:
+  - $libs.kotlinx.coroutines.test
+  - $libs.ktor.client.mock
+  - $libs.turbine
+
 dependencies@android:
   - $compose.uiTooling
 
@@ -38,6 +43,3 @@ settings:
   kotlin:
     serialization:
       enabled: true
-    # FlowerListViewModel exposes its StateFlow/SharedFlow through explicit
-    # backing fields so *Contract sees only the read-only type.
-    freeCompilerArgs: [ -XXLanguage:+ExplicitBackingFields, -Xskip-prerelease-check ]

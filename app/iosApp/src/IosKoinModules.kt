@@ -9,7 +9,7 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 
 /**
- * Bindings that need an iOS-only API, so they can't live in [appModule].
+ * Bindings that need an iOS-only API, so they can't live in [appModules].
  * Combined with it in [ViewController].
  */
 val iosKoinModule: Module = module {

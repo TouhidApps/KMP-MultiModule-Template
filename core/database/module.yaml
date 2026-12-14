@@ -15,7 +15,7 @@ settings:
   kotlin:
     ksp:
       processors:
-        - androidx.room:room-compiler:2.8.4
+        - androidx.room:room-compiler:2.8.5
       processorOptions:
         room.schemaLocation: ./schemas
         room.generateKotlin: "true"

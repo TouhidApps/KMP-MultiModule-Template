@@ -1,0 +1,57 @@
+//! PostgreSQL repositories. Queries are checked at runtime (`sqlx::query_as`),
+//! so building the project never needs a live database.
+
+mod admins;
+mod app_status;
+mod audit;
+mod sessions;
+mod tokens;
+mod users;
+
+pub use admins::PgAdminRepository;
+pub use app_status::PgAppStatusRepository;
+pub use audit::PgAuditRepository;
+pub use sessions::PgSessionRepository;
+pub use tokens::PgOneTimeTokenRepository;
+pub use users::PgUserRepository;
+
+use app_core::error::AppError;
+
+/// Maps a driver error to the domain error. Unique violations become `conflict`;
+/// everything else is logged by the caller as `internal`.
+fn db_error(error: sqlx::Error) -> AppError {
+    if let sqlx::Error::Database(db) = &error
+        && db.is_unique_violation()
+    {
+        return AppError::Conflict("This record already exists.".into());
+    }
+    AppError::internal(error)
+}
+
+/// Converts a stored INTEGER to the domain's unsigned value.
+fn to_u32(value: i32, column: &str) -> Result<u32, AppError> {
+    u32::try_from(value).map_err(|_| AppError::internal(format!("negative value in `{column}`")))
+}
+
+fn to_i32(value: u32, field: &str) -> Result<i32, AppError> {
+    i32::try_from(value).map_err(|_| AppError::field(field, "The number is too large."))
+}
+
+/// Escapes `%`, `_` and `\` so user text is matched literally by `ILIKE`.
+fn like_pattern(text: &str) -> String {
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::like_pattern;
+
+    #[test]
+    fn like_pattern_escapes_wildcards() {
+        assert_eq!(like_pattern("50%_off"), "%50\\%\\_off%");
+    }
+}

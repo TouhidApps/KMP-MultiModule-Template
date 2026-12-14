@@ -1,0 +1,199 @@
+//! Test harness: the real router, in-memory repositories, no network and no
+//! database. Each test builds its own [`TestApp`], so tests never share state.
+
+#![allow(dead_code)]
+
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
+use app_core::config::{AppEnv, Secret, SeedAdmin};
+use app_domain::{
+    auth::{Admin, AdminRepository, AdminStatus, PasswordHasher},
+    shared::{AdminRole, Email},
+    testing::InMemory,
+};
+use app_web::{
+    AppState, router,
+    state::{Features, HealthCheck},
+};
+use async_trait::async_trait;
+use http::{HeaderMap, Method, Request, StatusCode, header};
+use topcoat::router::{Body, Router, to_bytes};
+use uuid::Uuid;
+
+pub const ADMIN_EMAIL: &str = "owner@example.com";
+pub const VIEWER_EMAIL: &str = "viewer@example.com";
+pub const PASSWORD: &str = "correct horse battery staple";
+
+#[derive(Default)]
+pub struct FakeHealth(pub AtomicBool);
+
+#[async_trait]
+impl HealthCheck for FakeHealth {
+    async fn is_healthy(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+pub struct TestApp {
+    pub router: Router,
+    pub fakes: InMemory,
+    pub health: Arc<FakeHealth>,
+}
+
+pub struct TestResponse {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    pub body: String,
+}
+
+impl TestResponse {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name).and_then(|value| value.to_str().ok())
+    }
+
+    /// The `name=value` part of the session cookie, ready to send back.
+    pub fn session_cookie(&self) -> Option<String> {
+        self.headers
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .find(|cookie| cookie.contains("session"))
+            .and_then(|cookie| cookie.split(';').next())
+            .map(str::to_owned)
+    }
+
+    pub fn json(&self) -> serde_json::Value {
+        serde_json::from_str(&self.body).expect("response is JSON")
+    }
+}
+
+impl TestApp {
+    pub async fn new() -> Self {
+        Self::with(InMemory::new()).await
+    }
+
+    pub async fn without_registration() -> Self {
+        Self::with(InMemory::new().with_registration(false)).await
+    }
+
+    async fn with(mut fakes: InMemory) -> Self {
+        fakes.site.app_name = "Acme".into();
+        let health = Arc::new(FakeHealth(AtomicBool::new(true)));
+        let features = Features {
+            users: Arc::new(fakes.users_service()),
+            app_status: Arc::new(fakes.app_status_service()),
+            health: health.clone(),
+        };
+        let state = AppState::new(AppEnv::Uat, fakes.auth_deps(), features).expect("state");
+        state
+            .auth
+            .ensure_seed_admin(&SeedAdmin {
+                email: ADMIN_EMAIL.into(),
+                password: Secret::new(PASSWORD),
+            })
+            .await
+            .expect("seed admin");
+
+        Self {
+            router: router(state),
+            fakes,
+            health,
+        }
+    }
+
+    pub async fn add_viewer(&self) {
+        let viewer = Admin {
+            id: Uuid::now_v7(),
+            email: Email::parse(VIEWER_EMAIL).unwrap(),
+            name: "Viewer".into(),
+            role: AdminRole::Viewer,
+            status: AdminStatus::Active,
+            created_at: chrono::Utc::now(),
+        };
+        let hash = self.fakes.hasher.hash(PASSWORD).unwrap();
+        self.fakes.admins.insert(&viewer, &hash).await.unwrap();
+    }
+
+    pub async fn send(&self, request: Request<Body>) -> TestResponse {
+        let response = self.router.handle(request).await;
+        let (parts, body) = response.into_parts();
+        let bytes = to_bytes(body, usize::MAX).await.expect("read body");
+        TestResponse {
+            status: parts.status,
+            headers: parts.headers,
+            body: String::from_utf8_lossy(&bytes).into_owned(),
+        }
+    }
+
+    pub async fn get(&self, uri: &str, cookie: Option<&str>) -> TestResponse {
+        self.send(request(Method::GET, uri, cookie, false, None))
+            .await
+    }
+
+    pub async fn htmx_get(&self, uri: &str, cookie: Option<&str>) -> TestResponse {
+        self.send(request(Method::GET, uri, cookie, true, None))
+            .await
+    }
+
+    pub async fn post_form(
+        &self,
+        uri: &str,
+        form: &str,
+        cookie: Option<&str>,
+        htmx: bool,
+    ) -> TestResponse {
+        self.send(request(Method::POST, uri, cookie, htmx, Some(form)))
+            .await
+    }
+
+    /// Signs in and returns the session cookie.
+    pub async fn sign_in_as(&self, email: &str) -> String {
+        let form = format!(
+            "email={}&password={}",
+            email.replace('@', "%40"),
+            PASSWORD.replace(' ', "+")
+        );
+        let response = self.post_form("/auth/login", &form, None, false).await;
+        assert_eq!(
+            response.status,
+            StatusCode::SEE_OTHER,
+            "sign-in failed: {}",
+            response.body
+        );
+        response.session_cookie().expect("a session cookie is set")
+    }
+
+    pub async fn sign_in(&self) -> String {
+        self.sign_in_as(ADMIN_EMAIL).await
+    }
+}
+
+fn request(
+    method: Method,
+    uri: &str,
+    cookie: Option<&str>,
+    htmx: bool,
+    form: Option<&str>,
+) -> Request<Body> {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(format!("http://localhost{uri}"))
+        .header(header::HOST, "localhost");
+    if let Some(cookie) = cookie {
+        builder = builder.header(header::COOKIE, cookie);
+    }
+    if htmx {
+        builder = builder.header("HX-Request", "true");
+    }
+    let body = match form {
+        Some(form) => {
+            builder = builder.header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+            Body::from(form.to_owned())
+        }
+        None => Body::empty(),
+    };
+    builder.body(body).expect("valid request")
+}

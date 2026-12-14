@@ -31,81 +31,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-//import com.touhidapps.home.domain.model.FlowerModel
-//import com.touhidapps.home.domain.model.FlowersModel
 import com.touhidapps.ui.customUI.ErrorMessageWithIcon
 import com.touhidapps.ui.customUI.MyAsyncImage
 import com.touhidapps.ui.customUI.ProgressUi
 import com.touhidapps.ui.nav.Route
-//import com.touhidapps.ui.nav.mapper.toRouteModel
 import com.touhidapps.ui.rememberScreenEnv
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-//    commonContract: CommonContract = koinViewModel<CommonViewModel>(),
     contract: HomeContract
 ) {
-
     val env = rememberScreenEnv()
 
-
-    val state by contract.state.collectAsStateWithLifecycle() // collectAsState() for reactive recomposition.
-
-    // The dialog is purely a UI concern.
-    // It doesn’t belong to your domain/business logic — the user can cancel anytime without affecting data.
-    // so no need to keep it in state
-//    var showDeleteDialog by remember { mutableStateOf<Transaction?>(null) }
-
-//    var showDatePicker by remember { mutableStateOf(false) }
-
-//    val todayEndMillis by remember { mutableStateOf(endOfTodayMillis()) }
-
-//    val datePickerState = rememberDatePickerState(
-//        initialSelectedDateMillis = todayEndMillis, // or todayStart depending on UX
-//        selectableDates = object : SelectableDates {
-//            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
-//                // Allow today and past days only
-//                return utcTimeMillis <= todayEndMillis
-//            }
-//        }
-//    )
-
-    LaunchedEffect(Unit) {
-
-        // Set default date once
-//        homeContract.onEvent(HomeEvents.ChangeDate(endOfTodayMillis()))
-
-        // Collect upsert
-        launch {
-//            homeContract.state
-//                .distinctUntilChangedBy { it.selectedDate } // to avoid multiple calls when isLoading is false multiple times.
-//                .map { it.selectedDate }
-//                .collect { selectedDate ->
-//
-//                    datePickerState.selectedDateMillis = selectedDate
-//                    datePickerState.displayMode = DisplayMode.Picker // to show current selected date page
-//
-//                }
-        }
-
-        launch {
-            contract.actions.collect { action ->
-                when (action) {
-                    is HomeActions.ShowSnackbar -> {
-
-
-
-                        // forward to common VM
-//                        commonContract.onEvent(CommonEvents.ShowSnackbar(action.message))
-                    }
-                }
+    LaunchedEffect(contract) {
+        contract.actions.collect { action ->
+            when (action) {
+                HomeActions.OpenFlowers -> env.navigate(Route.FlowerList)
             }
         }
-
     }
 
     Column(
@@ -113,24 +59,16 @@ fun HomeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-
         Spacer(modifier = Modifier.height(15.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center
         ) {
-            Button(onClick = {
-              //  contract.onEvent(HomeEvents.GoToFlowers)
-                env.navigate(Route.FlowerList)
-            }) {
+            Button(onClick = { contract.onEvent(HomeEvents.OpenFlowersClicked) }) {
                 Text(env.strings.loadFlowers)
             }
         }
 
-        ErrorMessageWithIcon(state.errorMsg)
-
     }
-
 }
-

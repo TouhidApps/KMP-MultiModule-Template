@@ -1,0 +1,72 @@
+# Rust + Topcoat backend template.
+#
+# Layers are separate crates so the compiler enforces the dependency rule:
+#
+#   web  ──▶ infrastructure ──▶ domain ──▶ core
+#     └──────────────────────────▶ domain
+#
+# - core:           shared kernel (config, errors, pagination). No I/O, no HTML.
+# - domain:         business rules per feature (models, repository traits, services). No SQL, no HTML.
+# - infrastructure: PostgreSQL repositories (SQLx), Argon2 hashing, tracing.
+# - web:            Topcoat app (admin pages, htmx fragments, JSON API) and the server binary.
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/domain", "crates/infrastructure", "crates/web"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+# Internal crates
+app-core = { path = "crates/core" }
+app-domain = { path = "crates/domain" }
+app-infrastructure = { path = "crates/infrastructure" }
+
+# Web framework
+topcoat = { version = "0.12.1", default-features = false }
+
+# Async + data
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
+async-trait = "0.1"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "chrono", "uuid"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
+base64 = "0.22"
+getrandom = "0.4"
+# SMTP over rustls (no OpenSSL), async on tokio.
+lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "pool", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
+thiserror = "2"
+
+# Security
+argon2 = "0.6"
+
+# Observability
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# Build + test
+sha2 = "0.10"
+http = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+# Keep the default `panic = "unwind"`: Topcoat turns a panicking request into a 500
+# instead of taking the whole server down.

@@ -1,67 +1,22 @@
 package com.touhidapps.flowers.data.mapper
 
+import com.touhidapps.flowers.data.datasource.remote.dto.FlowerDto
 import com.touhidapps.flowers.data.datasource.remote.dto.FlowersDto
-import com.touhidapps.flowers.data.datasource.remote.dto.MyJsonObject
 import com.touhidapps.flowers.domain.model.FlowerModel
 import com.touhidapps.flowers.domain.model.FlowersModel
-import com.touhidapps.flowers.domain.model.ImgData
 
-
-// datasource/mapper/NoticeMapper.kt
 fun FlowersDto.toDomain(): FlowersModel =
-    FlowersModel(
+    FlowersModel(flowers = myJsonObject.mapNotNull { it.toDomainOrNull() })
 
-        flowers = myJsonObject.map {
-            FlowerModel(
-                id = it.id,
-                isActive = it.isActive,
-                name = it.name,
-                details = it.details,
-                imgData = ImgData(
-                    fileName = it.imgData?.fileName,
-                    baseUrl = it.imgData?.baseUrl,
-                ),
-                attributes = it.attributes,
-            )
-        }
-
+/** An item without an id can't be opened, so it is dropped. */
+private fun FlowerDto.toDomainOrNull(): FlowerModel? {
+    val id = id ?: return null
+    return FlowerModel(
+        id = id,
+        isActive = isActive ?: false,
+        name = name.orEmpty(),
+        details = details.orEmpty(),
+        imageUrl = listOfNotNull(imgData?.baseUrl, imgData?.fileName).joinToString(""),
+        attributes = attributes.orEmpty(),
     )
-
-//Use Entity for Local DB, Dto for network. for postfix and also for mapping toDto/toEntity
-fun FlowersModel.toDto(): FlowersDto {
-
-    return FlowersDto(
-        myJsonObject = flowers.map {
-            MyJsonObject(
-                id = it.id,
-                isActive = it.isActive,
-                name = it.name,
-                details = it.details,
-                imgData = com.touhidapps.flowers.data.datasource.remote.dto.ImgData(
-                    fileName = it.imgData?.fileName,
-                    baseUrl = it.imgData?.baseUrl,
-                ),
-                attributes = it.attributes.orEmpty(),
-            )
-        }
-    )
-
 }
-
-/**
- * Example: For local db
- */
-//fun SummaryEntity.toDomain(): Summary = Summary(
-//    totalIncome = totalIncome,
-//    totalExpense = totalExpense,
-//    balance = balance
-//)
-//
-////Use Entity for DB, Dto for network. for postfix and also for mapping toDto/toEntity
-//fun Summary.toEntity(): SummaryEntity {
-//    return SummaryEntity(
-//        totalIncome = totalIncome,
-//        totalExpense = totalExpense,
-//        balance = balance
-//    )
-//}

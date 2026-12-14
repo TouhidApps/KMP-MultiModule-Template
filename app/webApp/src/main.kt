@@ -9,7 +9,7 @@ fun main() {
     // main() runs exactly once on web, so unlike iOS's ComposeUIViewController
     // (which can re-enter), Koin can start unconditionally, before any UI runs.
     startKoin {
-        modules(webKoinModule, appModule)
+        modules(listOf(webKoinModule) + appModules)
     }
 
     ComposeViewport {

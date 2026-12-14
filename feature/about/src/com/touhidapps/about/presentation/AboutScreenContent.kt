@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -20,10 +19,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import com.touhidapps.about.AboutRouteParams
 import com.touhidapps.common.constants.Const.ContactUs
@@ -32,12 +34,9 @@ import com.touhidapps.common.constants.Const.License
 import com.touhidapps.common.constants.Const.Tech
 import com.touhidapps.ui.customUI.MyAlertDialog
 import com.touhidapps.ui.rememberScreenEnv
-import org.jetbrains.compose.resources.stringResource
-
 
 @Composable
 fun AboutScreenContent(paramText: String = "") {
-
     val env = rememberScreenEnv()
 
     var showDialog by remember { mutableStateOf(false) }
@@ -58,31 +57,27 @@ fun AboutScreenContent(paramText: String = "") {
     Column(
         modifier = Modifier.fillMaxSize().padding(8.dp)
     ) {
-
         val txt1 = "https://github.com"
-        val txtTag = "CLICKABLE"
         val siteLink = "https://github.com"
         val annotatedText = buildAnnotatedString {
-
             if (mText.contains(txt1)) {
                 val t1 = mText.split(txt1)
                 val t2 = t1.first()
                 val t3 = t1.last()
                 append(t2)
 
-                pushStringAnnotation(tag = txtTag, annotation = siteLink)
-                withStyle(style = SpanStyle(color = Color.Blue, textDecoration = TextDecoration.Underline)) {
-                    append(txt1)
-                }
-                pop()
+                // Links ask before leaving the app.
+                val link = LinkAnnotation.Clickable(
+                    tag = siteLink,
+                    styles = TextLinkStyles(SpanStyle(color = Color.Blue, textDecoration = TextDecoration.Underline)),
+                ) { showDialog = true }
+                withLink(link) { append(txt1) }
 
                 append(t3)
             } else {
                 append(mText)
             }
-
         }
-
 
         Box(
             modifier = Modifier
@@ -102,25 +97,10 @@ fun AboutScreenContent(paramText: String = "") {
                 )
                 .verticalScroll(state = rememberScrollState())
         ) {
-            ClickableText(
-                text = annotatedText,
-                modifier = Modifier.padding(10.dp),
-                onClick = { offset ->
-                    annotatedText.getStringAnnotations(tag = txtTag, start = offset, end = offset)
-                        .firstOrNull()?.let { annotation ->
-                            // Handle the click, e.g., open a URL or perform an action
-                            println("Clicked on: ${annotation.item}")
-
-                            showDialog = true
-
-                        }
-                }
-            )
+            Text(text = annotatedText, modifier = Modifier.padding(10.dp))
         }
 
-
         if (showDialog) {
-
             MyAlertDialog(
                 title = env.strings.alert,
                 desc = env.strings.thisWillOpenBrowserLink,
@@ -136,14 +116,6 @@ fun AboutScreenContent(paramText: String = "") {
                     uriHandler.openUri(siteLink)
                 }
             )
-
         } // if showDialog
-
-
     }
-
-
-
-
-
 }

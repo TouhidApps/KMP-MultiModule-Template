@@ -20,7 +20,7 @@ fun ViewController() = ComposeUIViewController {
         val alreadyExists = KoinPlatformTools.defaultContext().getOrNull() != null
         if (!alreadyExists) {
             startKoin {
-                modules(iosKoinModule, appModule)
+                modules(listOf(iosKoinModule) + appModules)
             }
         }
         isKoinInitialized = true

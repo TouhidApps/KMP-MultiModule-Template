@@ -20,6 +20,7 @@ dependencies:
   - $libs.androidx.lifecycle.runtime.compose
   - $libs.kotlinx.coroutines.core
   - $libs.koin.core
+  - $libs.koin.compose.viewmodel
 
 dependencies@android:
   - $compose.uiTooling
@@ -27,7 +28,3 @@ dependencies@android:
 settings:
   compose:
     enabled: true
-    resources:
-      # Must be unique across every module that enables Compose resources.
-      packageName: com.touhidapps.kmp.feature.alertwelcome.resources
-      exposedAccessors: true

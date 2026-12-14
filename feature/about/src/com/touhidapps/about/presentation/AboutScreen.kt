@@ -1,6 +1,5 @@
 package com.touhidapps.about.presentation
 
-
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,11 +45,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.touhidapps.about.AboutRouteParams
 import com.touhidapps.about.presentation.AboutActions
 import com.touhidapps.about.presentation.AboutContract
-import com.touhidapps.common.constants.Const.AppName
-import com.touhidapps.common.constants.Const.AppSlogan
 import com.touhidapps.common.constants.Const.Copyright
 import com.touhidapps.common.constants.Const.Disclaimer
-import com.touhidapps.common.constants.Const.PrivacyPolicyUrl
+import com.touhidapps.common.constants.Const.PRIVACY_POLICY_PATH
+import com.touhidapps.ui.env.LocalAppEnvironment
+import com.touhidapps.ui.customUI.AppVersionText
 import com.touhidapps.ui.customUI.MyAlertDialog
 import com.touhidapps.ui.nav.Route
 import com.touhidapps.ui.rememberScreenEnv
@@ -63,70 +62,13 @@ import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun AboutScreen(
-    //    commonContract: CommonContract = koinViewModel<CommonViewModel>(),
     contract: AboutContract
 ) {
-
-
     val env = rememberScreenEnv()
 
 
-    val state by contract.state.collectAsStateWithLifecycle() // collectAsState() for reactive recomposition.
-
-    // The dialog is purely a UI concern.
-    // It doesn’t belong to your domain/business logic — the user can cancel anytime without affecting data.
-    // so no need to keep it in state
-//    var showDeleteDialog by remember { mutableStateOf<Transaction?>(null) }
-
-//    var showDatePicker by remember { mutableStateOf(false) }
-
-//    val todayEndMillis by remember { mutableStateOf(endOfTodayMillis()) }
-
-//    val datePickerState = rememberDatePickerState(
-//        initialSelectedDateMillis = todayEndMillis, // or todayStart depending on UX
-//        selectableDates = object : SelectableDates {
-//            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
-//                // Allow today and past days only
-//                return utcTimeMillis <= todayEndMillis
-//            }
-//        }
-//    )
-
-    LaunchedEffect(Unit) {
-
-        // Set default date once
-//        homeContract.onEvent(HomeEvents.ChangeDate(endOfTodayMillis()))
-
-        // Collect upsert
-        launch {
-//            homeContract.state
-//                .distinctUntilChangedBy { it.selectedDate } // to avoid multiple calls when isLoading is false multiple times.
-//                .map { it.selectedDate }
-//                .collect { selectedDate ->
-//
-//                    datePickerState.selectedDateMillis = selectedDate
-//                    datePickerState.displayMode = DisplayMode.Picker // to show current selected date page
-//
-//                }
-        }
-
-        launch {
-            contract.actions.collect { action ->
-                when (action) {
-                    is AboutActions.ShowSnackbar -> {
-
-
-
-                        // forward to common VM
-//                        commonContract.onEvent(CommonEvents.ShowSnackbar(action.message))
-                    }
-                }
-            }
-        }
-
-    }
-
     val uriHandler = LocalUriHandler.current
+    val privacyPolicyUrl = LocalAppEnvironment.current.webUrl + PRIVACY_POLICY_PATH
     var showDialog by remember { mutableStateOf(false) }
 
     Box(
@@ -151,7 +93,6 @@ fun AboutScreen(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-
             Spacer(
                 modifier = Modifier.height(35.dp)
             )
@@ -160,9 +101,7 @@ fun AboutScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-
                 if (showDialog) {
-//                    uriHandler.openUri(PrivacyPolicyUrl)
                     MyAlertDialog(
                         title = env.strings.alert,
                         desc = env.strings.thisWillOpenBrowserLink,
@@ -175,7 +114,7 @@ fun AboutScreen(
                         },
                         onOk = {
                             showDialog = false
-                            uriHandler.openUri(PrivacyPolicyUrl)
+                            uriHandler.openUri(privacyPolicyUrl)
                         }
                     )
                 } // if showDialog
@@ -187,15 +126,10 @@ fun AboutScreen(
                         .background(Color.Black.copy(alpha = 0.7F))
                         .padding(10.dp)
                         .clickable {
-
                               showDialog = true
-
-//                            uriHandler.openUri(PrivacyPolicyUrl) // If no alert need
-
                         },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
                     Icon(
                         imageVector = Icons.Filled.Info,
                         tint = Color.White,
@@ -211,7 +145,6 @@ fun AboutScreen(
                             fontFamily = myFontFamily()
                         )
                     )
-
                 }
 
                 Spacer(
@@ -225,15 +158,12 @@ fun AboutScreen(
                         .background(Color.Black.copy(alpha = 0.7F))
                         .padding(10.dp)
                         .clickable {
-
                             val data = Route.AboutNext.Data(title = env.strings.thirdPartyLicense, aboutType = AboutRouteParams.LICENSE)
 
                             env.navigate(Route.AboutNext(data))
-
                         },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
                     Icon(
                         imageVector = Icons.Filled.Info,
                         tint = Color.White,
@@ -249,7 +179,6 @@ fun AboutScreen(
                             fontFamily = myFontFamily()
                         )
                     )
-
                 }
 
                 Spacer(
@@ -263,14 +192,11 @@ fun AboutScreen(
                         .background(Color.Black.copy(alpha = 0.7F))
                         .padding(10.dp)
                         .clickable {
-
                             val data = Route.AboutNext.Data(title = env.strings.prominentDisclosure, aboutType = AboutRouteParams.DISCLOSURE)
                             env.navigate(Route.AboutNext(data))
-
                         },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
                     Icon(
                         imageVector = Icons.Filled.Info,
                         tint = Color.White,
@@ -286,7 +212,6 @@ fun AboutScreen(
                             fontFamily = myFontFamily()
                         )
                     )
-
                 }
                 Spacer(
                     modifier = Modifier.height(5.dp)
@@ -299,14 +224,11 @@ fun AboutScreen(
                         .background(Color.Black.copy(alpha = 0.7F))
                         .padding(10.dp)
                         .clickable {
-
                             val data = Route.AboutNext.Data(title = env.strings.engineeringTools, aboutType = AboutRouteParams.TOOLS)
                             env.navigate(Route.AboutNext(data))
-
                         },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
                     Icon(
                         imageVector = Icons.Filled.Info,
                         tint = Color.White,
@@ -322,7 +244,6 @@ fun AboutScreen(
                             fontFamily = myFontFamily()
                         )
                     )
-
                 }
                 Spacer(
                     modifier = Modifier.height(5.dp)
@@ -335,14 +256,11 @@ fun AboutScreen(
                         .background(Color.Black.copy(alpha = 0.7F))
                         .padding(10.dp)
                         .clickable {
-
                             val data = Route.AboutNext.Data(title = env.strings.contactUs, aboutType = AboutRouteParams.CONTACT_US)
                             env.navigate(Route.AboutNext(data))
-
                         },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
                     Icon(
                         imageVector = Icons.Filled.Info,
                         tint = Color.White,
@@ -358,7 +276,6 @@ fun AboutScreen(
                             fontFamily = myFontFamily()
                         )
                     )
-
                 }
 
                 Spacer(
@@ -386,7 +303,7 @@ fun AboutScreen(
                 )
 
                 Text(
-                    text = AppName,
+                    text = env.strings.appName,
                     style = TextStyle(
                         color = Color.White,
                         shadow = Shadow(
@@ -399,7 +316,7 @@ fun AboutScreen(
                 )
 
                 Text(
-                    text = AppSlogan,
+                    text = env.strings.appSlogan,
                     style = TextStyle(
                         color = Color.LightGray,
                         shadow = Shadow(
@@ -450,15 +367,8 @@ fun AboutScreen(
                     )
                 )
 
-                Spacer(
-                    modifier = Modifier.height(5.dp)
-                )
-
+                AppVersionText(modifier = Modifier.padding(top = 5.dp))
             }
-
         }
-
     } // root box
-
-
 }

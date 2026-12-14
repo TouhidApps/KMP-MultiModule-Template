@@ -10,7 +10,7 @@ import org.koin.dsl.module
 
 /**
  * Bindings that need a desktop (JVM)-only API, so they can't live in
- * [appModule]. Combined with it in `main()`.
+ * [appModules]. Combined with it in `main()`.
  */
 val desktopKoinModule: Module = module {
     single<AppDatabase> { buildDatabase(jvmDatabaseBuilder()) }

@@ -3,45 +3,25 @@ package com.touhidapps.flowers.di
 import com.touhidapps.flowers.data.datasource.remote.api.FlowerListApi
 import com.touhidapps.flowers.data.datasource.remote.source.FlowerListSource
 import com.touhidapps.flowers.data.repository.FlowerListRepositoryImpl
-import com.touhidapps.flowers.presentation.flowerDetails.DetailsContract
-import com.touhidapps.flowers.presentation.flowerDetails.DetailsViewModel
 import com.touhidapps.flowers.domain.repository.FlowerListRepository
-import com.touhidapps.flowers.domain.usecase.FlowerListUseCase
 import com.touhidapps.flowers.domain.usecase.GetFlowerByIdUseCase
-import com.touhidapps.flowers.presentation.flowerList.FlowerListContract
+import com.touhidapps.flowers.domain.usecase.GetFlowersUseCase
+import com.touhidapps.flowers.presentation.flowerDetails.DetailsViewModel
 import com.touhidapps.flowers.presentation.flowerList.FlowerListViewModel
 import org.koin.core.module.Module
+import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
-
 val flowersModule: Module = module {
+    // data
+    factory<FlowerListApi> { FlowerListSource(get()) }
+    single<FlowerListRepository> { FlowerListRepositoryImpl(get()) } // shared cache for list + details
 
-    factory<FlowerListApi> {
-        FlowerListSource(
-            get()
-        )
-    }
-    single<FlowerListRepository> {
-        FlowerListRepositoryImpl(
-            get()
-        )
-    } // we need repository in 2 pages so use single to share data
-    factory { FlowerListUseCase(get()) }
-
-//    factory { (flower: FlowerModel?) ->
-//        DetailsViewModel(flower)
-//    }
-//    factory<DetailsContract> { get<DetailsViewModel>() }
-
-//    factory { DetailsViewModel() }
-//    factory<DetailsContract> { get<DetailsViewModel>() } // while using no need koinViewModel<TransactionViewModel>() only use get()
-
-    factory { FlowerListViewModel(get()) }
-    factory<FlowerListContract> { get<FlowerListViewModel>() }
-
-    // Detail
+    // domain
+    factory { GetFlowersUseCase(get()) }
     factory { GetFlowerByIdUseCase(get()) }
-    factory { DetailsViewModel(flowerId = get(), getFlowerByIdUseCase = get()) }
-    factory< DetailsContract> { get<DetailsViewModel>() }
 
+    // presentation: viewModel { } so each screen keeps one instance, cleared when it leaves the back stack
+    viewModel { FlowerListViewModel(get()) }
+    viewModel { (flowerId: Int) -> DetailsViewModel(flowerId, get()) }
 }

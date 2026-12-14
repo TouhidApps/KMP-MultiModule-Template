@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.touhidapps.ui.LocalizationManager.strings
+import com.touhidapps.ui.customUI.AppVersionText
 import com.touhidapps.ui.nav.Route
 import org.jetbrains.compose.resources.painterResource
 
@@ -38,19 +39,10 @@ fun NavigationDrawerContent(
     modifier: Modifier = Modifier,
     route: ((Route) -> Unit)? = null
 ) {
-
     ModalDrawerSheet {
         Column(
             modifier = modifier.fillMaxHeight().padding(16.dp)
         ) {
-//            NavigationDrawerItem(
-//                modifier = Modifier.fillMaxWidth(),
-//                label = { Text(text = "Close") },
-//                selected = false,
-//                onClick = onClose,
-//                icon = { Icon(Icons.Filled.Close, contentDescription = "Close drawer") }
-//            )
-
             Column(
                 modifier = Modifier.fillMaxWidth()
                     .height(130.dp)
@@ -65,7 +57,6 @@ fun NavigationDrawerContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-
                 Image(
                     painter = painterResource(resource = Resources.Drawable.IcInfo),
                     contentDescription = "App Logo",
@@ -89,7 +80,6 @@ fun NavigationDrawerContent(
                 Text(text = strings.appSlogan, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = TextStyle(
                     fontSize = 13.sp, color = Color.White
                 ))
-
             }
 
             NavigationDrawerItem(
@@ -152,7 +142,9 @@ fun NavigationDrawerContent(
                 }
             )
 
+            Spacer(modifier = Modifier.weight(1f))
+
+            AppVersionText(modifier = Modifier.padding(top = 8.dp))
         }
     }
-
 }

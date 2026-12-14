@@ -1,8 +1,6 @@
 package com.touhidapps.home.presentation
 
-
-
-sealed interface HomeActions { // HomeEffects
-    data class ShowSnackbar(val message: String) : HomeActions
-
+/** One-off effects the screen performs once. */
+sealed interface HomeActions {
+    data object OpenFlowers : HomeActions
 }

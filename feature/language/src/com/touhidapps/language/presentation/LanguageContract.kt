@@ -5,8 +5,6 @@ import kotlinx.coroutines.flow.StateFlow
 
 interface LanguageContract {
     val state: StateFlow<LanguageState>
-    fun onEvent(event: LanguageEvents)
     val actions: Flow<LanguageActions>
+    fun onEvent(event: LanguageEvents)
 }
-
-

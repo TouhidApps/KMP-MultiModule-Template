@@ -32,7 +32,3 @@ settings:
     resources:
       packageName: com.touhidapps.kmp.feature.language.resources
       exposedAccessors: true
-  kotlin:
-    # LanguageViewModel exposes its StateFlow through an explicit backing
-    # field so LanguageContract sees only the read-only type.
-    freeCompilerArgs: [ -XXLanguage:+ExplicitBackingFields, -Xskip-prerelease-check ]

@@ -6,6 +6,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.touhidapps.ui.LocalizationManager
 
 /**
  * Drop this next to your app content; it renders nothing once the user has
@@ -15,9 +16,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun WelcomeAlert(
     viewModel: WelcomeAlertViewModel,
-    title: String = "Welcome!",
-    message: String = "Thanks for installing. Take a look around — you can change " +
-        "the language and theme any time from Settings.",
+    title: String = LocalizationManager.strings.welcomeTitle,
+    message: String = LocalizationManager.strings.welcomeMessage,
     onGetStarted: () -> Unit = {},
 ) {
     val visible by viewModel.visible.collectAsStateWithLifecycle()
@@ -34,7 +34,7 @@ fun WelcomeAlert(
                     viewModel.dismiss()
                 },
             ) {
-                Text("Get started")
+                Text(LocalizationManager.strings.getStarted)
             }
         },
     )

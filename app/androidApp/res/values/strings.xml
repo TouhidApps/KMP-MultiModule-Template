@@ -1,3 +1,3 @@
 <resources>
-    <string name="app_name">KMP-MultiModule-Template</string>
+    <!-- app_name is generated per environment in env_strings.xml by scripts/use_env.py -->
 </resources>

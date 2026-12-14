@@ -45,68 +45,14 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
-
 @Composable
 fun LanguageScreen(
     contract: LanguageContract,
 ) {
-
     val env = rememberScreenEnv()
 
-    val state by contract.state.collectAsStateWithLifecycle() // collectAsState() for reactive recomposition.
+    val state by contract.state.collectAsStateWithLifecycle()
 
-    // The dialog is purely a UI concern.
-    // It doesn’t belong to your domain/business logic — the user can cancel anytime without affecting data.
-    // so no need to keep it in state
-//    var showDeleteDialog by remember { mutableStateOf<Transaction?>(null) }
-
-//    var showDatePicker by remember { mutableStateOf(false) }
-
-//    val todayEndMillis by remember { mutableStateOf(endOfTodayMillis()) }
-
-//    val datePickerState = rememberDatePickerState(
-//        initialSelectedDateMillis = todayEndMillis, // or todayStart depending on UX
-//        selectableDates = object : SelectableDates {
-//            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
-//                // Allow today and past days only
-//                return utcTimeMillis <= todayEndMillis
-//            }
-//        }
-//    )
-
-    LaunchedEffect(Unit) {
-
-        // Set default date once
-//        contract.onEvent(HomeEvents.ChangeDate(endOfTodayMillis()))
-
-        // Collect upsert
-        launch {
-//            contract.state
-//                .distinctUntilChangedBy { it.selectedDate } // to avoid multiple calls when isLoading is false multiple times.
-//                .map { it.selectedDate }
-//                .collect { selectedDate ->
-//
-//                    datePickerState.selectedDateMillis = selectedDate
-//                    datePickerState.displayMode = DisplayMode.Picker // to show current selected date page
-//
-//                }
-        }
-
-        launch {
-            contract.actions.collect { action ->
-                when (action) {
-                    is LanguageActions.ShowSnackbar -> {
-
-
-
-                        // forward to common VM
-//                        commonContract.onEvent(CommonEvents.ShowSnackbar(action.message))
-                    }
-                }
-            }
-        }
-
-    }
 
     // Background & Main Container
     Box(
@@ -122,7 +68,6 @@ fun LanguageScreen(
                 .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-
             Text(
                 text = "Select Your Language\nভাষা সিলেক্ট করুন", style = TextStyle(
                     fontSize = 25.sp, color = Color.DarkGray,
@@ -134,20 +79,19 @@ fun LanguageScreen(
             Spacer(modifier = Modifier.height(25.dp))
 
             TriangleButton() {
-                contract.onEvent(LanguageEvents.SetNewLanguage(language = it))
+                contract.onEvent(LanguageEvents.LanguageSelected(language = it))
                 env.navigate(Route.Home)
             }
 
             Spacer(modifier = Modifier.height(20.dp))
 
             Text(
-                text = "Current Language: ${state.languageTitle}", style = TextStyle(
+                text = "${env.strings.language}: ${state.currentLanguage.displayName()}", style = TextStyle(
                     fontSize = 15.sp, color = Color.DarkGray,
                     textAlign = TextAlign.Center,
                     fontFamily = myFontFamily()
                 )
             )
-
         }
     }
 }
@@ -158,13 +102,11 @@ fun LanguageOption(
     flagRes: DrawableResource,
     languageName: String
 ) {
-
     Column(
         modifier = modifier
             .height(180.dp)
             .width(180.dp)
             .padding(15.dp)
-//            .background(Color.White, shape = RoundedCornerShape(8.dp))
             .padding(vertical = 20.dp, horizontal = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -175,7 +117,6 @@ fun LanguageOption(
             modifier = Modifier
                 .size(60.dp)
                 .clip(RoundedCornerShape(8.dp))
-//                .background(Color.LightGray)
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -185,15 +126,12 @@ fun LanguageOption(
             fontWeight = FontWeight.Bold
         )
     }
-
 }
-
 
 @Composable
 fun TriangleButton(
     onLanguageSelected: (Language) -> Unit
 ) {
-
     Box {
         Box(
             modifier = Modifier
@@ -201,7 +139,6 @@ fun TriangleButton(
                 .rotate(90F)
                 .clip(TriangleShape())
                 .background(Color(0xFF6C6C6C))
-//                .background(Color(0xFF012169))
                 .clickable(onClick = {
                     onLanguageSelected(Language.EN)
                 }),
@@ -220,7 +157,6 @@ fun TriangleButton(
                 .rotate(-90F)
                 .clip(TriangleShape())
                 .background(Color(0xFF939393))
-//                .background(Color.Red)
                 .clickable(onClick = {
                     onLanguageSelected(Language.BN)
                 }),
@@ -233,11 +169,9 @@ fun TriangleButton(
             )
         }
     }
-
 }
 
 class TriangleShape : Shape {
-
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
@@ -251,5 +185,10 @@ class TriangleShape : Shape {
         }
         return Outline.Generic(path)
     }
+}
 
+/** Each language in its own script, so users can always find theirs. */
+private fun Language.displayName(): String = when (this) {
+    Language.EN -> "English (EN)"
+    Language.BN -> "বাংলা (BN)"
 }

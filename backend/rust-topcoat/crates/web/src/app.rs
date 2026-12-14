@@ -1,0 +1,44 @@
+//! File-based routes. Each module adds one URL segment (kebab-cased); modules
+//! starting with `_` are groups that share a layout but add no segment.
+//!
+//! ```text
+//! app.rs                      (root, no page)
+//! ├── health.rs               GET  /health
+//! ├── api/v1/app/status.rs    GET  /api/v1/app/status      JSON for the KMP app
+//! ├── auth/login.rs           GET  /auth/login, POST /auth/login     password sign-in
+//! ├── auth/email_code.rs      GET  /auth/email-code, POST ./send, ./verify   code by email
+//! ├── auth/forgot_password.rs GET  /auth/forgot-password, POST       emails a reset link
+//! ├── auth/reset_password.rs  GET  /auth/reset-password?token=, POST
+//! ├── auth/register.rs        GET  /auth/register, POST              request access
+//! ├── auth/logout.rs          POST /auth/logout
+//! ├── _site.rs                public site (no segment, no JavaScript, indexable)
+//! │   ├── (home)              GET  /                        landing page
+//! │   ├── privacy.rs          GET  /privacy
+//! │   ├── terms.rs            GET  /terms
+//! │   └── robots, sitemap     GET  /robots.txt, /sitemap.xml  (registered in lib.rs)
+//! └── admin.rs                signed-in: auth layer + admin layout
+//!     ├── (dashboard)         GET  /admin
+//!     ├── users.rs            GET  /admin/users
+//!     │   ├── rows.rs         GET  /admin/users/rows        htmx fragment
+//!     │   └── user_id.rs      GET  /admin/users/{user_id}, POST ./suspend, ./reactivate
+//!     ├── audit_logs.rs       GET  /admin/audit-logs
+//!     │   └── rows.rs         GET  /admin/audit-logs/rows   htmx fragment
+//!     ├── app_status.rs       GET  /admin/app-status, POST ./maintenance, ./release-policy
+//!     └── admins.rs           GET  /admin/admins
+//!         ├── rows.rs         GET  /admin/admins/rows       htmx fragment
+//!         └── admin_id.rs     POST /admin/admins/{admin_id}/approve, ./disable, ./enable
+//! ```
+
+pub mod _site;
+pub mod admin;
+pub mod api;
+pub mod auth;
+pub mod health;
+
+use topcoat::router::{RouterBuilder, module_router};
+
+/// Every module-derived handler under this module.
+#[must_use]
+pub fn routes() -> RouterBuilder {
+    module_router!()
+}

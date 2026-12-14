@@ -14,4 +14,3 @@ dependencies:
   - //core/common
   - $libs.firebase.gitlive.common
   - $libs.firebase.gitlive.analytics
-  - $libs.firebase.gitlive.auth

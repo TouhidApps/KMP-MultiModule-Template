@@ -2,6 +2,7 @@ package com.touhidapps.ui.customUI
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,5 +56,22 @@ fun ErrorMessageWithIcon(err: String? = null) {
                 style = MaterialTheme.typography.bodyMedium
             )
         }
+    }
+}
+/** An error message with a retry button, for screens whose load failed. */
+@Composable
+fun ErrorWithRetry(
+    message: String,
+    retryText: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ErrorMessageWithIcon(message)
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onRetry) { Text(retryText) }
     }
 }

@@ -9,7 +9,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 /**
  * Spring Boot's web starter defaults to Jackson. This registers kotlinx.
  * serialization instead (ahead of Jackson) so `@Serializable` request/
- * response bodies — like [Greeting] — go through it, not reflection.
+ * response bodies — like [HealthResponse] — go through it, not reflection.
  */
 @Configuration
 class SerializationConfig : WebMvcConfigurer {

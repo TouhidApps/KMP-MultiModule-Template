@@ -9,3 +9,6 @@ dependencies:
   # Plain (non-Compose) ViewModel artifact, so BaseViewModel doesn't drag
   # Compose into every module that extends it. See README rule 4.
   - $libs.androidx.lifecycle.viewmodel
+
+test-dependencies:
+  - $libs.kotlinx.coroutines.test

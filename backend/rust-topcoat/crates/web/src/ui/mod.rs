@@ -1,0 +1,38 @@
+//! The design system: every page is built from these components, so the
+//! admin panel looks and behaves the same everywhere.
+//!
+//! Styling is Tailwind only. Class names must be literal strings in the
+//! source (Tailwind scans `.rs` files at build time).
+//!
+//! # Mobile first
+//!
+//! Every page is designed for a phone first, then enlarged:
+//!
+//! - Unprefixed classes are the phone layout. `sm:` (640px), `md:` (768px)
+//!   and `lg:` (1024px) only *add* to it. Never use desktop-first `max-*:`
+//!   variants (`tests/mobile_first_test.rs` fails on them).
+//! - One column by default; add columns with `sm:grid-cols-*` / `lg:grid-cols-*`.
+//! - Tap targets are at least 44px tall on phones (`py-2.5` on inputs,
+//!   `py-3` on buttons and links), and may shrink from `sm:` up.
+//! - Inputs use `text-base` (16px) on phones so iOS does not zoom in.
+//! - Tables: mark less important columns [`Column::secondary`] and repeat
+//!   their content under the main cell with [`PHONE_ONLY`].
+//! - Nothing depends on hover; every action is a visible button or link.
+
+mod auth_layout;
+mod components;
+mod form;
+mod format;
+mod layout;
+mod shell;
+mod site_layout;
+mod table;
+
+pub use auth_layout::{CARD, SignInMethod, TEXT_LINK, auth_page, sign_in_tabs, welcome};
+pub use components::{Tone, alert, badge, empty_state, page_header, stat_card};
+pub use form::{checkbox_field, first_error, submit_button, text_field, textarea_field};
+pub use format::{date_time, relative_or_never};
+pub use layout::{Seo, document};
+pub use shell::admin_shell;
+pub use site_layout::{CTA, SECONDARY_BUTTON, article, site_page};
+pub use table::{Column, PHONE_ONLY, SECONDARY_CELL, data_table, load_more_row};

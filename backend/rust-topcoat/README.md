@@ -1,0 +1,176 @@
+# Rust + Topcoat backend
+
+The admin panel and API for the KMP app, as a single Rust binary:
+
+- **[Topcoat](https://github.com/tokio-rs/topcoat) 0.12** (Tokio's full-stack framework): file-based routes, server-rendered components, sessions.
+- **Tailwind CSS v4 without Node.js**: `build.rs` runs the standalone Tailwind CLI (downloaded and checksum-verified by Topcoat), and the CSS is embedded into the binary.
+- **htmx 2** for partial updates: live search, infinite scroll, inline forms. It is self-hosted, with no CDN.
+- **PostgreSQL + SQLx 0.9**: plain `.sql` migrations, runtime-checked queries (no DB needed to compile).
+- **Argon2id** passwords, `__Host-` HttpOnly session cookies, built-in cross-origin (CSRF) protection, login throttling, and an append-only audit log.
+- **Accounts**: password or **email-code** (password-less) sign-in, forgot / reset password, and self-service registration that an admin approves. Email goes over SMTP with `lettre` (rustls), or to the log in UAT.
+
+> Topcoat is young (0.x) and may make breaking changes. Pin it and upgrade deliberately.
+
+## Quick start
+
+```sh
+# 1. Look at the UI right away: in-memory data, no database
+cargo run -p app-web --example preview
+#    → http://127.0.0.1:3000  (owner@example.com / preview-password)
+#    Sign-in codes and reset links are printed in the terminal.
+
+# 2. Full stack with PostgreSQL (Docker)
+docker compose up --build
+#    → http://localhost:3000  (SEED_ADMIN_* in docker-compose.yml)
+#    → http://localhost:8025  Mailpit: the emails the server sends
+
+# 3. Against your own PostgreSQL
+cp .env.example .env              # edit DATABASE_URL and SEED_ADMIN_*
+set -a; source .env; set +a
+cargo run --bin server            # applies migrations on start
+psql "$DATABASE_URL" -f seeds/dev_app_users.sql   # optional demo users (never in PROD)
+```
+
+The first build downloads the Tailwind CLI once, and it is cached after that. Optional:
+`cargo install topcoat-cli` gives `topcoat dev` (rebuild + reload on save) and
+`topcoat fmt` (formats `view!` blocks).
+
+## Layout
+
+```
+rust-topcoat/
+├── Cargo.toml                 # workspace: shared versions, lints, release profile
+├── rust-toolchain.toml        # pinned Rust 1.99
+├── migrations/                # plain SQL, applied at startup (sqlx::migrate!)
+├── seeds/                     # demo data for local/UAT only
+├── Dockerfile                 # multi-stage → distroless, non-root, single binary
+├── docker-compose.yml         # PostgreSQL + Mailpit + server for local use
+├── .env.example  .env.uat.example  .env.prod.example
+└── crates/
+    ├── core/                  # LAYER 0 shared kernel: config, AppError, pagination, clock
+    ├── domain/                # LAYER 1 business rules, per feature (no SQL, no HTML)
+    │   └── src/{auth,admins,users,audit,app_status,shared}/
+    │       ├── model.rs       #   entities, value objects, validated inputs
+    │       ├── repository.rs  #   storage traits
+    │       └── service.rs     #   use cases (+ unit tests with in-memory fakes)
+    ├── infrastructure/        # LAYER 2 adapters: SQLx repositories, Argon2, SMTP, OS random, tracing
+    └── web/                   # LAYER 3 Topcoat app + `server` binary
+        ├── build.rs           #   Tailwind build (no Node.js)
+        ├── styles/app.css     #   Tailwind entry + theme tokens
+        ├── assets/            #   htmx, logo (embedded at compile time)
+        ├── examples/preview.rs
+        ├── tests/             #   black-box HTTP tests through the real router
+        └── src/
+            ├── main.rs        #   config → logging → DB → migrations → serve
+            ├── lib.rs         #   router(state): used by main and by tests
+            ├── state.rs       #   composition root (wires adapters into services)
+            ├── auth.rs        #   session cookie → signed-in admin
+            ├── http/          #   AppError → HTML / JSON responses, htmx helpers
+            ├── ui/            #   design system: shell, auth layout, table, form, badge, alert…
+            └── app/           #   file-based routes (module tree = URL tree)
+```
+
+The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
+`topcoat` because they are not in its `Cargo.toml`.
+
+## Routes
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/health` | `{"ok": true}` or 503 when the DB is down |
+| GET | `/api/v1/app/status?platform=android&build=12` | KMP app: maintenance + soft/force update (matches `feature/appStatus`) |
+| GET/POST | `/auth/login` | Branded sign-in with a password |
+| GET | `/auth/email-code`, POST `./send`, `./verify` | Sign in with a 6-digit code sent by email |
+| GET/POST | `/auth/forgot-password` | Emails a reset link |
+| GET/POST | `/auth/reset-password?token=` | Choose a new password (signs out every session) |
+| GET/POST | `/auth/register` | Request an account (404 when `REGISTRATION_ENABLED=false`) |
+| POST | `/auth/logout` | Sign out |
+| GET | `/` | Public landing page: hero, features, store buttons, FAQ (indexable) |
+| GET | `/privacy`, `/terms` | Privacy policy and terms of service (template text) |
+| GET | `/robots.txt`, `/sitemap.xml` | Crawlers may index the public site only |
+| GET | `/admin` | Dashboard: KPIs and recent activity |
+| GET | `/admin/users`, `/admin/users/rows` | Directory with live search, status filter and infinite scroll |
+| GET | `/admin/users/{id}`, POST `./suspend`, `./reactivate` | User detail and actions (Admin role only) |
+| GET | `/admin/audit-logs`, `/admin/audit-logs/rows` | Append-only audit log, filter by action |
+| GET | `/admin/app-status`, POST `./maintenance`, `./release-policy` | Maintenance mode and per-platform update policy |
+| GET | `/admin/admins`, `/admin/admins/rows`, POST `/admin/admins/{id}/approve`, `./disable`, `./enable` | Approve registrations, disable or enable admins |
+
+Every page under `app/admin/` is guarded by one `#[layer]` in `app/admin.rs`.
+The public site lives in the `app/_site/` route group (no URL segment). Its store
+buttons use the store URLs set on the App status page; edit the copy in
+`app/_site.rs`, and have `privacy.rs` / `terms.rs` reviewed before going live.
+
+### Mobile first
+
+Every page (landing, sign-in and admin) is designed for a 360px phone first and
+enlarged with `sm:` / `md:` / `lg:`. The rules are in `src/ui/mod.rs`; the tests
+in `tests/mobile_first_test.rs` and `tests/responsive_test.rs` enforce them
+(no desktop-first `max-*:` classes, 44px tap targets, 16px inputs, tables that
+keep their actions on phones, a menu instead of the sidebar below `lg`).
+Roles are checked again in the domain services (`Viewer` is read-only).
+
+## Accounts and sign-in
+
+| Flow | How it is protected |
+|---|---|
+| Password | Argon2id; 5 failures per email lock it for 15 minutes; a wrong email takes as long as a wrong password. |
+| Email code | 6 digits from the OS random generator, valid 10 minutes, single use, 5 guesses per code, 3 codes per 15 minutes. Only a SHA-256 hash is stored. |
+| Forgot password | A 256-bit link, valid 30 minutes, single use, stored as a hash. Resetting signs the admin out everywhere. |
+| Registration | Creates a **pending viewer**. It cannot sign in until an admin approves it on `/admin/admins`; the owner gets an email. |
+
+The forgot-password, email-code and registration pages answer the same way whether
+or not an email has an account, and emails are sent in the background so timing
+does not tell either. Turn off self-service sign-up with `REGISTRATION_ENABLED=false`.
+
+Email settings: `MAIL_FROM` and `SMTP_URL` (`smtps://user:pass@host:465`, or
+`smtp://user:pass@host:587?tls=required`). PROD refuses to start without them.
+In UAT without `SMTP_URL`, emails (codes and links included) are written to the log.
+
+## Adding a feature (TDD)
+
+1. **Domain**: add `crates/domain/src/<feature>/` with `model.rs`, `repository.rs`
+   (trait), `service.rs`. Write the service tests first, using an in-memory
+   repository in `domain/src/testing.rs`.
+2. **Migration**: add `migrations/<timestamp>_<name>.sql`.
+3. **Infrastructure**: implement the trait in `crates/infrastructure/src/postgres/`.
+   Add a `#[sqlx::test]` case to `tests/postgres_test.rs`.
+4. **Web**: wire the service in `state.rs`, then add routes under `src/app/` (pages
+   under `admin/` are protected automatically) and build the UI from `src/ui/`.
+   Add HTTP tests in `crates/web/tests/`.
+5. Link the page from the sidebar in `src/ui/shell.rs`.
+
+## Tests
+
+```sh
+cargo test --workspace                       # unit + HTTP tests, no database needed
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres \
+  cargo test --workspace -- --include-ignored  # + SQL tests against PostgreSQL
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+```
+
+CI (`.github/workflows/ci.yml`, job `backend-rust-topcoat`) runs all of these
+with a PostgreSQL service.
+
+## Environments
+
+| | UAT | PROD |
+|---|---|---|
+| `APP_ENV` | `uat` | `prod` |
+| Logs | readable text | JSON lines |
+| Admin badge | yellow "UAT" | red "PROD" |
+| Database | its own | its own |
+| `APP_BASE_URL` | optional (`http://localhost:3000`) | required, `https://` |
+| `SMTP_URL`, `MAIL_FROM` | optional (log mailer) | required |
+
+Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (12+ characters) for the first
+start only. The admin is created only when no admin exists yet.
+
+## Production notes
+
+- Run behind HTTPS (the session cookie is `Secure`). A reverse proxy or the platform's TLS is fine.
+- The login, code and registration throttles are per process and keyed by email.
+  With several replicas, move them to Redis or PostgreSQL behind `LoginThrottle`'s
+  methods, and add a per-IP limit at the proxy for the public `/auth/*` routes.
+- Expired sessions, codes and links are removed hourly by a background task.
+- Build with `docker build .`. The image contains only the binary (no shell).

@@ -11,9 +11,8 @@ class LanguageRepositoryImpl(
     private val LANG = "lang"
 
     override fun getLanguage(): Language {
-        return appSettings.getString(LANG, "EN")
-            ?.let { Language.valueOf(it) }
-            ?: Language.EN
+        val saved = appSettings.getString(LANG, Language.EN.name)
+        return Language.entries.firstOrNull { it.name == saved } ?: Language.EN
     }
 
     override fun setLanguage(language: Language) {

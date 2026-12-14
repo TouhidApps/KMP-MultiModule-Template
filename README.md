@@ -1,7 +1,21 @@
 This is a Kotlin Multiplatform project targeting Android, Desktop (JVM), iOS, Web, Server, built with the [Kotlin Toolchain](https://kotlin-toolchain.org/dev/).
 
 ## KMP MultiModule Template with AI Skills which helps to write human readable code
-### Start your project with KMP, CMP, (Android, iOS, Web, Desktop), Kotlin SpringBoot Server, Ampher
+### Start your project with KMP, CMP, (Android, iOS, Web, Desktop), Kotlin SpringBoot Server, Amper
+
+### Getting started
+
+```bash
+python3 scripts/use_env.py uat   # pick the environment (required once after cloning)
+./kotlin test -p jvm             # run the unit tests
+./kotlin run -m androidApp       # or desktopApp, iosApp, webApp
+```
+
+Every build targets **UAT** or **PROD**. `scripts/use_env.py` reads `config/<env>/` and
+generates the git-ignored `GeneratedEnvironment.kt` (base URL, debug flag, version), the
+Firebase config and the launcher name ("KMP Template (UAT)"). A build that fails with
+"Unresolved reference: GeneratedEnvironment" just needs the script. See
+[config/README.md](./config/README.md) for the per-environment files and the release check.
 
 
 - [/app/androidApp](./app/androidApp) contains the Android application.
@@ -10,23 +24,22 @@ This is a Kotlin Multiplatform project targeting Android, Desktop (JVM), iOS, We
 - [/app/shared](./app/shared) holds the code shared across your applications — Compose UI, business logic, and platform-specific implementations. [src](./app/shared/src) is for common code; the sibling `src@<platform>` folders (for example `src@android`) hold code compiled only for the platform named in the folder.
 - [/app/webApp](./app/webApp) contains the web application, compiled to WebAssembly with Kotlin/Wasm.
 - [/core](./core) is a namespace (not a module) holding the shared building blocks. Modules depend downward only; nothing in `core` may depend on `app`.
-  - [/core/common](./core/common) — base of the graph: shared types, error wrappers, `BaseViewModel`, localization (`Strings`/`StringsEn`/`StringsBn`), the `Analytics` interface + a `NoOpAnalytics` fallback. Depends on nothing else in `core`.
-  - [/core/network](./core/network) — HTTP/remote access: `createHttpClient()` (retry, logging, timeouts, response validation), `ResultNet`/`NetworkError`, `safeApiCall`. Ktor client plus the per-platform engines (okhttp on android/jvm, darwin on iOS, js on wasmJs).
+  - [/core/common](./core/common) — base of the graph: `AppEnvironment` (UAT/PROD), `UiError`, `AppLogger`, `AppPlatform`, `BaseViewModel`, localization (`Strings`/`StringsEn`/`StringsBn`), the `Analytics` interface + a `NoOpAnalytics` fallback. Depends on nothing else in `core`.
+  - [/core/network](./core/network) — the one shared Ktor client: `createHttpClient(NetworkConfig, TokenProvider, ...)` with the base URL from the environment, bearer auth, retries only for GET/HEAD on 5xx or IO errors, logging only in debug, and `HttpStatusException` for every non-2xx. `safeApiCall` turns failures into typed `NetworkError`s (and rethrows cancellation); `toUiError()` maps them to `UiError` for screens. Also `ApiEnvelope` and `MaintenanceSignal`. Per-platform engines: okhttp on android/jvm, darwin on iOS, js on wasmJs.
   - [/core/database](./core/database) — local persistence via **Room KMP + KSP** (see below). `AppDatabase`/`DbFactory` plus a `NoteEntity`/`NoteDao` placeholder pair to copy from. **Not built for wasmJs** — neither Room nor the bundled SQLite driver target Kotlin/Wasm.
-  - [/core/preferences](./core/preferences) — observable key/value user settings (`AppSettings`, backed by `multiplatform-settings`).
-  - [/core/firebase](./core/firebase) — Firebase Analytics + Auth via the [GitLive KMP SDK](https://github.com/GitLiveApp/firebase-kotlin-sdk) (`FirebaseAnalytics`, `AuthService`, `FirebaseConfig`). **Android only** — GitLive's iOS binding needs the native Firebase iOS frameworks linked through CocoaPods/SPM, which Amper has no integration for; wiring that up is on you if a real iOS app needs Firebase. Not on jvm/wasmJs either (no desktop/web Firebase SDK story worth the setup here). Every other platform binds `NoOpAnalytics` (from `core/common`) instead — see `app/*/src/*KoinModules.kt`.
-  - [/core/ui](./core/ui) — the design system: **Navigation3** router (`MainNavigation`, `Route`, adaptive two-pane scenes), theme (colors, fonts, scaffold, nav drawer), localization manager, reusable components (`MyAlertDialog`, `MyAsyncImage`, `ErrorMessageWithIcon`, `ProgressUi`). The only `core` module that may see Compose.
-- [/feature](./feature) is a namespace (not a module) holding one module per user-facing feature, each with its own MVI stack (`Contract`/`State`/`Events`/`ViewModel`). A feature may depend on `core`; it may **not** depend on `app` or on another feature.
+  - [/core/preferences](./core/preferences) — observable key/value user settings (`AppPreferences`) and a plain `KeyValueStore` for feature caches, backed by `multiplatform-settings`.
+  - [/core/firebase](./core/firebase) — Firebase Analytics (free products only; auth and data go through Supabase, see the `kmp-supabase` skill) via the [GitLive KMP SDK](https://github.com/GitLiveApp/firebase-kotlin-sdk) (`FirebaseAnalytics`, `FirebaseConfig`, initialized from the per-environment `GeneratedFirebaseConfig`). **Android only** — GitLive's iOS binding needs the native Firebase iOS frameworks linked through CocoaPods/SPM, which Amper has no integration for; wiring that up is on you if a real iOS app needs Firebase. Not on jvm/wasmJs either (no desktop/web Firebase SDK story worth the setup here). Every other platform binds `NoOpAnalytics` (from `core/common`) instead — see `app/*/src/*KoinModules.kt`.
+  - [/core/ui](./core/ui) — the design system: **Navigation3** router (`MainNavigation`, `Route`, adaptive two-pane scenes), theme (colors, fonts, scaffold, nav drawer), localization manager, `LocalAppEnvironment`, `Strings.message(UiError)`, reusable components (`MyAlertDialog`, `MyAsyncImage`, `ErrorWithRetry`, `AppVersionText`, `ProgressUi`). Every `Route` must be registered in `navSerializersModule`; a test enforces it. The only `core` module that may see Compose.
+- [/feature](./feature) is a namespace (not a module) holding one module per user-facing feature, each with its own MVI stack (`Contract`/`State`/`Events`/`Actions`/`ViewModel`). ViewModels are registered with Koin's `viewModel { }` and obtained with `koinViewModel()`, so each screen keeps one instance that is cleared when it leaves the back stack. A feature may depend on `core`; it may **not** depend on `app` or on another feature.
   - [/feature/home](./feature/home) — the landing screen.
-  - [/feature/flowers](./feature/flowers) — full data/domain/presentation stack: a remote list + details screen backed by `core/network`. The clearest example to copy for a new backend-driven feature.
+  - [/feature/flowers](./feature/flowers) — **the reference feature**: full data/domain/presentation stack, a remote list + details screen backed by `core/network`, with mapper, repository, use case and ViewModel tests. Copy it for a new backend-driven feature.
   - [/feature/notification](./feature/notification) — another `core/network`-backed list, same shape as `flowers` but simpler (no details screen); read/unread state is local-only, documented where a real app would persist or sync it.
   - [/feature/more](./feature/more) — a menu hub screen (Language/About/Notifications) that only issues navigation intents.
   - [/feature/language](./feature/language) — in-app language picker; the choice is persisted in `core/preferences`.
   - [/feature/about](./feature/about) — static product information plus license/disclosure/tools/contact sub-pages.
-  - [/feature/forceUpdate](./feature/forceUpdate) — version-gate screen with a Navigation3 entry but no update-check logic wired up yet (`ForceUpdateScreen(contract)` currently renders nothing) — wire a real version-check service to it.
   - [/feature/settings](./feature/settings) — user settings (dark mode over `core/preferences`; Language/About rows just navigate).
-  - `home`, `flowers`, `notification`, `more`, `language`, `about`, `forceUpdate`, `settings` each expose a `fooEntry()` function wired into `app/shared`'s `AppEntryProvider` (reachable via `Route`/`MainNavigation`), and a `fooModule` Koin module loaded from `app/shared`'s `appModule`.
-  - [/feature/alertWelcome](./feature/alertWelcome), [/feature/alertMaintenance](./feature/alertMaintenance) — not navigable screens; they're overlay gates composed directly around `MainNavigation()` in `app/shared`'s `App.kt`. `WelcomeAlert` shows once per install (state in `core/preferences`); `MaintenanceAlert` wraps the rest of the app and can block it entirely, backed by a `core/network` check.
+  - `home`, `flowers`, `notification`, `more`, `language`, `about`, `settings` each expose a `fooEntry()` function wired into `app/shared`'s `AppEntryProvider` (reachable via `Route`/`MainNavigation`), and a `fooModule` Koin module listed in `app/shared`'s `appModules`.
+  - [/feature/appStatus](./feature/appStatus), [/feature/alertWelcome](./feature/alertWelcome) — not navigable screens; they're overlays composed around `MainNavigation()` in `app/shared`'s `App.kt`. `AppStatusHost` reads `GET api/v1/app/status` and shows the maintenance screen or a soft/force update dialog (admin controlled, see the `kmp-update-maintenance-alerts` skill); `WelcomeAlert` shows once per install (state in `core/preferences`).
 - [/server](./server) contains the Spring Boot server application (Amper's native `settings.springBoot` — no Gradle plugin needed; starters are declared as full Maven coordinates, e.g. `org.springframework.boot:spring-boot-starter-web`, version-managed by the Spring BOM). JSON goes through kotlinx.serialization, not Jackson — `SerializationConfig` registers `KotlinSerializationJsonHttpMessageConverter` ahead of Spring's default. That converter needs `kotlin-reflect` on the classpath or it 500s at first request; easy to lose track of since nothing fails until you actually hit an endpoint.
 
 ### Room + KSP (core/database)
@@ -49,8 +62,8 @@ To add your own table: add an `@Entity`/`@Dao` pair (copy `NoteEntity.kt`), list
                                  |                                       |
                                  |                                       |
      home · flowers · notification · more · language · about ·          |
-     forceUpdate · settings   (alertWelcome, alertMaintenance: overlay   |
-                                gates around MainNavigation, not routes) |
+     settings          (appStatus, alertWelcome: overlays around        |
+                        MainNavigation, not routes)                     |
                                  |                                       |
               ___________________|___________________                   |
              |             |                |          |                 |
@@ -79,7 +92,8 @@ Rules that keep this from rotting:
 1. `mkdir -p feature/<name>/src` and write `feature/<name>/module.yaml` (copy `feature/notification/module.yaml` for a `core/network`-backed feature with a Navigation3 entry, or `feature/about/module.yaml` for the smallest MVI shape). Give it a **unique** `compose.resources.packageName`.
 2. Keep the platform list identical to `core/ui`'s, or `app/shared` will not be able to depend on it.
 3. Add `feature/<name>` to the `modules:` list in [project.yaml](./project.yaml), and `//feature/<name>` to `app/shared`'s dependencies.
-4. If it needs a screen reachable from navigation: add a case to `core/ui`'s `Route` (and to `MainNavigation`'s `serializersModule` polymorphic registration), write a `fooEntry()` function, and call it from `app/shared`'s `AppEntryProvider`. Load its Koin module from `app/shared`'s `appModule`.
+4. If it needs a screen reachable from navigation: add a case to `core/ui`'s `Route`, register it in `navSerializersModule` and give it a title in `screenTitle` (`NavSerializationTest` fails otherwise), write a `fooEntry()` function, and call it from `app/shared`'s `AppEntryProvider`. Add its Koin module to `app/shared`'s `appModules`.
+5. Write the tests first, in `feature/<name>/test/` (copy the shape of `feature/flowers/test`), and add `test-dependencies` (`kotlinx-coroutines-test`, `ktor-client-mock`, `turbine`).
 
 ### Adding another core module
 
@@ -88,6 +102,14 @@ Rules that keep this from rotting:
 3. Declare the dependency from whoever consumes it, using the `//core/<name>` path form.
 
 The `kotlin` (macOS/Linux) and `kotlin.bat` (Windows) scripts in the project root are self-bootstrapping wrappers for the Kotlin Toolchain: they download the pinned toolchain version on first use, so no separate installation is required. Build the whole project with `./kotlin build`.
+
+### Tests and CI
+
+- Every module keeps its tests in `test/` next to `src/`. Run them with `./kotlin test -p jvm`
+  (or `-m <module>` for one module). Network code is tested with Ktor's `MockEngine`
+  against `https://test.local/uat/`, which also proves request paths keep the `/uat/` prefix.
+- [.github/workflows/ci.yml](./.github/workflows/ci.yml) runs on every pull request: it selects
+  UAT, runs the tests, and builds JVM, Android and Web on Linux and iOS on macOS.
 
 ### Running
 

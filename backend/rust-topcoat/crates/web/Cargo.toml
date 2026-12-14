@@ -1,0 +1,37 @@
+[package]
+name = "app-web"
+description = "Topcoat web app: admin pages, htmx fragments, the JSON API for the KMP app, and the server binary."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "server"
+path = "src/main.rs"
+
+[dependencies]
+app-core.workspace = true
+app-domain.workspace = true
+app-infrastructure.workspace = true
+topcoat = { workspace = true, features = ["router", "view", "serve", "session", "cookie", "discover", "compression", "htmx"] }
+tokio.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+
+[build-dependencies]
+# Downloads the standalone Tailwind CLI (checksum-verified). No Node.js needed.
+topcoat = { workspace = true, features = ["tailwind"] }
+sha2.workspace = true
+
+[dev-dependencies]
+app-domain = { workspace = true, features = ["testing"] }
+http.workspace = true
+
+[lints]
+workspace = true

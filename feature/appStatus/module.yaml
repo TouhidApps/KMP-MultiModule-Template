@@ -1,0 +1,39 @@
+product:
+  type: kmp/lib
+  # Same platform list as core/ui so app/shared (which targets wasmJs) can use it.
+  platforms: [ jvm, android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+# Admin-controlled maintenance screen and soft/force update dialogs, driven by
+# GET api/v1/app/status. An overlay (AppStatusHost), not a route.
+dependencies:
+  - //core/common
+  - //core/ui
+  - //core/network
+  - //core/preferences
+  - $compose.runtime
+  - $compose.foundation
+  - $compose.material3
+  - $compose.ui
+  - $libs.compose.iconExtended
+  - $libs.androidx.lifecycle.viewmodel.compose
+  - $libs.androidx.lifecycle.runtime.compose
+  - $libs.kotlinx.coroutines.core
+  - $libs.kotlinx.serialization.json
+  - $libs.kotlinx.datetime
+  - $libs.ktor.client.core
+  - $libs.koin.core
+  - $libs.koin.compose
+  - $libs.koin.compose.viewmodel
+
+test-dependencies:
+  - $libs.kotlinx.coroutines.test
+  - $libs.ktor.client.mock
+  - $libs.turbine
+
+settings:
+  compose:
+    enabled: true
+  kotlin:
+    serialization:
+      enabled: true
+    optIns: [ kotlin.time.ExperimentalTime ]

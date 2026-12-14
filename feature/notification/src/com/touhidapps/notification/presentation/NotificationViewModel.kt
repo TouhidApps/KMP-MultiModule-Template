@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.touhidapps.common.base.BaseViewModel
 import com.touhidapps.network.onError
 import com.touhidapps.network.onSuccess
+import com.touhidapps.network.toUiError
 import com.touhidapps.notification.domain.usecase.GetNotificationsUseCase
 import com.touhidapps.notification.domain.usecase.MarkAllNotificationsReadUseCase
 import com.touhidapps.notification.domain.usecase.MarkNotificationReadUseCase
@@ -46,13 +47,13 @@ class NotificationViewModel(
 
     private fun load() {
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, errorMessage = null) }
+            _state.update { it.copy(isLoading = true, error = null) }
             getNotificationsUseCase()
                 .onSuccess { data ->
                     _state.update { it.copy(isLoading = false, notifications = data.notifications) }
                 }
                 .onError { err ->
-                    _state.update { it.copy(isLoading = false, errorMessage = err.errMessage) }
+                    _state.update { it.copy(isLoading = false, error = err.toUiError()) }
                 }
         }
     }

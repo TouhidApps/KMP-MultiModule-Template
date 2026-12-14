@@ -5,8 +5,6 @@ import kotlinx.coroutines.flow.StateFlow
 
 interface FlowerListContract {
     val state: StateFlow<FlowerListState>
-    fun onEvent(event: FlowerListEvents)
     val actions: Flow<FlowerListActions>
+    fun onEvent(event: FlowerListEvents)
 }
-
-

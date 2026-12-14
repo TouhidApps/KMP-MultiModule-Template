@@ -1,26 +1,23 @@
 package com.touhidapps.kmp
 
 import android.app.Application
+import com.touhidapps.kmp.core.firebase.androidInitializeFirebase
+import com.touhidapps.kmp.core.firebase.generatedFirebaseConfig
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 
-class MyApp: Application() {
+class MyApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
 
-        // No need to check koin is already running or not. as application class runs one time
+        // The UAT or PROD Firebase project, from config/<env>/google-services.json
+        // (scripts/use_env.py). Null when the file is missing: Firebase stays off.
+        generatedFirebaseConfig?.let { androidInitializeFirebase(this, it) }
+
         startKoin {
-            androidContext(this@MyApp) // Required for Android
-
-            modules(
-                androidKoinModule, // load android specific modules
-                appModule, // Load common Koin modules,
-
-            )
-
-        } // startKoin
-
+            androidContext(this@MyApp)
+            modules(listOf(androidKoinModule) + appModules)
+        }
     }
-
 }

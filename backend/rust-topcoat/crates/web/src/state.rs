@@ -1,0 +1,120 @@
+//! Application state: one instance per process, shared by every request.
+
+use std::sync::Arc;
+
+use app_core::{
+    clock::{Clock, SystemClock},
+    config::{AppEnv, Config, SiteConfig},
+    error::AppResult,
+};
+use app_domain::{
+    admins::AdminsService,
+    app_status::AppStatusService,
+    audit::AuditService,
+    auth::{AuthDeps, AuthService, EmailCodeService, PasswordResetService, RegistrationService},
+    users::UsersService,
+};
+use app_infrastructure::{
+    db::{self, Pool},
+    mail,
+    password::Argon2Hasher,
+    postgres::{
+        PgAdminRepository, PgAppStatusRepository, PgAuditRepository, PgOneTimeTokenRepository,
+        PgSessionRepository, PgUserRepository,
+    },
+    secrets::OsSecrets,
+};
+use async_trait::async_trait;
+use topcoat::context::{Cx, context};
+
+/// Reports whether the app's dependencies (the database) are reachable.
+#[async_trait]
+pub trait HealthCheck: Send + Sync {
+    async fn is_healthy(&self) -> bool;
+}
+
+#[async_trait]
+impl HealthCheck for Pool {
+    async fn is_healthy(&self) -> bool {
+        db::ping(self).await
+    }
+}
+
+pub struct AppState {
+    pub env: AppEnv,
+    pub site: SiteConfig,
+    pub auth: Arc<AuthService>,
+    pub email_codes: Arc<EmailCodeService>,
+    pub password_reset: Arc<PasswordResetService>,
+    pub registration: Arc<RegistrationService>,
+    pub admins: Arc<AdminsService>,
+    pub users: Arc<UsersService>,
+    pub audit: Arc<AuditService>,
+    pub app_status: Arc<AppStatusService>,
+    pub health: Arc<dyn HealthCheck>,
+}
+
+/// The services that do not belong to accounts.
+pub struct Features {
+    pub users: Arc<UsersService>,
+    pub app_status: Arc<AppStatusService>,
+    pub health: Arc<dyn HealthCheck>,
+}
+
+impl AppState {
+    /// Builds every account service from one set of dependencies.
+    pub fn new(env: AppEnv, deps: AuthDeps, features: Features) -> AppResult<Self> {
+        Ok(Self {
+            env,
+            site: deps.site.clone(),
+            audit: deps.audit.clone(),
+            auth: Arc::new(AuthService::new(deps.clone())?),
+            email_codes: Arc::new(EmailCodeService::new(deps.clone())),
+            password_reset: Arc::new(PasswordResetService::new(deps.clone())),
+            registration: Arc::new(RegistrationService::new(deps.clone())),
+            admins: Arc::new(AdminsService::new(deps)),
+            users: features.users,
+            app_status: features.app_status,
+            health: features.health,
+        })
+    }
+
+    /// Wires the PostgreSQL, Argon2, SMTP and OS-random adapters into the domain.
+    pub fn postgres(config: &Config, pool: &Pool) -> AppResult<Self> {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let audit = Arc::new(AuditService::new(
+            Arc::new(PgAuditRepository::new(pool.clone())),
+            clock.clone(),
+        ));
+        let deps = AuthDeps {
+            admins: Arc::new(PgAdminRepository::new(pool.clone())),
+            sessions: Arc::new(PgSessionRepository::new(pool.clone())),
+            tokens: Arc::new(PgOneTimeTokenRepository::new(pool.clone())),
+            hasher: Arc::new(Argon2Hasher),
+            mailer: mail::mailer(&config.mail, config.env)?,
+            secrets: Arc::new(OsSecrets),
+            audit: audit.clone(),
+            clock: clock.clone(),
+            site: config.site.clone(),
+        };
+        let features = Features {
+            users: Arc::new(UsersService::new(
+                Arc::new(PgUserRepository::new(pool.clone())),
+                audit.clone(),
+            )),
+            app_status: Arc::new(AppStatusService::new(
+                Arc::new(PgAppStatusRepository::new(pool.clone())),
+                audit,
+                clock,
+            )),
+            health: Arc::new(pool.clone()),
+        };
+        Self::new(config.env, deps, features)
+    }
+}
+
+/// The application state from a request context.
+#[must_use]
+pub fn state(cx: &Cx) -> &AppState {
+    context::<AppState>(cx)
+}

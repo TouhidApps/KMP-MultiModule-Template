@@ -7,6 +7,7 @@ build/
 !.gitignore
 !.gitattributes
 !.claude/
+!.github/
 .claude/settings.local.json
 .DS_Store
 
@@ -42,3 +43,12 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Environments (scripts/use_env.py): secrets and generated files
+config/*/google-services.json
+config/*/GoogleService-Info.plist
+config/*/supabase.properties
+**/GeneratedEnvironment.kt
+**/GeneratedFirebaseConfig.kt
+app/iosApp/src/GoogleService-Info.plist
+app/androidApp/res/values/env_strings.xml

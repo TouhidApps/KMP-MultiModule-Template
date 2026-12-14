@@ -1,12 +1,13 @@
 package com.touhidapps.notification.presentation
 
+import com.touhidapps.common.error.UiError
 import com.touhidapps.notification.domain.model.NotificationData
 import kotlinx.coroutines.flow.StateFlow
 
 data class NotificationState(
     val isLoading: Boolean = false,
     val notifications: List<NotificationData> = emptyList(),
-    val errorMessage: String? = null,
+    val error: UiError? = null,
 )
 
 sealed interface NotificationEvents {

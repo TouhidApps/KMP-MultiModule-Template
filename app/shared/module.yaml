@@ -8,10 +8,9 @@ dependencies:
   - //core/preferences
   - //core/ui
   - //feature/about
-  - //feature/alertMaintenance
+  - //feature/appStatus
   - //feature/alertWelcome
   - //feature/flowers
-  - //feature/forceUpdate
   - //feature/home
   - //feature/language
   - //feature/more

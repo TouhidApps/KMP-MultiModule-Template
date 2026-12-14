@@ -31,7 +31,3 @@ settings:
     resources:
       packageName: com.touhidapps.kmp.feature.home.resources
       exposedAccessors: true
-  kotlin:
-    # HomeViewModel exposes its StateFlow/SharedFlow through an explicit
-    # backing field so HomeContract sees only the read-only type.
-    freeCompilerArgs: [ -XXLanguage:+ExplicitBackingFields, -Xskip-prerelease-check ]

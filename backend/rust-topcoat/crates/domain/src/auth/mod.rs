@@ -1,0 +1,30 @@
+//! Admin accounts: password and email-code sign-in, sessions, password reset
+//! and self-service registration.
+//!
+//! The web layer owns the session *token* (an `HttpOnly` cookie managed by
+//! Topcoat). This module only ever sees its SHA-256 hash, a [`SessionKey`].
+//! Codes and reset links are stored the same way: as hashes only.
+
+mod deps;
+mod email_code;
+pub(crate) mod emails;
+mod model;
+mod password;
+mod password_reset;
+mod registration;
+mod repository;
+mod service;
+mod throttle;
+
+pub use deps::AuthDeps;
+pub use email_code::{CODE_TTL_MINUTES, EmailCodeService};
+pub use model::{
+    Admin, AdminCredentials, AdminSession, AdminStatus, MIN_PASSWORD_CHARS, NewPassword,
+    OneTimeToken, Registration, SessionKey, TokenPurpose,
+};
+pub use password::PasswordHasher;
+pub use password_reset::PasswordResetService;
+pub use registration::RegistrationService;
+pub use repository::{AdminRepository, OneTimeTokenRepository, SessionRepository};
+pub use service::AuthService;
+pub use throttle::LoginThrottle;

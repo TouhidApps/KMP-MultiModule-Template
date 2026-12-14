@@ -24,6 +24,9 @@ dependencies:
   - $libs.coil.compose
   - $libs.coil.network.ktor3
 
+test-dependencies:
+  - $libs.kotlinx.coroutines.test
+
 dependencies@android:
   - $compose.uiTooling
 

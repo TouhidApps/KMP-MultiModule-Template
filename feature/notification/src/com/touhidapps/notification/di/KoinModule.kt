@@ -7,9 +7,9 @@ import com.touhidapps.notification.domain.repository.NotificationRepository
 import com.touhidapps.notification.domain.usecase.GetNotificationsUseCase
 import com.touhidapps.notification.domain.usecase.MarkAllNotificationsReadUseCase
 import com.touhidapps.notification.domain.usecase.MarkNotificationReadUseCase
-import com.touhidapps.notification.presentation.NotificationContract
 import com.touhidapps.notification.presentation.NotificationViewModel
 import org.koin.core.module.Module
+import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val notificationModule: Module = module {
@@ -22,6 +22,5 @@ val notificationModule: Module = module {
     factory { MarkNotificationReadUseCase(get()) }
     factory { MarkAllNotificationsReadUseCase(get()) }
 
-    factory { NotificationViewModel(get(), get(), get()) }
-    factory<NotificationContract> { get<NotificationViewModel>() }
+    viewModel { NotificationViewModel(get(), get(), get()) }
 }

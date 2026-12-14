@@ -38,15 +38,9 @@ fun AppScaffold(
 //    strings: Strings,
     appTitle: String? = null,
     backStack: NavBackStack<NavKey>,
-//    drawerRoute: ((Route) -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit
 ) {
-
     val env = rememberScreenEnv()
-
-
-//    val navigate = LocalNavigator.current
-//    val strings = LocalizationManager.strings
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -64,21 +58,12 @@ fun AppScaffold(
 
                     env.navigate(mRoute)
 
-//                if (tempCurrentMenu != mRoute) {
-//                    tempCurrentMenu = mRoute
-//
-//                    navController.navigate(
 //                        mRoute,
-//                        //  navOptions { popUpTo(0) } // Go home and remove all backstack
-//                    )
-//                }
-
                 }
             },
             scrimColor = Color.Black.copy(alpha = 0.30f),
             drawerState = drawerState
         ) {
-
             Scaffold(
                 modifier = Modifier.background(color = Color.Black),
                 topBar = {
@@ -100,18 +85,11 @@ fun AppScaffold(
                                     color = Color.White,
                                     fontFamily = myFontFamily(),
                                     fontSize = 15.sp,
-                                    //     fontFamily = Font
-                                    //     fontFamily = org.jetbrains.compose.resources.Font(
                                     //         Res.font.solaiman_lipi,
-                                    //         weight = FontWeight.Bold
-                                    //     ),
-                                    //     spanStyle = SpanStyle(),
-                                    //     paragraphStyle = ParagraphStyle()
                                 )
                             )
                         },
                         navigationIcon = {
-
                             if (backStack.isItHome()) {
                                 IconButton(onClick = {
                                     scope.launch {
@@ -137,14 +115,11 @@ fun AppScaffold(
                                     )
                                 }
                             }
-
                         }
                     )
                 },
                 content = { content(it) }
             )
-
         }
     }
-
 }

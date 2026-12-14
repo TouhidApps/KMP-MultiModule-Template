@@ -8,9 +8,7 @@ import com.touhidapps.about.presentation.AboutScreenContent
 import com.touhidapps.about.presentation.AboutViewModel
 import com.touhidapps.ui.nav.Route
 import com.touhidapps.ui.nav.TwoPaneScene
-import org.koin.core.parameter.parametersOf
-import org.koin.mp.KoinPlatform.getKoin
-
+import org.koin.compose.viewmodel.koinViewModel
 
 fun EntryProviderScope<NavKey>.aboutEntry() {
 
@@ -18,9 +16,7 @@ fun EntryProviderScope<NavKey>.aboutEntry() {
         metadata = TwoPaneScene.twoPane()
     ) { key ->
 
-        val contract: AboutContract = getKoin().get<AboutViewModel>(
-//            parameters = { parametersOf(key.data?.flowerRouteModel?.toDomainModel()) }
-        )
+        val contract: AboutContract = koinViewModel<AboutViewModel>()
 
         AboutScreen(contract)
 
@@ -30,12 +26,7 @@ fun EntryProviderScope<NavKey>.aboutEntry() {
         metadata = TwoPaneScene.twoPane()
     ) { key ->
 
-//        val contract: AboutContract = getKoin().get<AboutViewModel>(
-//            parameters = { parametersOf(key.data?.flowerRouteModel?.toDomainModel()) }
-//        )
-
         AboutScreenContent(key.data?.aboutType ?: "")
-//        AboutScreenContent(contract)
 
     }
 
