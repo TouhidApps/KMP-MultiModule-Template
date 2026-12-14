@@ -1,4 +1,6 @@
 /target
+# Local uploads (FILES_DIR default).
+/data
 
 # Secrets stay local. Only the documented templates are committed.
 .env

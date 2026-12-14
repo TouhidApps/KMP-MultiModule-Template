@@ -1,11 +1,17 @@
 # Local stack: PostgreSQL + Mailpit (catches emails) + the server.
-#   docker compose up --build
-#   open http://localhost:3000  (sign in with SEED_ADMIN_* below)
-#   open http://localhost:8025  (sign-in codes and reset links)
+# Full guide: docs/guides/docker.md.
 #
-# Files are kept in the `files-data` volume. To try S3 storage locally:
-#   docker compose --profile s3 up --build
-#   and set FILES_STORAGE=s3 on the server (see the commented lines below).
+#   docker compose up --build              # the app
+#   open http://localhost:3000             # sign in with SEED_ADMIN_* below
+#   open http://localhost:8025             # sign-in codes and reset links
+#
+#   docker compose --profile s3 up --build                 # + S3 storage (SeaweedFS)
+#   docker compose --profile test run --rm test            # every test, PostgreSQL and S3 included
+#   docker compose up -d db                                # only the database, for `cargo run`
+#
+# Profiles keep optional services off: `s3` (local S3), `test` (the test runner).
+# Settings for the server can be added in an optional `.env` file (see
+# .env.example); the values below always win.
 services:
   db:
     image: postgres:17-alpine
@@ -28,7 +34,7 @@ services:
   # SeaweedFS speaks the S3 API; credentials are in docker/seaweedfs-s3.json.
   s3:
     image: chrislusf/seaweedfs:3.97
-    profiles: ["s3"]
+    profiles: ["s3", "test"]
     command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
     ports: ["8333:8333"]
     volumes:
@@ -38,7 +44,7 @@ services:
   # Creates the bucket once the S3 service answers, then exits.
   s3-setup:
     image: amazon/aws-cli:2.27.50
-    profiles: ["s3"]
+    profiles: ["s3", "test"]
     depends_on: [s3]
     environment:
       AWS_ACCESS_KEY_ID: dev-access-key
@@ -52,10 +58,17 @@ services:
 
   server:
     build: .
+    env_file:
+      - path: .env
+        required: false
     depends_on:
       db: { condition: service_healthy }
       mail: { condition: service_started }
     environment:
+      # Fixed here: a `.env` made for `cargo run` says 127.0.0.1, which would
+      # make the server unreachable from outside its container.
+      HOST: 0.0.0.0
+      PORT: "3000"
       APP_ENV: uat
       APP_NAME: KMP.BD
       APP_BASE_URL: http://localhost:3000
@@ -75,7 +88,31 @@ services:
     ports: ["3000:3000"]
     volumes: ["files-data:/data/files"]
 
+  # Runs `cargo test` with every ignored test (PostgreSQL, S3) inside Docker,
+  # so nothing but Docker is needed. Each PostgreSQL test gets its own fresh
+  # database on `db`. Build output is cached in volumes between runs.
+  test:
+    build:
+      context: .
+      target: toolchain
+    profiles: ["test"]
+    depends_on:
+      db: { condition: service_healthy }
+      s3-setup: { condition: service_completed_successfully }
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgres://app:app@db:5432/app
+      S3_ENDPOINT: http://s3:8333
+      CARGO_TERM_COLOR: always
+    volumes:
+      - .:/app
+      - test-target:/app/target
+      - cargo-registry:/usr/local/cargo/registry
+    command: ["cargo", "test", "--workspace", "--locked", "--", "--include-ignored"]
+
 volumes:
   db-data:
   files-data:
   s3-data:
+  test-target:
+  cargo-registry:

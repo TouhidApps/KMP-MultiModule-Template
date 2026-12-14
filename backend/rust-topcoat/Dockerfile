@@ -1,14 +1,16 @@
 # syntax=docker/dockerfile:1
 
-# ---- build -----------------------------------------------------------------
-FROM rust:1.99-slim-bookworm AS build
+# ---- toolchain ---------------------------------------------------------------
+# Rust plus CA certificates: build.rs downloads Tailwind (checksum-verified).
+# Also the image of the compose `test` service.
+FROM rust:1.99-slim-bookworm AS toolchain
 WORKDIR /app
-
-# Tailwind is downloaded by build.rs (checksum-verified); only CA certificates are needed.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
+# ---- build -----------------------------------------------------------------
+FROM toolchain AS build
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/app/target \

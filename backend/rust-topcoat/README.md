@@ -24,12 +24,17 @@ docker compose up --build
 #    → http://localhost:3000  (SEED_ADMIN_* in docker-compose.yml)
 #    → http://localhost:8025  Mailpit: the emails the server sends
 
-# 3. Against your own PostgreSQL
+# 3. Every test, PostgreSQL and S3 included, with only Docker installed
+docker compose --profile test run --rm test
+
+# 4. Against your own PostgreSQL
 cp .env.example .env              # edit DATABASE_URL and SEED_ADMIN_*
 set -a; source .env; set +a
 cargo run --bin server            # applies migrations on start
 psql "$DATABASE_URL" -f seeds/dev_app_users.sql   # optional demo users (never in PROD)
 ```
+
+Services, profiles, volumes and settings: [`docs/guides/docker.md`](../../docs/guides/docker.md).
 
 The first build downloads the Tailwind CLI once, and it is cached after that. Optional:
 `cargo install topcoat-cli` gives `topcoat dev` (rebuild + reload on save) and
@@ -44,7 +49,7 @@ rust-topcoat/
 ├── migrations/                # plain SQL, applied at startup (sqlx::migrate!)
 ├── seeds/                     # demo data for local/UAT only
 ├── Dockerfile                 # multi-stage → distroless, non-root, single binary
-├── docker-compose.yml         # PostgreSQL + Mailpit + server for local use
+├── docker-compose.yml         # PostgreSQL + Mailpit + server; profiles `s3`, `test`
 ├── .env.example  .env.uat.example  .env.prod.example
 └── crates/
     ├── core/                  # LAYER 0 shared kernel: config, AppError, pagination, clock
