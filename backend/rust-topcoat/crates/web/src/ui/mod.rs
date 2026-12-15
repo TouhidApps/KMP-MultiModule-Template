@@ -33,6 +33,7 @@
 
 mod auth_layout;
 mod components;
+mod faq_view;
 mod form;
 mod format;
 mod layout;
@@ -44,6 +45,7 @@ mod table;
 
 pub use auth_layout::{CARD, SignInMethod, TEXT_LINK, auth_page, sign_in_tabs, welcome};
 pub use components::{Tone, alert, badge, empty_state, page_header, stat_card};
+pub use faq_view::{faq_list, faq_page, faq_path, faq_translations, shown_faqs};
 pub use form::{
     checkbox_field, first_error, localized_field, select_field, submit_button, text_field,
     textarea_field,
@@ -53,5 +55,5 @@ pub use layout::{Seo, document};
 pub use legal_view::{legal_document, legal_or_builtin, legal_path, legal_version_path};
 pub use markdown::{PROSE, markdown_html, prose};
 pub use shell::admin_shell;
-pub use site_layout::{CTA, SECONDARY_BUTTON, article, site_page};
+pub use site_layout::{CTA, SECONDARY_BUTTON, article, language_tabs, site_page};
 pub use table::{Column, PHONE_ONLY, SECONDARY_CELL, data_table, load_more_row};

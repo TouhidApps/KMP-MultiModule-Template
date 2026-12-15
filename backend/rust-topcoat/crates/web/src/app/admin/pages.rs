@@ -275,27 +275,29 @@ pub async fn page_form(
 /// `POST /pages/preview`: the submitted text of every language, rendered.
 #[route(POST "./preview")]
 pub async fn preview(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Result<Response> {
-    markdown_preview(cx, &pairs).await
+    markdown_preview(cx, &pairs, "title", "body").await
 }
 
-/// The `title[…]` and `body[…]` fields of a form, rendered per language as
-/// the website shows them, with any Markdown problem. Shared with
-/// `/admin/legal`.
-pub async fn markdown_preview(cx: &Cx, pairs: &[(String, String)]) -> Result<Response> {
-    let values = PageValues::from_pairs(pairs);
+/// The `{title}[…]` and `{body}[…]` fields of a form, rendered per language
+/// as the website shows them, with any Markdown problem. Shared with
+/// `/admin/legal` and `/admin/faqs`.
+pub async fn markdown_preview(
+    cx: &Cx,
+    pairs: &[(String, String)],
+    title: &str,
+    body: &str,
+) -> Result<Response> {
+    let titles = Localized::from_form(title, pairs).unwrap_or_default();
+    let bodies = Localized::from_form(body, pairs).unwrap_or_default();
     let locales = state(cx).site.locales.clone();
     let parts: Vec<(String, String, String, Option<String>)> = locales
         .all()
         .iter()
         .filter_map(|locale| {
-            let body = values.body.exact(locale.as_str())?;
+            let body = bodies.exact(locale.as_str())?;
             Some((
                 locale.native_name().to_owned(),
-                values
-                    .title
-                    .exact(locale.as_str())
-                    .unwrap_or_default()
-                    .to_owned(),
+                titles.exact(locale.as_str()).unwrap_or_default().to_owned(),
                 body.to_owned(),
                 app_domain::shared::check_markdown(body).err(),
             ))

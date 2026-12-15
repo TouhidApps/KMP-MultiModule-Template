@@ -1264,3 +1264,77 @@ async fn legal_versions_are_final_once_published_and_acceptances_unique(pool: Pg
         Vec::new()
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn faqs_keep_order_check_revisions_and_import_all_or_nothing(pool: PgPool) {
+    use app_core::locale::{Locales, Localized};
+    use app_domain::{
+        faqs::{Faq, FaqInput, FaqRepository},
+        shared::check_markdown,
+    };
+    use app_infrastructure::postgres::PgFaqRepository;
+
+    let faqs = PgFaqRepository::new(pool.clone());
+    let seeded = faqs.list().await.unwrap();
+    let faq = |question: &str, position: u32| Faq {
+        id: Uuid::now_v7(),
+        question: Localized::new().with("en", question),
+        answer: Localized::new().with("en", "Yes."),
+        active: true,
+        position,
+        revision: 1,
+        created_at: now(),
+        updated_at: now(),
+        updated_by: None,
+    };
+
+    let first = seeded[0].clone();
+    let saved = faqs
+        .update(&Faq {
+            active: false,
+            revision: 2,
+            ..first.clone()
+        })
+        .await
+        .unwrap();
+    let stale = faqs
+        .update(&Faq {
+            revision: 2,
+            ..first.clone()
+        })
+        .await
+        .unwrap();
+    faqs.set_positions(&[(seeded[0].id, 2), (seeded[1].id, 1)])
+        .await
+        .unwrap();
+    let reordered = faqs.list().await.unwrap();
+    let mut broken = faq("Duplicate id?", 9);
+    broken.id = seeded[3].id;
+    let failed = faqs.import(&[faq("Kept out?", 8), broken], false).await;
+    let after_failure = faqs.list().await.unwrap().len();
+    faqs.import(&[faq("Only?", 1)], true).await.unwrap();
+    let replaced = faqs.list().await.unwrap();
+
+    assert_eq!(seeded.len(), 4, "the starting FAQs");
+    for faq in &seeded {
+        let input = FaqInput {
+            question: faq.question.clone(),
+            answer: faq.answer.clone(),
+            active: faq.active,
+        };
+        input.validate(&Locales::parse("en,bn").unwrap()).unwrap();
+        check_markdown(faq.answer.exact("bn").unwrap()).unwrap();
+    }
+    assert!(saved);
+    assert!(!stale);
+    assert_eq!(reordered[0].id, seeded[1].id);
+    assert!(!reordered[1].active);
+    assert!(failed.is_err());
+    assert_eq!(after_failure, 4, "nothing imported when one row fails");
+    assert_eq!(replaced.len(), 1);
+    assert_eq!(
+        faqs.get(replaced[0].id).await.unwrap(),
+        Some(replaced[0].clone())
+    );
+}

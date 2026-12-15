@@ -11,7 +11,7 @@ use topcoat::{
     view::{View, component, view},
 };
 
-use super::{Seo, prose, site_page};
+use super::{Seo, language_tabs, prose, site_page};
 use crate::{app::_site, http::ResultExt, state::state};
 
 /// The page of the version in effect: `/privacy`, or `/bn/privacy`.
@@ -194,26 +194,6 @@ pub async fn legal_document(
                 }
             </article>
         )
-    })
-}
-
-/// Links to the same version in each language it is written in.
-#[component]
-async fn language_tabs(
-    cx: &Cx,
-    translations: Vec<(Locale, String)>,
-    shown: Locale,
-) -> Result<impl View> {
-    Ok(view! {
-        <nav class="mb-6 flex flex-wrap gap-2 text-sm" aria-label="Languages">
-            for (other, other_path) in &translations {
-                if *other == shown {
-                    <span class="rounded-full bg-brand-50 px-3 py-1 font-medium text-brand-700" aria-current="page">(other.native_name())</span>
-                } else {
-                    <a href=(other_path.as_str()) hreflang=(other.as_str()) lang=(other.as_str()) class="rounded-full px-3 py-1 text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">(other.native_name())</a>
-                }
-            }
-        </nav>
     })
 }
 

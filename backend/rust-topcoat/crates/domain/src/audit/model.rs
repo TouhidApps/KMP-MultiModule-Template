@@ -48,10 +48,15 @@ pub enum AuditAction {
     LegalDraftSaved,
     LegalDraftDeleted,
     LegalPublished,
+    FaqCreated,
+    FaqUpdated,
+    FaqDeleted,
+    FaqMoved,
+    FaqsImported,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 44] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -91,6 +96,11 @@ impl AuditAction {
         Self::LegalDraftSaved,
         Self::LegalDraftDeleted,
         Self::LegalPublished,
+        Self::FaqCreated,
+        Self::FaqUpdated,
+        Self::FaqDeleted,
+        Self::FaqMoved,
+        Self::FaqsImported,
     ];
 
     /// The value stored in the database and used in filters.
@@ -136,6 +146,11 @@ impl AuditAction {
             Self::LegalDraftSaved => "legal.draft_saved",
             Self::LegalDraftDeleted => "legal.draft_deleted",
             Self::LegalPublished => "legal.published",
+            Self::FaqCreated => "faq.created",
+            Self::FaqUpdated => "faq.updated",
+            Self::FaqDeleted => "faq.deleted",
+            Self::FaqMoved => "faq.moved",
+            Self::FaqsImported => "faq.imported",
         }
     }
 
@@ -181,6 +196,11 @@ impl AuditAction {
             Self::LegalDraftSaved => "Saved a legal draft",
             Self::LegalDraftDeleted => "Deleted a legal draft",
             Self::LegalPublished => "Published a legal version",
+            Self::FaqCreated => "Added a FAQ",
+            Self::FaqUpdated => "Changed a FAQ",
+            Self::FaqDeleted => "Deleted a FAQ",
+            Self::FaqMoved => "Moved a FAQ",
+            Self::FaqsImported => "Imported FAQs",
         }
     }
 }

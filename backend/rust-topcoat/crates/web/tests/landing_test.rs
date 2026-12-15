@@ -24,9 +24,13 @@ async fn landing_page_is_public_branded_and_indexable() {
             .contains(r#"<link rel="canonical" href="http://localhost:3000/">"#)
     );
     assert!(page.body.contains(r#"property="og:title""#));
-    for section in ["id=\"features\"", "id=\"download\"", "id=\"faq\""] {
+    for section in ["id=\"features\"", "id=\"download\""] {
         assert!(page.body.contains(section), "missing {section}");
     }
+    assert!(
+        !page.body.contains("id=\"faq\""),
+        "the FAQ section shows once there are FAQs (faqs_test.rs)"
+    );
 }
 
 #[tokio::test]

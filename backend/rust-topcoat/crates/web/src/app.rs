@@ -18,6 +18,7 @@
 //! │   │   └── v/version.rs    GET  /privacy/v/{version}
 //! │   ├── terms.rs            GET  /terms
 //! │   │   └── v/version.rs    GET  /terms/v/{version}
+//! │   ├── faq.rs              GET  /faq                     every shown FAQ
 //! │   ├── lang_or_slug.rs     GET  /{slug}, /{language}/{slug}   published pages
 //! │   └── robots, sitemap     GET  /robots.txt, /sitemap.xml  (registered in lib.rs)
 //! └── admin.rs                signed-in: auth layer + admin layout
@@ -28,6 +29,11 @@
 //!     ├── pages.rs            GET  /admin/pages, POST ./preview
 //!     │   ├── new.rs          GET  /admin/pages/new, POST
 //!     │   └── page_id.rs      GET  /admin/pages/{page_id}, POST ./save, ./delete
+//!     ├── faqs.rs             GET  /admin/faqs, POST ./preview
+//!     │   ├── new.rs          GET  /admin/faqs/new, POST
+//!     │   ├── faq_id.rs       GET  /admin/faqs/{faq_id}, POST ./save, ./up, ./down, ./delete
+//!     │   ├── import.rs       GET  /admin/faqs/import, POST, ./preview
+//!     │   └── export.rs       GET  /admin/faqs/export           CSV
 //!     ├── legal.rs            GET  /admin/legal, POST ./drafts, ./preview
 //!     │   └── version_id.rs   GET  /admin/legal/{version_id}, POST ./save, ./publish, ./delete
 //!     ├── audit_logs.rs       GET  /admin/audit-logs

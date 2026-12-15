@@ -7,7 +7,10 @@ use app_core::{
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::{app_status::Platform, shared::check_markdown};
+use crate::{
+    app_status::Platform,
+    shared::{check_localized, check_markdown},
+};
 
 pub const MAX_TITLE_CHARS: usize = 120;
 pub const MAX_BODY_CHARS: usize = 100_000;
@@ -270,7 +273,7 @@ impl DraftInput {
     /// too. Errors are keyed like the form: `title[en]`, `body[bn]`.
     pub fn validate(self, locales: &Locales, for_publish: bool) -> AppResult<Self> {
         let mut errors = FieldErrors::new();
-        let title = localized(
+        let title = check_localized(
             &mut errors,
             "title",
             self.title,
@@ -278,7 +281,7 @@ impl DraftInput {
             true,
             MAX_TITLE_CHARS,
         );
-        let body = localized(
+        let body = check_localized(
             &mut errors,
             "body",
             self.body,
@@ -286,7 +289,7 @@ impl DraftInput {
             true,
             MAX_BODY_CHARS,
         );
-        let change_summary = localized(
+        let change_summary = check_localized(
             &mut errors,
             "change_summary",
             self.change_summary,
@@ -331,27 +334,6 @@ impl DraftInput {
             change_summary,
         })
     }
-}
-
-fn localized(
-    errors: &mut FieldErrors,
-    name: &str,
-    value: Localized,
-    locales: &Locales,
-    required: bool,
-    max_chars: usize,
-) -> Localized {
-    value
-        .validate(locales, required, max_chars)
-        .unwrap_or_else(|problems| {
-            for problem in problems {
-                let field = problem
-                    .locale
-                    .map_or_else(|| name.to_owned(), |locale| format!("{name}[{locale}]"));
-                errors.entry(field).or_default().push(problem.message);
-            }
-            Localized::new()
-        })
 }
 
 /// Proof that a user accepted one exact text. Append-only.

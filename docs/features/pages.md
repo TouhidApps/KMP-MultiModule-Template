@@ -47,6 +47,7 @@ written as template text. Rewrite it for your app.
   - its own paths and names: `admin`, `api`, `auth`, `files`, `health`,
     `static`, `sitemap`, `robots`, `uat`, `prod`, `www`, `index`, `home`
   - the legal pages: `privacy`, `terms`, `legal`
+  - the FAQ page: `faq`
   - language codes (`en`, `bn`)
 
   Fixed routes always win over page addresses in the router too.

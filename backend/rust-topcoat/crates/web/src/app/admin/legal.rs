@@ -209,5 +209,5 @@ pub async fn start_draft(cx: &Cx, Form(form): Form<StartDraft>) -> Result<Respon
 /// `POST /legal/preview`: the draft's text, rendered per language.
 #[route(POST "./preview")]
 pub async fn preview(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Result<Response> {
-    crate::app::admin::pages::markdown_preview(cx, &pairs).await
+    crate::app::admin::pages::markdown_preview(cx, &pairs, "title", "body").await
 }

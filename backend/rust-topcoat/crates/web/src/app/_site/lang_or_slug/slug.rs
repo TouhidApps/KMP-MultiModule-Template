@@ -1,6 +1,6 @@
 //! `GET /{language}/{slug}`: a published page in one language, such as
 //! `/bn/about` (see the parent module). `/bn/privacy` and `/bn/terms` show
-//! the legal documents in that language.
+//! the legal documents in that language, and `/bn/faq` the FAQs.
 
 use app_domain::legal::LegalDocType;
 use topcoat::{
@@ -14,7 +14,7 @@ use super::{cms_page, in_app_view, lang_or_slug};
 use crate::{
     http::{ResultExt, to_http},
     state::state,
-    ui::legal_or_builtin,
+    ui::{faq_page, legal_or_builtin},
 };
 
 module_param!(pub slug: String else not_found);
@@ -26,6 +26,9 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
         return Err(to_http(app_core::error::AppError::NotFound));
     };
     let bare = in_app_view(cx)?;
+    if slug(cx)? == "faq" {
+        return Ok(view! { faq_page(locale: locale, bare: bare) }.boxed());
+    }
     if let Ok(doc_type) = slug(cx)?.parse::<LegalDocType>() {
         return Ok(
             view! { legal_or_builtin(doc_type: doc_type, locale: locale, bare: bare) }.boxed(),

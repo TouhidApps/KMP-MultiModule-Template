@@ -15,6 +15,7 @@ pub mod app_status;
 pub mod audit;
 pub mod auth;
 pub mod devices;
+pub mod faqs;
 pub mod features;
 pub mod files;
 pub mod jobs;

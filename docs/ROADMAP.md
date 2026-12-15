@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 2 in progress** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
+Status: **Phase 2 in progress** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 and 2.2 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -99,7 +99,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 | # | Step | What | Status |
 |---|---|---|---|
 | 2.1 | Pages (CMS) | Slug, translated title and body (Markdown), published flag; Privacy, Terms and About seeded; **versioned legal pages** with re-acceptance (`kmp-legal-consent`). Part 1: pages CMS, About seeded ([pages](features/pages.md)). Part 2: versioned Privacy and Terms, scheduled versions, consent records and the app consent API ([legal](features/legal.md)) | ☑ |
-| 2.2 | FAQs | Translated Q&A, sort order, active flag, CSV import with preview; shown in the app and on the landing page | ☐ |
+| 2.2 | FAQs | Translated Q&A, sort order, active flag, CSV import with preview; shown in the app and on the landing page ([faqs](features/faqs.md)) | ☑ |
 | 2.3 | Notices | In-app announcements: translated title/body, image, start/end time, severity (info, warning, critical) | ☐ |
 | 2.4 | Promo banners | Image, link, position, priority, platform target, start/end, click count | ☐ |
 | 2.5 | Media library | Upload, browse, reuse images across pages, notices, banners and pushes | ☐ |

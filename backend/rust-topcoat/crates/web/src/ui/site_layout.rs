@@ -5,6 +5,7 @@
 //! Opened from the app (`?view=app`, see `in_app_view`), the page shows
 //! only its content: the app has its own navigation and a close button.
 
+use app_core::locale::Locale;
 use topcoat::{
     Result,
     context::Cx,
@@ -39,7 +40,7 @@ pub async fn site_page(
     let sections = [
         ("Features", format!("{home}#features")),
         ("Download", format!("{home}#download")),
-        ("FAQ", format!("{home}#faq")),
+        ("FAQ", href!(app::_site::faq::page).resolve(cx)),
     ];
 
     Ok(view! {
@@ -106,5 +107,26 @@ pub async fn article(
                 (child)
             </div>
         </article>
+    })
+}
+
+/// Links to the same page in each language it is written in: `(language,
+/// path)`, with `shown` marked as the current one.
+#[component]
+pub async fn language_tabs(
+    cx: &Cx,
+    translations: Vec<(Locale, String)>,
+    shown: Locale,
+) -> Result<impl View> {
+    Ok(view! {
+        <nav class="mb-6 flex flex-wrap gap-2 text-sm" aria-label="Languages">
+            for (other, other_path) in &translations {
+                if *other == shown {
+                    <span class="rounded-full bg-brand-50 px-3 py-1 font-medium text-brand-700" aria-current="page">(other.native_name())</span>
+                } else {
+                    <a href=(other_path.as_str()) hreflang=(other.as_str()) lang=(other.as_str()) class="rounded-full px-3 py-1 text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">(other.native_name())</a>
+                }
+            }
+        </nav>
     })
 }

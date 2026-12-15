@@ -29,6 +29,7 @@ use crate::{
         PasswordResetService, RegistrationService, SessionKey, SessionRepository, TokenPurpose,
     },
     devices::{Device, DeviceCheckIn, DeviceFilter, DeviceRepository, DeviceStats, DevicesService},
+    faqs::{self, FaqRepository, FaqsService},
     features::{FeatureRepository, FeatureRule, FeatureSwitchService, StoredFeature},
     files::{FileRepository, FileStorage, FilesService, StoredFile, UrlSigner},
     jobs::{
@@ -69,6 +70,7 @@ pub struct InMemory {
     pub settings: Arc<InMemorySettings>,
     pub features: Arc<InMemoryFeatures>,
     pub pages: Arc<InMemoryPages>,
+    pub faqs: Arc<InMemoryFaqs>,
     pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
     /// admin's change applies to sign-up at once.
@@ -125,6 +127,7 @@ impl InMemory {
             settings: Arc::default(),
             features: Arc::default(),
             pages: Arc::default(),
+            faqs: Arc::default(),
             legal: Arc::default(),
             shared_features: OnceLock::new(),
             storage: Arc::default(),
@@ -292,6 +295,16 @@ impl InMemory {
     pub fn pages_service(&self) -> PagesService {
         PagesService::new(
             self.pages.clone(),
+            Arc::new(self.audit_service()),
+            self.clock(),
+            self.site.locales.clone(),
+        )
+    }
+
+    #[must_use]
+    pub fn faqs_service(&self) -> FaqsService {
+        FaqsService::new(
+            self.faqs.clone(),
             Arc::new(self.audit_service()),
             self.clock(),
             self.site.locales.clone(),
@@ -1137,6 +1150,73 @@ impl PageRepository for InMemoryPages {
         let before = rows.len();
         rows.retain(|row| row.id != id);
         Ok(rows.len() < before)
+    }
+}
+
+/// FAQs, like the SQL table (ordered by position, then creation; revision
+/// check on update; import all or nothing).
+#[derive(Debug, Default)]
+pub struct InMemoryFaqs(Mutex<Vec<faqs::Faq>>);
+
+#[async_trait]
+impl FaqRepository for InMemoryFaqs {
+    async fn list(&self) -> AppResult<Vec<faqs::Faq>> {
+        let mut rows = self.0.lock().expect("lock").clone();
+        rows.sort_by_key(|faq| (faq.position, faq.created_at, faq.id));
+        Ok(rows)
+    }
+
+    async fn get(&self, id: Uuid) -> AppResult<Option<faqs::Faq>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|faq| faq.id == id)
+            .cloned())
+    }
+
+    async fn insert(&self, faq: &faqs::Faq) -> AppResult<()> {
+        self.0.lock().expect("lock").push(faq.clone());
+        Ok(())
+    }
+
+    async fn update(&self, faq: &faqs::Faq) -> AppResult<bool> {
+        let mut rows = self.0.lock().expect("lock");
+        let Some(row) = rows
+            .iter_mut()
+            .find(|row| row.id == faq.id && row.revision + 1 == faq.revision)
+        else {
+            return Ok(false);
+        };
+        *row = faq.clone();
+        Ok(true)
+    }
+
+    async fn delete(&self, id: Uuid) -> AppResult<bool> {
+        let mut rows = self.0.lock().expect("lock");
+        let before = rows.len();
+        rows.retain(|row| row.id != id);
+        Ok(rows.len() < before)
+    }
+
+    async fn set_positions(&self, positions: &[(Uuid, u32)]) -> AppResult<()> {
+        let mut rows = self.0.lock().expect("lock");
+        for (id, position) in positions {
+            if let Some(row) = rows.iter_mut().find(|row| row.id == *id) {
+                row.position = *position;
+            }
+        }
+        Ok(())
+    }
+
+    async fn import(&self, faqs: &[faqs::Faq], replace: bool) -> AppResult<()> {
+        let mut rows = self.0.lock().expect("lock");
+        if replace {
+            rows.clear();
+        }
+        rows.extend_from_slice(faqs);
+        Ok(())
     }
 }
 

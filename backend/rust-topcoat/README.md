@@ -99,6 +99,8 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/api/v1/legal/{type}?locale=bn` | The Privacy policy or Terms in effect, plus an announced next version, with `ETag` ([docs](../../docs/features/legal.md)) |
 | GET/POST | `/api/v1/legal/status`, `/api/v1/legal/acceptances` | What the signed-in user must accept; record acceptance ([docs](../../docs/features/legal.md)) |
 | GET | `/admin/legal`, `./{id}`, POST `./drafts`, `./preview`, `./{id}/save`, `./{id}/publish`, `./{id}/delete` | Versioned Privacy policy and Terms: drafts, scheduled publish, acceptance counts ([docs](../../docs/features/legal.md)) |
+| GET | `/api/v1/faqs?locale=bn` | The shown FAQs in order, Markdown and safe HTML, with `ETag` ([docs](../../docs/features/faqs.md)) |
+| GET | `/admin/faqs`, `./new`, `./{id}`, `./import`, `./export`; POST `./{id}/save`, `./{id}/up`, `./{id}/down`, `./{id}/delete`, `./import/preview`, `./preview` | FAQs: per-language question and answer, order, hide, CSV or pasted-cells import with a check first, export ([docs](../../docs/features/faqs.md)) |
 | GET | `/admin/devices` | App installs, search and platform filter ([docs](../../docs/features/devices.md)) |
 | GET | `/api/v1/me`; POST `./delete-code`, `./delete` | The signed-in app user; delete account ([docs](../../docs/features/app-auth.md)) |
 | GET/POST | `/auth/login` | Branded sign-in with a password |
@@ -109,8 +111,9 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | POST | `/auth/logout` | Sign out |
 | GET | `/` | Public landing page: hero, features, store buttons, FAQ (indexable) |
 | GET | `/privacy`, `/terms`, `./v/{version}`, `/{language}/privacy` | Privacy policy and terms of service: the version in effect, older versions, translations; template text until the first publish ([docs](../../docs/features/legal.md)) |
+| GET | `/faq`, `/{language}/faq`, `?view=app` | Every shown FAQ, with schema.org `FAQPage` data; the landing page shows the first six ([docs](../../docs/features/faqs.md)) |
 | GET | `/{slug}`, `/{language}/{slug}`, `?view=app` | Published pages such as `/about` and `/bn/about`; `?view=app` hides the site frame ([docs](../../docs/features/pages.md)) |
-| GET | `/robots.txt`, `/sitemap.xml` | Crawlers may index the public site only; the sitemap lists published pages per language |
+| GET | `/robots.txt`, `/sitemap.xml` | Crawlers may index the public site only; the sitemap lists published pages and the FAQ page per language |
 | GET | `/admin` | Dashboard: KPIs and recent activity |
 | GET | `/admin/users`, `/admin/users/rows` | Directory with live search, status filter, last sign-in and infinite scroll ([docs](../../docs/features/users-admin.md)) |
 | GET | `/admin/users/export?q=&status=` | The filtered list as CSV; needs `users.export`, audited ([docs](../../docs/features/users-admin.md)) |

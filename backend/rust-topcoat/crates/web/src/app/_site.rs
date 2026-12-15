@@ -3,6 +3,7 @@
 //! - `GET /`             the landing page
 //! - `GET /privacy`      privacy policy
 //! - `GET /terms`        terms of service
+//! - `GET /faq`          questions and answers (`faq.rs`)
 //! - `GET /{slug}`, `GET /{language}/{slug}`  published pages (`lang_or_slug.rs`)
 //! - `GET /robots.txt`   lets crawlers in, keeps them out of `/admin` and `/auth`
 //! - `GET /sitemap.xml`  the public pages
@@ -10,6 +11,7 @@
 //! Everything here is designed for phones first (see `ui/mod.rs`), uses no
 //! JavaScript and is indexable. Edit the copy in this file to fit your app.
 
+pub mod faq;
 pub mod lang_or_slug;
 pub mod privacy;
 pub mod terms;
@@ -27,7 +29,7 @@ use topcoat::{
 use crate::{
     http::ResultExt,
     state::state,
-    ui::{CTA, SECONDARY_BUTTON, Seo, site_page},
+    ui::{CTA, SECONDARY_BUTTON, Seo, faq_list, faq_translations, shown_faqs, site_page},
 };
 
 const FEATURES: [(&str, &str, &str); 6] = [
@@ -63,24 +65,8 @@ const FEATURES: [(&str, &str, &str); 6] = [
     ),
 ];
 
-const FAQ: [(&str, &str); 4] = [
-    (
-        "Is the app free?",
-        "Yes. Download it from your store and start using it right away.",
-    ),
-    (
-        "Which devices are supported?",
-        "Android phones and tablets, iPhone and iPad, Windows, macOS and Linux desktops, and modern web browsers.",
-    ),
-    (
-        "How do I get the latest version?",
-        "Your store updates the app automatically. If an update is required, the app shows a button that takes you to the store.",
-    ),
-    (
-        "How is my data protected?",
-        "Connections are encrypted and access is limited to what the app needs. Read the privacy policy for the details.",
-    ),
-];
+/// Questions shown on the landing page; the rest are on `/faq`.
+const LANDING_FAQS: usize = 6;
 
 #[page]
 pub async fn home(cx: &Cx) -> Result<impl View> {
@@ -96,7 +82,7 @@ pub async fn home(cx: &Cx) -> Result<impl View> {
             hero(app_name: app_name)
             features()
             download(policies: &policies)
-            faq()
+            faq_section()
         )
     })
 }
@@ -221,26 +207,33 @@ async fn download(cx: &Cx, policies: &[ReleasePolicy]) -> Result<impl View> {
     })
 }
 
-/// Questions as `<details>`: they open with a tap and need no JavaScript.
+/// The first [`LANDING_FAQS`] active FAQs, and a link to `/faq` when there
+/// are more. Hidden while there are none.
 #[component]
-async fn faq(cx: &Cx) -> Result<impl View> {
+async fn faq_section(cx: &Cx) -> Result<impl View> {
+    let app = state(cx);
+    let faqs = app.faqs.active().await.or_http()?;
+    let more = faqs.len() > LANDING_FAQS;
+    let items = shown_faqs(
+        cx,
+        &faqs[..faqs.len().min(LANDING_FAQS)],
+        app.site.locales.default_locale(),
+    );
+    let all = href!(faq::page).resolve(cx);
     Ok(view! {
-        <section id="faq" class="scroll-mt-20 py-16 sm:py-24">
-            <div class="mx-auto max-w-3xl px-4 sm:px-6">
-                section_heading(eyebrow: "FAQ", title: "Questions and answers")
-                <div class="mt-10 divide-y divide-slate-200 border-y border-slate-200">
-                    for (question, answer) in FAQ {
-                        <details class="group">
-                            <summary class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium [&::-webkit-details-marker]:hidden">
-                                (question)
-                                <span class="shrink-0 text-xl text-slate-400 transition group-open:rotate-45" aria-hidden="true">"+"</span>
-                            </summary>
-                            <p class="pb-5 text-sm leading-6 text-slate-600">(answer)</p>
-                        </details>
+        if !items.is_empty() {
+            <section id="faq" class="scroll-mt-20 py-16 sm:py-24">
+                <div class="mx-auto max-w-3xl px-4 sm:px-6">
+                    section_heading(eyebrow: "FAQ", title: "Questions and answers")
+                    <div class="mt-10">faq_list(items: items)</div>
+                    if more {
+                        <p class="mt-6 text-center">
+                            <a href=(all.as_str()) class="text-sm font-semibold text-brand-700 hover:underline">"See all questions →"</a>
+                        </p>
                     }
                 </div>
-            </div>
-        </section>
+            </section>
+        }
     })
 }
 
@@ -284,8 +277,15 @@ pub async fn sitemap(cx: &Cx) -> Result<TextFile> {
     ] {
         let _ = writeln!(urls, "  <url><loc>{base}{path}</loc></url>");
     }
-    // Published pages, once per language they are written in.
     let app = state(cx);
+    // The FAQ page, once per language any FAQ is written in.
+    let faqs = app.faqs.active().await.or_http()?;
+    if !faqs.is_empty() {
+        for (_, path) in faq_translations(cx, &faqs) {
+            let _ = writeln!(urls, "  <url><loc>{base}{path}</loc></url>");
+        }
+    }
+    // Published pages, once per language they are written in.
     for page in app.pages.list().await.or_http()? {
         if !page.published {
             continue;

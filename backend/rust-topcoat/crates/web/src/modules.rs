@@ -90,6 +90,7 @@ pub fn modules() -> Vec<WebModule> {
         admin::devices::MODULE,
         admin::pages::MODULE,
         admin::legal::MODULE,
+        admin::faqs::MODULE,
         admin::audit_logs::MODULE,
         admin::jobs::MODULE,
         admin::app_status::MODULE,

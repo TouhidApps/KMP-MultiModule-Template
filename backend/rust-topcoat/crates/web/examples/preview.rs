@@ -53,6 +53,7 @@ async fn main() {
     seed_sign_ins(&fakes, &demo_users).await;
     seed_pages(&fakes).await;
     seed_legal(&fakes).await;
+    seed_faqs(&fakes).await;
 
     let mut deps = fakes.auth_deps();
     deps.mailer = Arc::new(LogMailer);
@@ -63,6 +64,7 @@ async fn main() {
         features: fakes.shared_feature_service(),
         pages: Arc::new(fakes.pages_service()),
         legal: Arc::new(fakes.legal_service()),
+        faqs: Arc::new(fakes.faqs_service()),
         files: Arc::new(fakes.files_service()),
         jobs: Arc::new(fakes.jobs_service()),
         two_factor: fakes.two_factor.clone(),
@@ -334,5 +336,66 @@ async fn seed_legal(fakes: &InMemory) {
         ),
     ] {
         fakes.legal.insert(&row).await.expect("in-memory");
+    }
+}
+
+/// The starting FAQs of the migration, in English and Bangla, and one hidden.
+async fn seed_faqs(fakes: &InMemory) {
+    use app_core::locale::Localized;
+    use app_domain::faqs::{Faq, FaqRepository};
+
+    let now = fakes.clock.now();
+    let rows = [
+        (
+            "Is the app free?",
+            "Yes. Download it from your store and start using it right away.",
+            "অ্যাপটি কি বিনামূল্যে?",
+            "হ্যাঁ। আপনার স্টোর থেকে ডাউনলোড করুন এবং সঙ্গে সঙ্গে ব্যবহার শুরু করুন।",
+            true,
+        ),
+        (
+            "Which devices are supported?",
+            "Android phones and tablets, iPhone and iPad, Windows, macOS and Linux desktops, and modern web browsers.",
+            "কোন কোন ডিভাইসে চলে?",
+            "অ্যান্ড্রয়েড ফোন ও ট্যাবলেট, আইফোন ও আইপ্যাড, উইন্ডোজ, ম্যাকওএস ও লিনাক্স ডেস্কটপ, এবং আধুনিক ওয়েব ব্রাউজার।",
+            true,
+        ),
+        (
+            "How do I get the latest version?",
+            "Your store updates the app automatically. If an update is required, the app shows a button that takes you to the store.",
+            "সর্বশেষ সংস্করণ কীভাবে পাব?",
+            "আপনার স্টোর অ্যাপটি নিজে থেকেই আপডেট করে। আপডেট বাধ্যতামূলক হলে অ্যাপে একটি বোতাম দেখাবে, যা আপনাকে স্টোরে নিয়ে যাবে।",
+            true,
+        ),
+        (
+            "How is my data protected?",
+            "Connections are encrypted and access is limited to what the app needs. Read the [privacy policy](/privacy) for the details.",
+            "আমার তথ্য কীভাবে সুরক্ষিত থাকে?",
+            "সব সংযোগ এনক্রিপ্ট করা থাকে এবং অ্যাপের যা প্রয়োজন শুধু সেটুকুতেই প্রবেশাধিকার থাকে। বিস্তারিত জানতে [গোপনীয়তা নীতি](/bn/privacy) পড়ুন।",
+            true,
+        ),
+        (
+            "Can I use the app offline?",
+            "Most screens work offline and sync when you are back online.",
+            "",
+            "",
+            false,
+        ),
+    ];
+    for (position, (question, answer, question_bn, answer_bn, active)) in (1..).zip(rows) {
+        let faq = Faq {
+            id: uuid::Uuid::now_v7(),
+            question: Localized::new()
+                .with("en", question)
+                .with("bn", question_bn),
+            answer: Localized::new().with("en", answer).with("bn", answer_bn),
+            active,
+            position,
+            revision: 1,
+            created_at: now,
+            updated_at: now,
+            updated_by: None,
+        };
+        fakes.faqs.insert(&faq).await.expect("in-memory");
     }
 }

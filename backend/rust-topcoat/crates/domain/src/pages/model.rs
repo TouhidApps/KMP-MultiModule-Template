@@ -5,7 +5,7 @@ use app_core::{
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::shared::check_markdown;
+use crate::shared::{check_localized, check_markdown};
 
 /// Pages per deployment, so the admin list and the sitemap stay small.
 pub const MAX_PAGES: u32 = 200;
@@ -19,8 +19,8 @@ pub const MAX_BODY_CHARS: usize = 100_000;
 /// Privacy policy and Terms, which have their own versioned module.
 /// Language codes (`en`, `bn`) are refused too, as `/bn/about` is Bangla.
 pub const RESERVED_SLUGS: &[&str] = &[
-    "admin", "api", "auth", "files", "health", "static", "privacy", "terms", "legal", "sitemap",
-    "robots", "uat", "prod", "www", "index", "home",
+    "admin", "api", "auth", "files", "health", "static", "privacy", "terms", "legal", "faq",
+    "sitemap", "robots", "uat", "prod", "www", "index", "home",
 ];
 
 /// One page, with every language.
@@ -117,7 +117,7 @@ impl PageInput {
         if let Some(problem) = check_slug(&slug, locales) {
             errors.insert("slug".into(), vec![problem.into()]);
         }
-        let title = localized(
+        let title = check_localized(
             &mut errors,
             "title",
             self.title,
@@ -125,7 +125,7 @@ impl PageInput {
             true,
             MAX_TITLE_CHARS,
         );
-        let description = localized(
+        let description = check_localized(
             &mut errors,
             "description",
             self.description,
@@ -133,7 +133,7 @@ impl PageInput {
             false,
             MAX_DESCRIPTION_CHARS,
         );
-        let body = localized(
+        let body = check_localized(
             &mut errors,
             "body",
             self.body,
@@ -160,27 +160,6 @@ impl PageInput {
             published: self.published,
         })
     }
-}
-
-fn localized(
-    errors: &mut FieldErrors,
-    name: &str,
-    value: Localized,
-    locales: &Locales,
-    required: bool,
-    max_chars: usize,
-) -> Localized {
-    value
-        .validate(locales, required, max_chars)
-        .unwrap_or_else(|problems| {
-            for problem in problems {
-                let field = problem
-                    .locale
-                    .map_or_else(|| name.to_owned(), |locale| format!("{name}[{locale}]"));
-                errors.entry(field).or_default().push(problem.message);
-            }
-            Localized::new()
-        })
 }
 
 #[cfg(test)]
