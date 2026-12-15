@@ -36,6 +36,7 @@ mod components;
 mod form;
 mod format;
 mod layout;
+mod legal_view;
 mod markdown;
 mod shell;
 mod site_layout;
@@ -49,6 +50,7 @@ pub use form::{
 };
 pub use format::{date_time, relative_or_never};
 pub use layout::{Seo, document};
+pub use legal_view::{legal_document, legal_or_builtin, legal_path, legal_version_path};
 pub use markdown::{PROSE, markdown_html, prose};
 pub use shell::admin_shell;
 pub use site_layout::{CTA, SECONDARY_BUTTON, article, site_page};

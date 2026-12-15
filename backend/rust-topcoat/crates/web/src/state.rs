@@ -20,6 +20,7 @@ use app_domain::{
     features::FeatureSwitchService,
     files::{FilesService, UrlSigner},
     jobs::JobsService,
+    legal::LegalService,
     pages::PagesService,
     registry::{feature_catalog, job_catalog, permission_catalog, settings_catalog},
     settings::SettingsService,
@@ -36,9 +37,9 @@ use app_infrastructure::{
     postgres::{
         PgAccountRepository, PgAdminRepository, PgAppCodeRepository, PgAppStatusRepository,
         PgAppTokenRepository, PgAuditRepository, PgDeviceRepository, PgFeatureRepository,
-        PgFileRepository, PgJobRepository, PgOneTimeTokenRepository, PgPageRepository,
-        PgRoleRepository, PgSessionRepository, PgSettingsRepository, PgSignInHistoryRepository,
-        PgTwoFactorRepository, PgUserRepository,
+        PgFileRepository, PgJobRepository, PgLegalRepository, PgOneTimeTokenRepository,
+        PgPageRepository, PgRoleRepository, PgSessionRepository, PgSettingsRepository,
+        PgSignInHistoryRepository, PgTwoFactorRepository, PgUserRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -79,6 +80,7 @@ pub struct AppState {
     pub settings: Arc<SettingsService>,
     pub features: Arc<FeatureSwitchService>,
     pub pages: Arc<PagesService>,
+    pub legal: Arc<LegalService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -94,6 +96,7 @@ pub struct Features {
     /// Shared with the account service (`users.sign_up`).
     pub features: Arc<FeatureSwitchService>,
     pub pages: Arc<PagesService>,
+    pub legal: Arc<LegalService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
@@ -128,6 +131,7 @@ impl AppState {
             settings: features.settings,
             features: features.features,
             pages: features.pages,
+            legal: features.legal,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -198,6 +202,12 @@ impl AppState {
             features: switches,
             pages: Arc::new(PagesService::new(
                 Arc::new(PgPageRepository::new(pool.clone())),
+                audit.clone(),
+                clock.clone(),
+                config.site.locales.clone(),
+            )),
+            legal: Arc::new(LegalService::new(
+                Arc::new(PgLegalRepository::new(pool.clone())),
                 audit.clone(),
                 clock.clone(),
                 config.site.locales.clone(),

@@ -1152,3 +1152,115 @@ async fn pages_round_trip_with_a_revision_check(pool: PgPool) {
     assert!(pages.delete(page.id).await.unwrap());
     assert_eq!(pages.get(page.id).await.unwrap(), None);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn legal_versions_are_final_once_published_and_acceptances_unique(pool: PgPool) {
+    use app_core::locale::Localized;
+    use app_domain::{
+        app_status::Platform,
+        legal::{AcceptanceSource, LegalAcceptance, LegalDocType, LegalRepository, LegalVersion},
+    };
+    use app_infrastructure::postgres::PgLegalRepository;
+
+    let legal = PgLegalRepository::new(pool.clone());
+    let user = insert_user(&pool, "ada@example.com", None, 0).await;
+    let draft = LegalVersion {
+        id: Uuid::now_v7(),
+        doc_type: LegalDocType::Terms,
+        version: 1,
+        title: Localized::new().with("en", "Terms"),
+        body: Localized::new().with("en", "## Rules\n\nBe kind."),
+        change_summary: Localized::new(),
+        requires_acceptance: true,
+        effective_at: None,
+        published_at: None,
+        published_by: None,
+        revision: 1,
+        created_at: now(),
+        updated_at: now(),
+    };
+
+    legal.insert(&draft).await.unwrap();
+    let second_draft = legal
+        .insert(&LegalVersion {
+            id: Uuid::now_v7(),
+            version: 2,
+            ..draft.clone()
+        })
+        .await;
+    let published = LegalVersion {
+        effective_at: Some(now()),
+        published_at: Some(now()),
+        revision: 2,
+        ..draft.clone()
+    };
+    assert!(legal.save_draft(&published).await.unwrap());
+    let edit_after = legal
+        .save_draft(&LegalVersion {
+            revision: 3,
+            ..published.clone()
+        })
+        .await
+        .unwrap();
+    let raw_update = sqlx::query("UPDATE legal_versions SET body = '{}' WHERE id = $1")
+        .bind(draft.id)
+        .execute(&pool)
+        .await;
+    let raw_delete = sqlx::query("DELETE FROM legal_versions WHERE id = $1")
+        .bind(draft.id)
+        .execute(&pool)
+        .await;
+    let acceptance = LegalAcceptance {
+        id: Uuid::now_v7(),
+        user_id: user,
+        version_id: draft.id,
+        doc_type: LegalDocType::Terms,
+        version: 1,
+        locale: "en".into(),
+        body_sha256: "a".repeat(64),
+        source: AcceptanceSource::Signup,
+        platform: Platform::Ios,
+        app_build: Some(42),
+        accepted_at: now(),
+    };
+    let first = legal.record_acceptance(&acceptance).await.unwrap();
+    let again = legal
+        .record_acceptance(&LegalAcceptance {
+            id: Uuid::now_v7(),
+            ..acceptance.clone()
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(
+        second_draft.unwrap_err().code(),
+        "conflict",
+        "one draft per document"
+    );
+    assert!(!edit_after, "a published version is not a draft any more");
+    assert!(
+        raw_update
+            .unwrap_err()
+            .to_string()
+            .contains("cannot change")
+    );
+    assert!(raw_delete.is_err());
+    assert_eq!(legal.get(draft.id).await.unwrap(), Some(published));
+    assert!(first);
+    assert!(!again);
+    assert_eq!(
+        legal.accepted_versions(user).await.unwrap(),
+        [(LegalDocType::Terms, 1)]
+    );
+    let counts = legal.acceptance_counts(LegalDocType::Terms).await.unwrap();
+    assert_eq!(counts.len(), 1);
+    assert_eq!(
+        (counts[0].source, counts[0].count),
+        (AcceptanceSource::Signup, 1)
+    );
+    assert_eq!(
+        legal.versions(LegalDocType::Privacy).await.unwrap(),
+        Vec::new()
+    );
+}

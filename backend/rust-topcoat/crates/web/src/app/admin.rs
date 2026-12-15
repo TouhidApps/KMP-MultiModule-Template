@@ -11,6 +11,7 @@ pub mod audit_logs;
 pub mod devices;
 pub mod features;
 pub mod jobs;
+pub mod legal;
 pub mod pages;
 pub mod profile;
 pub mod roles;

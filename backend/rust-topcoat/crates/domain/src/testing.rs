@@ -35,6 +35,9 @@ use crate::{
         Job, JobCatalog, JobFilter, JobHandlers, JobRepository, JobRunner, JobStatus, JobsService,
         ScheduleState, Scheduler,
     },
+    legal::{
+        AcceptanceCount, LegalAcceptance, LegalDocType, LegalRepository, LegalService, LegalVersion,
+    },
     pages::{self, PageRepository, PageSummary, PagesService},
     registry::{feature_catalog, permission_catalog, settings_catalog},
     settings::{SettingsRepository, SettingsService, StoredSettings},
@@ -66,6 +69,7 @@ pub struct InMemory {
     pub settings: Arc<InMemorySettings>,
     pub features: Arc<InMemoryFeatures>,
     pub pages: Arc<InMemoryPages>,
+    pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
     /// admin's change applies to sign-up at once.
     shared_features: OnceLock<Arc<FeatureSwitchService>>,
@@ -121,6 +125,7 @@ impl InMemory {
             settings: Arc::default(),
             features: Arc::default(),
             pages: Arc::default(),
+            legal: Arc::default(),
             shared_features: OnceLock::new(),
             storage: Arc::default(),
             files: Arc::default(),
@@ -287,6 +292,16 @@ impl InMemory {
     pub fn pages_service(&self) -> PagesService {
         PagesService::new(
             self.pages.clone(),
+            Arc::new(self.audit_service()),
+            self.clock(),
+            self.site.locales.clone(),
+        )
+    }
+
+    #[must_use]
+    pub fn legal_service(&self) -> LegalService {
+        LegalService::new(
+            self.legal.clone(),
             Arc::new(self.audit_service()),
             self.clock(),
             self.site.locales.clone(),
@@ -1122,6 +1137,124 @@ impl PageRepository for InMemoryPages {
         let before = rows.len();
         rows.retain(|row| row.id != id);
         Ok(rows.len() < before)
+    }
+}
+
+/// Legal versions and acceptances, like the two SQL tables (one draft per
+/// document, published rows never change, one acceptance per user and version).
+#[derive(Debug, Default)]
+pub struct InMemoryLegal {
+    versions: Mutex<Vec<LegalVersion>>,
+    acceptances: Mutex<Vec<LegalAcceptance>>,
+}
+
+impl InMemoryLegal {
+    /// Every recorded acceptance, oldest first.
+    #[must_use]
+    pub fn acceptances(&self) -> Vec<LegalAcceptance> {
+        self.acceptances.lock().expect("lock").clone()
+    }
+}
+
+#[async_trait]
+impl LegalRepository for InMemoryLegal {
+    async fn versions(&self, doc_type: LegalDocType) -> AppResult<Vec<LegalVersion>> {
+        Ok(self
+            .versions
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|version| version.doc_type == doc_type)
+            .cloned()
+            .collect())
+    }
+
+    async fn get(&self, id: Uuid) -> AppResult<Option<LegalVersion>> {
+        Ok(self
+            .versions
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|version| version.id == id)
+            .cloned())
+    }
+
+    async fn insert(&self, version: &LegalVersion) -> AppResult<()> {
+        let mut rows = self.versions.lock().expect("lock");
+        let clash = rows.iter().any(|row| {
+            row.doc_type == version.doc_type
+                && (row.version == version.version
+                    || (!row.is_published() && !version.is_published()))
+        });
+        if clash {
+            return Err(AppError::Conflict("This record already exists.".into()));
+        }
+        rows.push(version.clone());
+        Ok(())
+    }
+
+    async fn save_draft(&self, version: &LegalVersion) -> AppResult<bool> {
+        let mut rows = self.versions.lock().expect("lock");
+        let Some(row) = rows.iter_mut().find(|row| {
+            row.id == version.id && !row.is_published() && row.revision + 1 == version.revision
+        }) else {
+            return Ok(false);
+        };
+        *row = version.clone();
+        Ok(true)
+    }
+
+    async fn delete_draft(&self, id: Uuid) -> AppResult<bool> {
+        let mut rows = self.versions.lock().expect("lock");
+        let before = rows.len();
+        rows.retain(|row| row.id != id || row.is_published());
+        Ok(rows.len() < before)
+    }
+
+    async fn accepted_versions(&self, user_id: Uuid) -> AppResult<Vec<(LegalDocType, u32)>> {
+        let rows = self.acceptances.lock().expect("lock");
+        let mut best: Vec<(LegalDocType, u32)> = Vec::new();
+        for row in rows.iter().filter(|row| row.user_id == user_id) {
+            match best
+                .iter_mut()
+                .find(|(doc_type, _)| *doc_type == row.doc_type)
+            {
+                Some(entry) => entry.1 = entry.1.max(row.version),
+                None => best.push((row.doc_type, row.version)),
+            }
+        }
+        Ok(best)
+    }
+
+    async fn record_acceptance(&self, acceptance: &LegalAcceptance) -> AppResult<bool> {
+        let mut rows = self.acceptances.lock().expect("lock");
+        if rows
+            .iter()
+            .any(|row| row.user_id == acceptance.user_id && row.version_id == acceptance.version_id)
+        {
+            return Ok(false);
+        }
+        rows.push(acceptance.clone());
+        Ok(true)
+    }
+
+    async fn acceptance_counts(&self, doc_type: LegalDocType) -> AppResult<Vec<AcceptanceCount>> {
+        let rows = self.acceptances.lock().expect("lock");
+        let mut counts: Vec<AcceptanceCount> = Vec::new();
+        for row in rows.iter().filter(|row| row.doc_type == doc_type) {
+            match counts
+                .iter_mut()
+                .find(|count| count.version_id == row.version_id && count.source == row.source)
+            {
+                Some(count) => count.count += 1,
+                None => counts.push(AcceptanceCount {
+                    version_id: row.version_id,
+                    source: row.source,
+                    count: 1,
+                }),
+            }
+        }
+        Ok(counts)
     }
 }
 

@@ -1,7 +1,7 @@
 # Pages (CMS)
 
-Status: **done, part 1 of roadmap step 2.1**. Part 2 adds the Privacy policy and
-Terms as their own module, with versions and user consent. Backend:
+Status: **done, part 1 of roadmap step 2.1**. The Privacy policy and Terms
+are their own module, with versions and user consent ([legal](legal.md)). Backend:
 `backend/rust-topcoat`.
 
 ## What it does

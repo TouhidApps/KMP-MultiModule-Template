@@ -96,6 +96,9 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | POST | `/api/v1/devices` | The app checks in: install, version, language, push token ([docs](../../docs/features/devices.md)) |
 | GET | `/api/v1/pages/{slug}?locale=bn` | A published page as Markdown and safe HTML, with `ETag` ([docs](../../docs/features/pages.md)) |
 | GET | `/admin/pages`, `./new`, `./{id}`, POST `./{id}/save`, `./{id}/delete`, `./preview` | Pages editor: per-language title, description and Markdown, preview, draft/published ([docs](../../docs/features/pages.md)) |
+| GET | `/api/v1/legal/{type}?locale=bn` | The Privacy policy or Terms in effect, plus an announced next version, with `ETag` ([docs](../../docs/features/legal.md)) |
+| GET/POST | `/api/v1/legal/status`, `/api/v1/legal/acceptances` | What the signed-in user must accept; record acceptance ([docs](../../docs/features/legal.md)) |
+| GET | `/admin/legal`, `./{id}`, POST `./drafts`, `./preview`, `./{id}/save`, `./{id}/publish`, `./{id}/delete` | Versioned Privacy policy and Terms: drafts, scheduled publish, acceptance counts ([docs](../../docs/features/legal.md)) |
 | GET | `/admin/devices` | App installs, search and platform filter ([docs](../../docs/features/devices.md)) |
 | GET | `/api/v1/me`; POST `./delete-code`, `./delete` | The signed-in app user; delete account ([docs](../../docs/features/app-auth.md)) |
 | GET/POST | `/auth/login` | Branded sign-in with a password |
@@ -105,7 +108,7 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET/POST | `/auth/register` | Request an account (404 when `REGISTRATION_ENABLED=false`) |
 | POST | `/auth/logout` | Sign out |
 | GET | `/` | Public landing page: hero, features, store buttons, FAQ (indexable) |
-| GET | `/privacy`, `/terms` | Privacy policy and terms of service (template text) |
+| GET | `/privacy`, `/terms`, `./v/{version}`, `/{language}/privacy` | Privacy policy and terms of service: the version in effect, older versions, translations; template text until the first publish ([docs](../../docs/features/legal.md)) |
 | GET | `/{slug}`, `/{language}/{slug}`, `?view=app` | Published pages such as `/about` and `/bn/about`; `?view=app` hides the site frame ([docs](../../docs/features/pages.md)) |
 | GET | `/robots.txt`, `/sitemap.xml` | Crawlers may index the public site only; the sitemap lists published pages per language |
 | GET | `/admin` | Dashboard: KPIs and recent activity |

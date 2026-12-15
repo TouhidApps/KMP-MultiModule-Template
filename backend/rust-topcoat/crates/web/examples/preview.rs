@@ -52,6 +52,7 @@ async fn main() {
     seed_devices(&fakes, &demo_users).await;
     seed_sign_ins(&fakes, &demo_users).await;
     seed_pages(&fakes).await;
+    seed_legal(&fakes).await;
 
     let mut deps = fakes.auth_deps();
     deps.mailer = Arc::new(LogMailer);
@@ -61,6 +62,7 @@ async fn main() {
         settings: Arc::new(fakes.settings_service()),
         features: fakes.shared_feature_service(),
         pages: Arc::new(fakes.pages_service()),
+        legal: Arc::new(fakes.legal_service()),
         files: Arc::new(fakes.files_service()),
         jobs: Arc::new(fakes.jobs_service()),
         two_factor: fakes.two_factor.clone(),
@@ -292,5 +294,45 @@ async fn seed_pages(fakes: &InMemory) {
         ),
     ] {
         fakes.pages.insert(&draft).await.expect("in-memory");
+    }
+}
+
+/// A published Privacy policy, and Terms with version 1 published and a
+/// draft of version 2, so every state shows on `/admin/legal`.
+async fn seed_legal(fakes: &InMemory) {
+    use app_core::locale::Localized;
+    use app_domain::legal::{LegalDocType, LegalRepository, LegalVersion};
+
+    let now = fakes.clock.now();
+    let version = |doc_type: LegalDocType, number: u32, body: &str, published: bool| LegalVersion {
+        id: uuid::Uuid::now_v7(),
+        doc_type,
+        version: number,
+        title: Localized::new().with("en", doc_type.label()),
+        body: Localized::new().with("en", body),
+        change_summary: Localized::new(),
+        requires_acceptance: number == 1,
+        effective_at: published.then(|| now - chrono::Duration::days(30)),
+        published_at: published.then(|| now - chrono::Duration::days(30)),
+        published_by: None,
+        revision: 1,
+        created_at: now,
+        updated_at: now,
+    };
+    let privacy = "This policy explains what the preview app collects and why.\n\n\
+        ## Information we collect\n\n- Your name and email address.\n- The app version and platform.\n\n\
+        ## Contact\n\nWrite to [privacy@example.com](mailto:privacy@example.com).";
+    let terms = "These terms apply when you use the preview app.\n\n## Your account\n\nKeep your sign-in details to yourself.";
+    for row in [
+        version(LegalDocType::Privacy, 1, privacy, true),
+        version(LegalDocType::Terms, 1, terms, true),
+        version(
+            LegalDocType::Terms,
+            2,
+            &format!("{terms}\n\n## Content\n\nBe kind."),
+            false,
+        ),
+    ] {
+        fakes.legal.insert(&row).await.expect("in-memory");
     }
 }

@@ -44,10 +44,14 @@ pub enum AuditAction {
     PageCreated,
     PageUpdated,
     PageDeleted,
+    LegalDraftCreated,
+    LegalDraftSaved,
+    LegalDraftDeleted,
+    LegalPublished,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 39] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -83,6 +87,10 @@ impl AuditAction {
         Self::PageCreated,
         Self::PageUpdated,
         Self::PageDeleted,
+        Self::LegalDraftCreated,
+        Self::LegalDraftSaved,
+        Self::LegalDraftDeleted,
+        Self::LegalPublished,
     ];
 
     /// The value stored in the database and used in filters.
@@ -124,6 +132,10 @@ impl AuditAction {
             Self::PageCreated => "page.created",
             Self::PageUpdated => "page.updated",
             Self::PageDeleted => "page.deleted",
+            Self::LegalDraftCreated => "legal.draft_created",
+            Self::LegalDraftSaved => "legal.draft_saved",
+            Self::LegalDraftDeleted => "legal.draft_deleted",
+            Self::LegalPublished => "legal.published",
         }
     }
 
@@ -165,6 +177,10 @@ impl AuditAction {
             Self::PageCreated => "Created a page",
             Self::PageUpdated => "Changed a page",
             Self::PageDeleted => "Deleted a page",
+            Self::LegalDraftCreated => "Started a legal draft",
+            Self::LegalDraftSaved => "Saved a legal draft",
+            Self::LegalDraftDeleted => "Deleted a legal draft",
+            Self::LegalPublished => "Published a legal version",
         }
     }
 }

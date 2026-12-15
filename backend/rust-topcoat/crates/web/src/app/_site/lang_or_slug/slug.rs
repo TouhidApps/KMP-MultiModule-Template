@@ -1,17 +1,20 @@
 //! `GET /{language}/{slug}`: a published page in one language, such as
-//! `/bn/about` (see the parent module).
+//! `/bn/about` (see the parent module). `/bn/privacy` and `/bn/terms` show
+//! the legal documents in that language.
 
+use app_domain::legal::LegalDocType;
 use topcoat::{
     Result,
     context::Cx,
     router::{module_param, page},
-    view::{View, view},
+    view::{View, ViewExt, view},
 };
 
 use super::{cms_page, in_app_view, lang_or_slug};
 use crate::{
     http::{ResultExt, to_http},
     state::state,
+    ui::legal_or_builtin,
 };
 
 module_param!(pub slug: String else not_found);
@@ -22,7 +25,12 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
     let Some(locale) = app.site.locales.find(lang_or_slug(cx)?).cloned() else {
         return Err(to_http(app_core::error::AppError::NotFound));
     };
-    let page = app.pages.published(slug(cx)?).await.or_http()?;
     let bare = in_app_view(cx)?;
-    Ok(view! { cms_page(page: page, locale: locale, bare: bare) })
+    if let Ok(doc_type) = slug(cx)?.parse::<LegalDocType>() {
+        return Ok(
+            view! { legal_or_builtin(doc_type: doc_type, locale: locale, bare: bare) }.boxed(),
+        );
+    }
+    let page = app.pages.published(slug(cx)?).await.or_http()?;
+    Ok(view! { cms_page(page: page, locale: locale, bare: bare) }.boxed())
 }

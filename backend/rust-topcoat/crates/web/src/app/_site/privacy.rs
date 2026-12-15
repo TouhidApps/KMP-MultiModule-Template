@@ -1,22 +1,38 @@
-//! `GET /privacy`: the privacy policy. App stores ask for this URL.
+//! `GET /privacy`: the privacy policy, as published on `/admin/legal` (the version
+//! in effect). `/privacy/v/{version}` shows an older one; `/bn/privacy` a
+//! translation (`lang_or_slug/slug.rs`); `?view=app` hides the site frame.
 //!
-//! This is template text, not legal advice. Have it reviewed for your app
-//! and the countries you serve. While `APP_ENV=uat` the page says so.
+//! Until a version is published, [`builtin`] shows template text, so the
+//! store listing's URL works from day one. It is not legal advice; while
+//! `APP_ENV=uat` the page says so.
+
+pub mod v;
 
 use topcoat::{
     Result,
     context::Cx,
     router::page,
-    view::{View, view},
+    view::{View, component, view},
 };
 
+use app_domain::legal::LegalDocType;
+
+use super::lang_or_slug::in_app_view;
 use crate::{
     state::state,
-    ui::{Seo, article, site_page},
+    ui::{Seo, article, legal_or_builtin, site_page},
 };
 
 #[page]
 pub async fn page(cx: &Cx) -> Result<impl View> {
+    let locale = state(cx).site.locales.default_locale().clone();
+    let bare = in_app_view(cx)?;
+    Ok(view! { legal_or_builtin(doc_type: LegalDocType::Privacy, locale: locale, bare: bare) })
+}
+
+/// Template text, shown until a version is published on `/admin/legal`.
+#[component]
+pub async fn builtin(cx: &Cx, bare: bool) -> Result<impl View> {
     let app_name = state(cx).site.app_name.as_str();
     let description = format!("How {app_name} collects, uses and protects your information.");
     let intro = format!(
@@ -25,7 +41,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
     );
 
     Ok(view! {
-        site_page(title: "Privacy policy", seo: Seo { description: &description, path: "/privacy", alternates: &[] },
+        site_page(title: "Privacy policy", seo: Seo { description: &description, path: "/privacy", alternates: &[] }, bare: bare,
             article(title: "Privacy policy", updated: "Last updated: 1 January 2026",
                 <p>(intro)</p>
                 <h2>"Information we collect"</h2>

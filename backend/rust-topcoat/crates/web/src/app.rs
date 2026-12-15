@@ -14,8 +14,10 @@
 //! ├── auth/logout.rs          POST /auth/logout
 //! ├── _site.rs                public site (no segment, no JavaScript, indexable)
 //! │   ├── (home)              GET  /                        landing page
-//! │   ├── privacy.rs          GET  /privacy
+//! │   ├── privacy.rs          GET  /privacy                 version in effect (or template)
+//! │   │   └── v/version.rs    GET  /privacy/v/{version}
 //! │   ├── terms.rs            GET  /terms
+//! │   │   └── v/version.rs    GET  /terms/v/{version}
 //! │   ├── lang_or_slug.rs     GET  /{slug}, /{language}/{slug}   published pages
 //! │   └── robots, sitemap     GET  /robots.txt, /sitemap.xml  (registered in lib.rs)
 //! └── admin.rs                signed-in: auth layer + admin layout
@@ -26,6 +28,8 @@
 //!     ├── pages.rs            GET  /admin/pages, POST ./preview
 //!     │   ├── new.rs          GET  /admin/pages/new, POST
 //!     │   └── page_id.rs      GET  /admin/pages/{page_id}, POST ./save, ./delete
+//!     ├── legal.rs            GET  /admin/legal, POST ./drafts, ./preview
+//!     │   └── version_id.rs   GET  /admin/legal/{version_id}, POST ./save, ./publish, ./delete
 //!     ├── audit_logs.rs       GET  /admin/audit-logs
 //!     │   └── rows.rs         GET  /admin/audit-logs/rows   htmx fragment
 //!     ├── app_status.rs       GET  /admin/app-status, POST ./maintenance, ./release-policy
