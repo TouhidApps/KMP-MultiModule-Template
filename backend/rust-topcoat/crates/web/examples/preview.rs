@@ -54,6 +54,7 @@ async fn main() {
     seed_pages(&fakes).await;
     seed_legal(&fakes).await;
     seed_faqs(&fakes).await;
+    seed_notices(&fakes).await;
 
     let mut deps = fakes.auth_deps();
     deps.mailer = Arc::new(LogMailer);
@@ -65,6 +66,7 @@ async fn main() {
         pages: Arc::new(fakes.pages_service()),
         legal: Arc::new(fakes.legal_service()),
         faqs: Arc::new(fakes.faqs_service()),
+        notices: Arc::new(fakes.notices_service()),
         files: Arc::new(fakes.files_service()),
         jobs: Arc::new(fakes.jobs_service()),
         two_factor: fakes.two_factor.clone(),
@@ -397,5 +399,95 @@ async fn seed_faqs(fakes: &InMemory) {
             updated_by: None,
         };
         fakes.faqs.insert(&faq).await.expect("in-memory");
+    }
+}
+
+/// One notice in each state: live (two severities), scheduled, ended, hidden.
+async fn seed_notices(fakes: &InMemory) {
+    use app_core::locale::Localized;
+    use app_domain::{
+        app_status::Platform,
+        notices::{Notice, NoticeRepository, Severity},
+    };
+    use chrono::Duration;
+
+    let now = fakes.clock.now();
+    let rows = [
+        (
+            "New: dark mode",
+            "নতুন: ডার্ক মোড",
+            "Turn it on in **Settings → Appearance**.",
+            "**সেটিংস → অ্যাপিয়ারেন্স** থেকে চালু করুন।",
+            Severity::Info,
+            vec![],
+            -48,
+            None,
+            true,
+        ),
+        (
+            "Payments are slow right now",
+            "",
+            "We are working on it. Your money is safe.",
+            "",
+            Severity::Critical,
+            vec![],
+            -1,
+            Some(6),
+            true,
+        ),
+        (
+            "Holiday support hours",
+            "",
+            "Support answers from 10:00 to 16:00 during the holidays.",
+            "",
+            Severity::Warning,
+            vec![Platform::Android, Platform::Ios],
+            72,
+            Some(240),
+            true,
+        ),
+        (
+            "Spring sale",
+            "",
+            "20% off every plan this week.",
+            "",
+            Severity::Info,
+            vec![],
+            -240,
+            Some(-72),
+            true,
+        ),
+        (
+            "Draft: new pricing",
+            "",
+            "Coming soon.",
+            "",
+            Severity::Info,
+            vec![],
+            0,
+            None,
+            false,
+        ),
+    ];
+    for (index, (title, title_bn, body, body_bn, severity, platforms, starts, ends, active)) in
+        rows.into_iter().enumerate()
+    {
+        let created = now - Duration::hours(i64::try_from(index).unwrap_or(0) * 24);
+        let notice = Notice {
+            id: uuid::Uuid::now_v7(),
+            title: Localized::new().with("en", title).with("bn", title_bn),
+            body: Localized::new().with("en", body).with("bn", body_bn),
+            image_url: None,
+            severity,
+            platforms,
+            starts_at: now + Duration::hours(starts),
+            ends_at: ends.map(|hours| now + Duration::hours(hours)),
+            active,
+            revision: 1,
+            created_at: created,
+            updated_at: created,
+            updated_by: None,
+        };
+        fakes.notices.insert(&notice).await.expect("in-memory");
     }
 }

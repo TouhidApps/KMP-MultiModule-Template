@@ -105,6 +105,7 @@ impl TestApp {
             pages: Arc::new(fakes.pages_service()),
             legal: Arc::new(fakes.legal_service()),
             faqs: Arc::new(fakes.faqs_service()),
+            notices: Arc::new(fakes.notices_service()),
             files: Arc::new(fakes.files_service()),
             jobs: Arc::new(fakes.jobs_service()),
             two_factor: fakes.two_factor.clone(),

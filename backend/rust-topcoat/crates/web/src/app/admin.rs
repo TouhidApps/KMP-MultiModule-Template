@@ -13,6 +13,7 @@ pub mod faqs;
 pub mod features;
 pub mod jobs;
 pub mod legal;
+pub mod notices;
 pub mod pages;
 pub mod profile;
 pub mod roles;

@@ -1338,3 +1338,117 @@ async fn faqs_keep_order_check_revisions_and_import_all_or_nothing(pool: PgPool)
         Some(replaced[0].clone())
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn notices_filter_by_status_page_and_check_revisions(pool: PgPool) {
+    use app_core::{locale::Localized, pagination::PageRequest};
+    use app_domain::{
+        app_status::Platform,
+        notices::{Notice, NoticeFilter, NoticeRepository, NoticeStatus, Severity},
+    };
+    use app_infrastructure::postgres::PgNoticeRepository;
+    use chrono::Duration;
+
+    let notices = PgNoticeRepository::new(pool.clone());
+    let at = now();
+    let notice = |title: &str, starts: i64, ends: Option<i64>, active: bool, created: i64| Notice {
+        id: Uuid::now_v7(),
+        title: Localized::new().with("en", title),
+        body: Localized::new().with("en", "Details."),
+        image_url: Some("https://cdn.example.com/a.png".into()),
+        severity: Severity::Warning,
+        platforms: vec![Platform::Android, Platform::Web],
+        starts_at: at + Duration::hours(starts),
+        ends_at: ends.map(|hours| at + Duration::hours(hours)),
+        active,
+        revision: 1,
+        created_at: at + Duration::seconds(created),
+        updated_at: at,
+        updated_by: None,
+    };
+    let live = notice("Live", -1, Some(1), true, 4);
+    for row in [
+        live.clone(),
+        notice("Scheduled", 1, None, true, 3),
+        notice("Ended", -2, Some(-1), true, 2),
+        notice("Hidden", -1, None, false, 1),
+    ] {
+        notices.insert(&row).await.unwrap();
+    }
+    let status = |status| NoticeFilter {
+        status: Some(status),
+    };
+    let titles = |page: &app_core::pagination::Page<Notice>| -> Vec<String> {
+        page.items
+            .iter()
+            .map(|n| n.title.exact("en").unwrap().to_owned())
+            .collect()
+    };
+
+    let first = notices
+        .list(&NoticeFilter::default(), at, &PageRequest::first(3))
+        .await
+        .unwrap();
+    let rest = notices
+        .list(
+            &NoticeFilter::default(),
+            at,
+            &PageRequest::from_query(Some(3), first.next_cursor.as_deref()).unwrap(),
+        )
+        .await
+        .unwrap();
+    let mut results = Vec::new();
+    for wanted in NoticeStatus::ALL {
+        results.push(titles(
+            &notices
+                .list(&status(wanted), at, &PageRequest::default())
+                .await
+                .unwrap(),
+        ));
+    }
+    let shown = notices.live(at).await.unwrap();
+    let saved = notices
+        .update(&Notice {
+            severity: Severity::Critical,
+            revision: 2,
+            ..live.clone()
+        })
+        .await
+        .unwrap();
+    let stale = notices
+        .update(&Notice {
+            revision: 2,
+            ..live.clone()
+        })
+        .await
+        .unwrap();
+    let bad_end = notices
+        .insert(&Notice {
+            ends_at: Some(at - Duration::hours(5)),
+            ..notice("Bad", -1, None, true, 9)
+        })
+        .await;
+
+    assert_eq!(titles(&first), ["Live", "Scheduled", "Ended"]);
+    assert_eq!(titles(&rest), ["Hidden"]);
+    assert_eq!(
+        results,
+        [
+            vec!["Live"],
+            vec!["Scheduled"],
+            vec!["Ended"],
+            vec!["Hidden"]
+        ]
+    );
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0], live, "platforms, image and dates round-trip");
+    assert!(saved);
+    assert!(!stale);
+    assert!(
+        bad_end.is_err(),
+        "the table refuses an end before the start"
+    );
+    assert!(notices.delete(live.id).await.unwrap());
+    assert_eq!(notices.get(live.id).await.unwrap(), None);
+}

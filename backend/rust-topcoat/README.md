@@ -100,6 +100,8 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET/POST | `/api/v1/legal/status`, `/api/v1/legal/acceptances` | What the signed-in user must accept; record acceptance ([docs](../../docs/features/legal.md)) |
 | GET | `/admin/legal`, `./{id}`, POST `./drafts`, `./preview`, `./{id}/save`, `./{id}/publish`, `./{id}/delete` | Versioned Privacy policy and Terms: drafts, scheduled publish, acceptance counts ([docs](../../docs/features/legal.md)) |
 | GET | `/api/v1/faqs?locale=bn` | The shown FAQs in order, Markdown and safe HTML, with `ETag` ([docs](../../docs/features/faqs.md)) |
+| GET | `/api/v1/notices?platform=android&locale=bn` | Live notices, critical first, with `dismissible`, Markdown and safe HTML, `ETag` ([docs](../../docs/features/notices.md)) |
+| GET | `/admin/notices?status=`, `./new`, `./{id}`; POST `./{id}/save`, `./{id}/end`, `./{id}/delete`, `./preview` | Notices: per-language title and text, image URL, severity, platforms, start and end, end now ([docs](../../docs/features/notices.md)) |
 | GET | `/admin/faqs`, `./new`, `./{id}`, `./import`, `./export`; POST `./{id}/save`, `./{id}/up`, `./{id}/down`, `./{id}/delete`, `./import/preview`, `./preview` | FAQs: per-language question and answer, order, hide, CSV or pasted-cells import with a check first, export ([docs](../../docs/features/faqs.md)) |
 | GET | `/admin/devices` | App installs, search and platform filter ([docs](../../docs/features/devices.md)) |
 | GET | `/api/v1/me`; POST `./delete-code`, `./delete` | The signed-in app user; delete account ([docs](../../docs/features/app-auth.md)) |

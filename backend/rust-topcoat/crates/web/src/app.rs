@@ -6,6 +6,7 @@
 //! ├── health.rs               GET  /health
 //! ├── files/key.rs            GET  /files/{*key}           uploaded files (signed URL when private)
 //! ├── api/v1/app/status.rs    GET  /api/v1/app/status      JSON for the KMP app
+//! ├── api/v1/notices.rs      GET  /api/v1/notices         live notices for the app
 //! ├── auth/login.rs           GET  /auth/login, POST /auth/login     password sign-in
 //! ├── auth/email_code.rs      GET  /auth/email-code, POST ./send, ./verify   code by email
 //! ├── auth/forgot_password.rs GET  /auth/forgot-password, POST       emails a reset link
@@ -34,6 +35,10 @@
 //!     │   ├── faq_id.rs       GET  /admin/faqs/{faq_id}, POST ./save, ./up, ./down, ./delete
 //!     │   ├── import.rs       GET  /admin/faqs/import, POST, ./preview
 //!     │   └── export.rs       GET  /admin/faqs/export           CSV
+//!     ├── notices.rs          GET  /admin/notices?status=, POST ./preview
+//!     │   ├── rows.rs         GET  /admin/notices/rows      htmx fragment
+//!     │   ├── new.rs          GET  /admin/notices/new, POST
+//!     │   └── notice_id.rs    GET  /admin/notices/{notice_id}, POST ./save, ./end, ./delete
 //!     ├── legal.rs            GET  /admin/legal, POST ./drafts, ./preview
 //!     │   └── version_id.rs   GET  /admin/legal/{version_id}, POST ./save, ./publish, ./delete
 //!     ├── audit_logs.rs       GET  /admin/audit-logs

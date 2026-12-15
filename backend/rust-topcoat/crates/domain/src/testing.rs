@@ -39,6 +39,7 @@ use crate::{
     legal::{
         AcceptanceCount, LegalAcceptance, LegalDocType, LegalRepository, LegalService, LegalVersion,
     },
+    notices::{Notice, NoticeFilter, NoticeRepository, NoticeStatus, NoticesService},
     pages::{self, PageRepository, PageSummary, PagesService},
     registry::{feature_catalog, permission_catalog, settings_catalog},
     settings::{SettingsRepository, SettingsService, StoredSettings},
@@ -71,6 +72,7 @@ pub struct InMemory {
     pub features: Arc<InMemoryFeatures>,
     pub pages: Arc<InMemoryPages>,
     pub faqs: Arc<InMemoryFaqs>,
+    pub notices: Arc<InMemoryNotices>,
     pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
     /// admin's change applies to sign-up at once.
@@ -128,6 +130,7 @@ impl InMemory {
             features: Arc::default(),
             pages: Arc::default(),
             faqs: Arc::default(),
+            notices: Arc::default(),
             legal: Arc::default(),
             shared_features: OnceLock::new(),
             storage: Arc::default(),
@@ -305,6 +308,16 @@ impl InMemory {
     pub fn faqs_service(&self) -> FaqsService {
         FaqsService::new(
             self.faqs.clone(),
+            Arc::new(self.audit_service()),
+            self.clock(),
+            self.site.locales.clone(),
+        )
+    }
+
+    #[must_use]
+    pub fn notices_service(&self) -> NoticesService {
+        NoticesService::new(
+            self.notices.clone(),
             Arc::new(self.audit_service()),
             self.clock(),
             self.site.locales.clone(),
@@ -1217,6 +1230,79 @@ impl FaqRepository for InMemoryFaqs {
         }
         rows.extend_from_slice(faqs);
         Ok(())
+    }
+}
+
+/// Notices, like the SQL table (status filter as of `now`, revision check).
+#[derive(Debug, Default)]
+pub struct InMemoryNotices(Mutex<Vec<Notice>>);
+
+#[async_trait]
+impl NoticeRepository for InMemoryNotices {
+    async fn list(
+        &self,
+        filter: &NoticeFilter,
+        now: DateTime<Utc>,
+        page: &PageRequest,
+    ) -> AppResult<Page<Notice>> {
+        let rows: Vec<Notice> = self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|notice| {
+                filter
+                    .status
+                    .is_none_or(|status| notice.status(now) == status)
+            })
+            .cloned()
+            .collect();
+        Ok(paginate(rows, page))
+    }
+
+    async fn live(&self, now: DateTime<Utc>) -> AppResult<Vec<Notice>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|notice| notice.status(now) == NoticeStatus::Live)
+            .cloned()
+            .collect())
+    }
+
+    async fn get(&self, id: Uuid) -> AppResult<Option<Notice>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|notice| notice.id == id)
+            .cloned())
+    }
+
+    async fn insert(&self, notice: &Notice) -> AppResult<()> {
+        self.0.lock().expect("lock").push(notice.clone());
+        Ok(())
+    }
+
+    async fn update(&self, notice: &Notice) -> AppResult<bool> {
+        let mut rows = self.0.lock().expect("lock");
+        let Some(row) = rows
+            .iter_mut()
+            .find(|row| row.id == notice.id && row.revision + 1 == notice.revision)
+        else {
+            return Ok(false);
+        };
+        *row = notice.clone();
+        Ok(true)
+    }
+
+    async fn delete(&self, id: Uuid) -> AppResult<bool> {
+        let mut rows = self.0.lock().expect("lock");
+        let before = rows.len();
+        rows.retain(|row| row.id != id);
+        Ok(rows.len() < before)
     }
 }
 

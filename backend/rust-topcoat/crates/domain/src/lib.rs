@@ -20,6 +20,7 @@ pub mod features;
 pub mod files;
 pub mod jobs;
 pub mod legal;
+pub mod notices;
 pub mod pages;
 pub mod registry;
 pub mod settings;

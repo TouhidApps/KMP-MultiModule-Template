@@ -14,7 +14,6 @@ use app_domain::legal::{
     DraftInput, LegalVersion, PublishInput, SHORT_NOTICE_DAYS,
     permissions::{EDIT, PUBLISH},
 };
-use chrono::{NaiveDateTime, TimeZone, Utc};
 use topcoat::{
     Result,
     context::Cx,
@@ -26,7 +25,7 @@ use uuid::Uuid;
 use super::{index, preview};
 use crate::{
     auth::{can, signed_in},
-    http::{ResultExt, fragment, navigate, to_http},
+    http::{ResultExt, fragment, navigate, parse_datetime_local, to_http},
     state::state,
     ui::{
         Tone, alert, badge, checkbox_field, date_time, first_error, localized_field, page_header,
@@ -87,18 +86,7 @@ impl DraftValues {
     }
 
     fn publish_input(&self) -> std::result::Result<PublishInput, AppError> {
-        let raw = self.effective_at.trim();
-        let effective_at = if raw.is_empty() {
-            None
-        } else {
-            let parsed = NaiveDateTime::parse_from_str(raw, "%Y-%m-%dT%H:%M").map_err(|_| {
-                AppError::field(
-                    "effective_at",
-                    "Enter a date and time, or leave it empty for now.",
-                )
-            })?;
-            Some(Utc.from_utc_datetime(&parsed))
-        };
+        let effective_at = parse_datetime_local(&self.effective_at, "effective_at", "now")?;
         Ok(PublishInput {
             effective_at,
             requires_acceptance: self.requires_acceptance,
