@@ -5,7 +5,7 @@ use app_domain::users::{
     AppUser,
     account::{
         AccountCredentials, AccountRepository, AppCodeRepository, AppTokenRepository, EmailCode,
-        IdentityProvider, TokenPair,
+        IdentityProvider, SignInEvent, SignInHistoryRepository, TokenPair,
     },
 };
 use async_trait::async_trait;
@@ -34,6 +34,7 @@ struct CredentialsRow {
     name: Option<String>,
     status: String,
     created_at: DateTime<Utc>,
+    last_sign_in_at: Option<DateTime<Utc>>,
     password_hash: Option<String>,
 }
 
@@ -46,6 +47,7 @@ impl CredentialsRow {
                 name: self.name,
                 status: self.status.parse()?,
                 created_at: self.created_at,
+                last_sign_in_at: self.last_sign_in_at,
             },
             password_hash: self.password_hash,
         })
@@ -55,7 +57,8 @@ impl CredentialsRow {
 macro_rules! credentials {
     ($where:literal) => {
         concat!(
-            "SELECT id, email, name, status, created_at, password_hash FROM app_users WHERE ",
+            "SELECT id, email, name, status, created_at, last_sign_in_at, password_hash \
+             FROM app_users WHERE ",
             $where
         )
     };
@@ -133,6 +136,19 @@ impl AccountRepository for PgAccountRepository {
         .await
         .map_err(db_error)?;
         Ok(())
+    }
+
+    async fn identities(&self, user_id: Uuid) -> AppResult<Vec<IdentityProvider>> {
+        let linked: Vec<String> =
+            sqlx::query_scalar("SELECT provider FROM app_user_identities WHERE user_id = $1")
+                .bind(user_id)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(db_error)?;
+        Ok(IdentityProvider::ALL
+            .into_iter()
+            .filter(|provider| linked.iter().any(|name| name == provider.as_str()))
+            .collect())
     }
 
     async fn record_sign_in(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<()> {
@@ -286,6 +302,20 @@ impl AppTokenRepository for PgAppTokenRepository {
         Ok(())
     }
 
+    async fn count_active_families(&self, user_id: Uuid, now: DateTime<Utc>) -> AppResult<u64> {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT count(DISTINCT family_id) FROM app_user_tokens \
+             WHERE user_id = $1 AND used_at IS NULL AND revoked_at IS NULL \
+               AND refresh_expires_at > $2",
+        )
+        .bind(user_id)
+        .bind(now)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(u64::try_from(count).unwrap_or_default())
+    }
+
     async fn revoke_user(&self, user_id: Uuid, at: DateTime<Utc>) -> AppResult<()> {
         sqlx::query(
             "UPDATE app_user_tokens SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL",
@@ -395,6 +425,81 @@ impl AppCodeRepository for PgAppCodeRepository {
 
     async fn delete_expired(&self, before: DateTime<Utc>) -> AppResult<u64> {
         let result = sqlx::query("DELETE FROM app_user_codes WHERE expires_at < $1")
+            .bind(before)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(result.rows_affected())
+    }
+}
+
+/// The `app_user_sign_ins` table.
+#[derive(Debug, Clone)]
+pub struct PgSignInHistoryRepository {
+    pool: PgPool,
+}
+
+impl PgSignInHistoryRepository {
+    #[must_use]
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+type SignInRow = (
+    Uuid,
+    Uuid,
+    String,
+    Option<String>,
+    Option<String>,
+    DateTime<Utc>,
+);
+
+#[async_trait]
+impl SignInHistoryRepository for PgSignInHistoryRepository {
+    async fn record(&self, event: &SignInEvent) -> AppResult<()> {
+        sqlx::query(
+            "INSERT INTO app_user_sign_ins (id, user_id, method, ip, user_agent, at) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(event.id)
+        .bind(event.user_id)
+        .bind(event.method.as_str())
+        .bind(&event.ip)
+        .bind(&event.user_agent)
+        .bind(event.at)
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn for_user(&self, user_id: Uuid, limit: u32) -> AppResult<Vec<SignInEvent>> {
+        let rows: Vec<SignInRow> = sqlx::query_as(
+            "SELECT id, user_id, method, ip, user_agent, at FROM app_user_sign_ins \
+             WHERE user_id = $1 ORDER BY at DESC, id DESC LIMIT $2",
+        )
+        .bind(user_id)
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.into_iter()
+            .map(|(id, user_id, method, ip, user_agent, at)| {
+                Ok(SignInEvent {
+                    id,
+                    user_id,
+                    method: method.parse()?,
+                    ip,
+                    user_agent,
+                    at,
+                })
+            })
+            .collect()
+    }
+
+    async fn delete_before(&self, before: DateTime<Utc>) -> AppResult<u64> {
+        let result = sqlx::query("DELETE FROM app_user_sign_ins WHERE at < $1")
             .bind(before)
             .execute(&self.pool)
             .await

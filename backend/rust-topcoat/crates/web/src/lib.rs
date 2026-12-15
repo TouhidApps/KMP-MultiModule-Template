@@ -19,14 +19,24 @@ pub mod state;
 pub mod static_files;
 pub mod ui;
 
-use topcoat::{cookie::CookieLayer, router::Router};
+use topcoat::{
+    cookie::CookieLayer,
+    router::{Router, TrustedProxies},
+};
 
 pub use state::AppState;
 
 /// Builds the complete router for `state`.
 #[must_use]
 pub fn router(state: AppState) -> Router {
+    router_behind(state, &[])
+}
+
+/// [`router`] behind reverse proxies (`TRUSTED_PROXIES`): `client_ip` reads
+/// the client's address from their `X-Forwarded-For` header.
+pub fn router_behind(state: AppState, trusted_proxies: &[String]) -> Router {
     app::routes()
+        .trusted_proxies(TrustedProxies::new().networks(trusted_proxies.iter().map(String::as_str)))
         .with(state)
         .layer(CookieLayer::new())
         .route(static_files::stylesheet)

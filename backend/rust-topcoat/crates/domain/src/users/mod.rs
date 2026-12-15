@@ -9,7 +9,7 @@ mod service;
 
 pub use model::{AppUser, UserFilter, UserStats, UserStatus};
 pub use repository::UserRepository;
-pub use service::UsersService;
+pub use service::{MAX_EXPORT_ROWS, UserExport, UsersService};
 
 /// This feature in [`crate::registry::modules`].
 pub const MODULE: crate::registry::Module = crate::registry::Module {

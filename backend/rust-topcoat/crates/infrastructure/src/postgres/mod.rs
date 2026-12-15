@@ -16,7 +16,9 @@ mod tokens;
 mod two_factor;
 mod users;
 
-pub use accounts::{PgAccountRepository, PgAppCodeRepository, PgAppTokenRepository};
+pub use accounts::{
+    PgAccountRepository, PgAppCodeRepository, PgAppTokenRepository, PgSignInHistoryRepository,
+};
 pub use admins::PgAdminRepository;
 pub use app_status::PgAppStatusRepository;
 pub use audit::PgAuditRepository;

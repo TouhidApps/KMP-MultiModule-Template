@@ -9,7 +9,7 @@ use topcoat::{
     view::{View, component, view},
 };
 
-use super::{HEADERS, UsersQuery, user_id};
+use super::{HEADERS, UsersQuery, export_link, user_id};
 use crate::{
     http::{ResultExt, fragment},
     state::state,
@@ -19,7 +19,20 @@ use crate::{
 #[route(GET)]
 pub async fn rows(cx: &Cx) -> Result<Response> {
     let query = query_params::<UsersQuery>(cx)?;
-    fragment(cx, view! { user_rows(query: query) }).await
+    let can_export = crate::auth::can(cx, app_domain::users::permissions::EXPORT);
+    fragment(
+        cx,
+        view! {
+            user_rows(query: &query)
+            // Keeps the export link on the current filters (htmx out-of-band).
+            if can_export {
+                <template>
+                    export_link(query: &query, oob: true)
+                </template>
+            }
+        },
+    )
+    .await
 }
 
 /// Rows for one page. Shared by the full page and the fragment route.
@@ -62,6 +75,9 @@ pub async fn user_rows(cx: &Cx, query: &UsersQuery) -> Result<impl View> {
                     badge(label: user.status.label(), tone: status_tone(user.status))
                 </td>
                 <td class=(format!("px-4 py-3 whitespace-nowrap text-slate-500 {SECONDARY_CELL}"))>(date_time(user.created_at))</td>
+                <td class=(format!("px-4 py-3 whitespace-nowrap text-slate-500 {SECONDARY_CELL}"))>
+                    (user.last_sign_in_at.map_or_else(|| "Never".to_owned(), date_time))
+                </td>
                 <td class="px-4 py-3 text-right">
                     <a href=(href!(user_id::detail, user_id: user.id)) class="-mr-2 inline-flex min-h-11 items-center px-2 text-sm font-medium text-brand-600 hover:text-brand-700 sm:min-h-0">"View"</a>
                 </td>

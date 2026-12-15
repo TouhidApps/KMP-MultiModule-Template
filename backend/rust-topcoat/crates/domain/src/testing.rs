@@ -42,8 +42,8 @@ use crate::{
         AppUser, UserFilter, UserRepository, UserStats, UserStatus, UsersService,
         account::{
             AccountCredentials, AccountDeps, AccountRepository, AccountService, AppCodeRepository,
-            AppTokenRepository, EmailCode, IdTokenVerifier, IdentityProvider, TokenPair,
-            VerifiedIdentity,
+            AppTokenRepository, EmailCode, IdTokenVerifier, IdentityProvider, SignInEvent,
+            SignInHistoryRepository, TokenPair, VerifiedIdentity,
         },
     },
 };
@@ -76,6 +76,7 @@ pub struct InMemory {
     pub app_tokens: Arc<InMemoryAppTokens>,
     pub devices: Arc<InMemoryDevices>,
     pub app_codes: Arc<InMemoryAppCodes>,
+    pub sign_ins: Arc<InMemorySignIns>,
     pub hasher: Arc<PlainTextHasher>,
     pub mailer: Arc<RecordingMailer>,
     pub secrets: Arc<CountingSecrets>,
@@ -111,6 +112,7 @@ impl InMemory {
                 rows: Mutex::default(),
             }),
             app_codes: Arc::default(),
+            sign_ins: Arc::default(),
             users,
             audit: Arc::default(),
             app_status: Arc::default(),
@@ -201,6 +203,8 @@ impl InMemory {
             accounts: self.accounts.clone(),
             tokens: self.app_tokens.clone(),
             codes: self.app_codes.clone(),
+            sign_ins: self.sign_ins.clone(),
+            audit: Arc::new(self.audit_service()),
             hasher: self.hasher.clone(),
             mailer: self.mailer.clone(),
             secrets: self.secrets.clone(),
@@ -378,6 +382,7 @@ impl InMemory {
             name: name.map(str::to_owned),
             status: UserStatus::Active,
             created_at: self.clock.now() + Duration::seconds(offset),
+            last_sign_in_at: None,
         };
         users.push(user.clone());
         user
@@ -1567,7 +1572,29 @@ impl AccountRepository for InMemoryAccounts {
         Ok(())
     }
 
-    async fn record_sign_in(&self, _id: Uuid, _at: DateTime<Utc>) -> AppResult<()> {
+    async fn identities(&self, user_id: Uuid) -> AppResult<Vec<IdentityProvider>> {
+        let linked = self.identities.lock().expect("lock");
+        Ok(IdentityProvider::ALL
+            .into_iter()
+            .filter(|provider| {
+                linked
+                    .iter()
+                    .any(|(p, _, user)| p == provider && *user == user_id)
+            })
+            .collect())
+    }
+
+    async fn record_sign_in(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<()> {
+        if let Some(user) = self
+            .users
+            .0
+            .lock()
+            .expect("lock")
+            .iter_mut()
+            .find(|user| user.id == id)
+        {
+            user.last_sign_in_at = Some(at);
+        }
         Ok(())
     }
 
@@ -1586,6 +1613,44 @@ impl AccountRepository for InMemoryAccounts {
 
 #[derive(Default)]
 pub struct InMemoryAppTokens(Mutex<Vec<TokenPair>>);
+
+/// Sign-in history rows, like the SQL table.
+#[derive(Debug, Default)]
+pub struct InMemorySignIns(Mutex<Vec<SignInEvent>>);
+
+impl InMemorySignIns {
+    /// Every row, oldest first.
+    #[must_use]
+    pub fn all(&self) -> Vec<SignInEvent> {
+        self.0.lock().expect("lock").clone()
+    }
+}
+
+#[async_trait]
+impl SignInHistoryRepository for InMemorySignIns {
+    async fn record(&self, event: &SignInEvent) -> AppResult<()> {
+        self.0.lock().expect("lock").push(event.clone());
+        Ok(())
+    }
+
+    async fn for_user(&self, user_id: Uuid, limit: u32) -> AppResult<Vec<SignInEvent>> {
+        let mut rows: Vec<SignInEvent> = self
+            .all()
+            .into_iter()
+            .filter(|event| event.user_id == user_id)
+            .collect();
+        rows.sort_by(|a, b| b.at.cmp(&a.at).then(b.id.cmp(&a.id)));
+        rows.truncate(limit as usize);
+        Ok(rows)
+    }
+
+    async fn delete_before(&self, before: DateTime<Utc>) -> AppResult<u64> {
+        let mut rows = self.0.lock().expect("lock");
+        let count = rows.len();
+        rows.retain(|event| event.at >= before);
+        Ok((count - rows.len()) as u64)
+    }
+}
 
 impl InMemoryAppTokens {
     #[must_use]
@@ -1648,6 +1713,23 @@ impl AppTokenRepository for InMemoryAppTokens {
             }
         }
         Ok(())
+    }
+
+    async fn count_active_families(&self, user_id: Uuid, now: DateTime<Utc>) -> AppResult<u64> {
+        let families: std::collections::BTreeSet<Uuid> = self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|pair| {
+                pair.user_id == user_id
+                    && pair.used_at.is_none()
+                    && pair.revoked_at.is_none()
+                    && pair.refresh_expires_at > now
+            })
+            .map(|pair| pair.family_id)
+            .collect();
+        Ok(families.len() as u64)
     }
 
     async fn revoke_user(&self, user_id: Uuid, at: DateTime<Utc>) -> AppResult<()> {

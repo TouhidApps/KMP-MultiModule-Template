@@ -32,6 +32,9 @@ pub trait AccountRepository: Send + Sync {
         subject: &str,
         at: DateTime<Utc>,
     ) -> AppResult<()>;
+    /// The providers linked to the account, in `IdentityProvider::ALL` order.
+    async fn identities(&self, user_id: Uuid) -> AppResult<Vec<IdentityProvider>>;
+    /// Sets `last_sign_in_at`.
     async fn record_sign_in(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<()>;
     /// Deletes the account and, through the database, its tokens. `false`
     /// when it did not exist.
@@ -55,6 +58,9 @@ pub trait AppTokenRepository: Send + Sync {
     async fn mark_used(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<bool>;
     async fn revoke_family(&self, family_id: Uuid, at: DateTime<Utc>) -> AppResult<()>;
     async fn revoke_user(&self, user_id: Uuid, at: DateTime<Utc>) -> AppResult<()>;
+    /// Families of `user_id` with a pair that is unspent, unrevoked and whose
+    /// refresh token works at `now`.
+    async fn count_active_families(&self, user_id: Uuid, now: DateTime<Utc>) -> AppResult<u64>;
     /// Removes pairs whose refresh token expired before `before`.
     async fn delete_expired(&self, before: DateTime<Utc>) -> AppResult<u64>;
 }

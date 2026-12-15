@@ -20,7 +20,10 @@ use app_domain::{
         JOB_TIMEOUT_SECONDS, JobFailure, JobHandlers, JobRepository, JobRunner, Scheduler,
         builtin::{CLEANUP, CleanupJobs, CleanupSessions, SESSIONS_CLEANUP},
     },
-    users::account::{AppCodeRepository, AppTokenRepository, CleanupAppTokens, TOKENS_CLEANUP},
+    users::account::{
+        AppCodeRepository, AppTokenRepository, CleanupAppTokens, SignInHistoryRepository,
+        TOKENS_CLEANUP,
+    },
 };
 
 /// How often an idle worker looks for due jobs.
@@ -39,6 +42,7 @@ pub struct HandlerDeps {
     pub tokens: Arc<dyn OneTimeTokenRepository>,
     pub app_tokens: Arc<dyn AppTokenRepository>,
     pub app_codes: Arc<dyn AppCodeRepository>,
+    pub sign_ins: Arc<dyn SignInHistoryRepository>,
     pub clock: Arc<dyn Clock>,
 }
 
@@ -66,6 +70,7 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
             Arc::new(CleanupAppTokens {
                 tokens: deps.app_tokens,
                 codes: deps.app_codes,
+                sign_ins: deps.sign_ins,
                 clock: deps.clock,
             }),
         )
@@ -76,7 +81,7 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
 pub fn postgres(pool: &app_infrastructure::db::Pool) -> (Arc<JobRunner>, Arc<Scheduler>) {
     use app_infrastructure::postgres::{
         PgAppCodeRepository, PgAppTokenRepository, PgJobRepository, PgOneTimeTokenRepository,
-        PgSessionRepository,
+        PgSessionRepository, PgSignInHistoryRepository,
     };
 
     let clock: Arc<dyn Clock> = Arc::new(app_core::clock::SystemClock);
@@ -87,6 +92,7 @@ pub fn postgres(pool: &app_infrastructure::db::Pool) -> (Arc<JobRunner>, Arc<Sch
         tokens: Arc::new(PgOneTimeTokenRepository::new(pool.clone())),
         app_tokens: Arc::new(PgAppTokenRepository::new(pool.clone())),
         app_codes: Arc::new(PgAppCodeRepository::new(pool.clone())),
+        sign_ins: Arc::new(PgSignInHistoryRepository::new(pool.clone())),
         clock: clock.clone(),
     });
     (
@@ -181,6 +187,7 @@ mod tests {
             tokens: fakes.tokens.clone(),
             app_tokens: fakes.app_tokens.clone(),
             app_codes: fakes.app_codes.clone(),
+            sign_ins: fakes.sign_ins.clone(),
             clock: fakes.clock(),
         });
 

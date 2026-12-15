@@ -757,6 +757,7 @@ async fn app_accounts_tokens_and_codes_are_stored(pool: PgPool) {
         name: Some("Ada".into()),
         status: UserStatus::Active,
         created_at: now(),
+        last_sign_in_at: None,
     };
 
     accounts.create(&user, Some("hash")).await.unwrap();
@@ -908,6 +909,102 @@ async fn app_accounts_tokens_and_codes_are_stored(pool: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 #[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn sign_in_history_identities_and_active_sign_ins_are_read_back(pool: PgPool) {
+    use app_domain::users::{
+        AppUser,
+        account::{
+            AccountRepository, AppTokenRepository, IdentityProvider, SignInEvent,
+            SignInHistoryRepository, SignInMethod, TokenPair,
+        },
+    };
+    use app_infrastructure::postgres::{
+        PgAccountRepository, PgAppTokenRepository, PgSignInHistoryRepository,
+    };
+
+    let accounts = PgAccountRepository::new(pool.clone());
+    let tokens = PgAppTokenRepository::new(pool.clone());
+    let history = PgSignInHistoryRepository::new(pool.clone());
+    let users = PgUserRepository::new(pool);
+    let at = now();
+    let user = AppUser {
+        id: Uuid::now_v7(),
+        email: "ada@example.com".into(),
+        name: None,
+        status: UserStatus::Active,
+        created_at: at,
+        last_sign_in_at: None,
+    };
+    accounts.create(&user, None).await.unwrap();
+    accounts
+        .link_identity(user.id, IdentityProvider::Apple, "a-1", at)
+        .await
+        .unwrap();
+    accounts.record_sign_in(user.id, at).await.unwrap();
+    for (index, days_ago) in [100_i64, 1, 0].into_iter().enumerate() {
+        history
+            .record(&SignInEvent {
+                id: Uuid::now_v7(),
+                user_id: user.id,
+                method: if index == 0 {
+                    SignInMethod::Register
+                } else {
+                    SignInMethod::Apple
+                },
+                ip: Some("203.0.113.9".into()),
+                user_agent: Some("KMP/1.0".into()),
+                at: at - Duration::days(days_ago),
+            })
+            .await
+            .unwrap();
+    }
+    for (family, revoked) in [(Uuid::now_v7(), false), (Uuid::now_v7(), true)] {
+        let id = Uuid::now_v7();
+        let byte = u8::from(revoked);
+        tokens
+            .insert(&TokenPair {
+                id,
+                user_id: user.id,
+                family_id: family,
+                access_hash: [10 + byte; 32],
+                refresh_hash: [20 + byte; 32],
+                access_expires_at: at + Duration::minutes(15),
+                refresh_expires_at: at + Duration::days(30),
+                created_at: at,
+                used_at: None,
+                revoked_at: None,
+            })
+            .await
+            .unwrap();
+        if revoked {
+            tokens.revoke_family(family, at).await.unwrap();
+        }
+    }
+
+    let latest = history.for_user(user.id, 2).await.unwrap();
+    let deleted = history
+        .delete_before(at - Duration::days(90))
+        .await
+        .unwrap();
+
+    assert_eq!(latest.len(), 2);
+    assert_eq!(latest[0].at, at, "newest first");
+    assert_eq!(latest[0].method, SignInMethod::Apple);
+    assert_eq!(latest[0].ip.as_deref(), Some("203.0.113.9"));
+    assert_eq!(deleted, 1);
+    assert_eq!(history.for_user(user.id, 20).await.unwrap().len(), 2);
+    assert_eq!(
+        accounts.identities(user.id).await.unwrap(),
+        [IdentityProvider::Apple]
+    );
+    assert_eq!(tokens.count_active_families(user.id, at).await.unwrap(), 1);
+    assert_eq!(
+        users.find(user.id).await.unwrap().unwrap().last_sign_in_at,
+        Some(at)
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
 async fn devices_check_in_move_push_tokens_and_lose_deleted_users(pool: PgPool) {
     use app_domain::{
         devices::{DeviceCheckIn, DeviceFilter, DeviceRepository},
@@ -923,6 +1020,7 @@ async fn devices_check_in_move_push_tokens_and_lose_deleted_users(pool: PgPool) 
         name: None,
         status: UserStatus::Active,
         created_at: now(),
+        last_sign_in_at: None,
     };
     accounts.create(&user, None).await.unwrap();
     let check_in = |installation_id, token: Option<&str>| DeviceCheckIn {

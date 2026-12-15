@@ -50,6 +50,7 @@ async fn main() {
         ));
     }
     seed_devices(&fakes, &demo_users).await;
+    seed_sign_ins(&fakes, &demo_users).await;
 
     let mut deps = fakes.auth_deps();
     deps.mailer = Arc::new(LogMailer);
@@ -123,6 +124,7 @@ async fn seed_jobs(fakes: &InMemory) {
         tokens: fakes.tokens.clone(),
         app_tokens: fakes.app_tokens.clone(),
         app_codes: fakes.app_codes.clone(),
+        sign_ins: fakes.sign_ins.clone(),
         clock: fakes.clock(),
     }));
     runner.run_once(10).await.expect("in-memory");
@@ -177,5 +179,70 @@ async fn seed_devices(fakes: &InMemory, users: &[app_domain::users::AppUser]) {
             .await
             .expect("in-memory");
         fakes.clock.advance(chrono::Duration::minutes(7));
+    }
+}
+
+/// Demo sign-in history for the first 30 users, so their pages have rows.
+/// Addresses are from the documentation ranges (RFC 5737 / 3849).
+async fn seed_sign_ins(fakes: &InMemory, users: &[app_domain::users::AppUser]) {
+    use app_domain::users::account::{
+        AccountRepository, IdentityProvider, SignInEvent, SignInHistoryRepository, SignInMethod,
+    };
+
+    let agents = [
+        "KMP/1.2.0 (Android 15; Pixel 9)",
+        "KMP/1.2.0 (iOS 26.1; iPhone 17)",
+        "KMP/1.1.0 (Android 14; Galaxy A55)",
+    ];
+    // No passwords in the preview: demo accounts sign in with codes,
+    // Google or Apple, and the providers they used are linked.
+    let methods = [
+        SignInMethod::EmailCode,
+        SignInMethod::Google,
+        SignInMethod::Apple,
+    ];
+    for (index, user) in users.iter().take(30).enumerate() {
+        // Demo users all joined at the same moment, so the history spans the
+        // few hours since then (the device seeding moved the clock on).
+        let mut events = vec![(SignInMethod::EmailCode, user.created_at)];
+        for step in 1..=(index % 5 + 1) {
+            let minutes = i64::try_from(step * 40 + index).expect("small");
+            events.push((
+                methods[(index + step) % methods.len()],
+                user.created_at + chrono::Duration::minutes(minutes),
+            ));
+        }
+        for (step, (method, at)) in events.iter().enumerate() {
+            let provider = match method {
+                SignInMethod::Google => Some(IdentityProvider::Google),
+                SignInMethod::Apple => Some(IdentityProvider::Apple),
+                _ => None,
+            };
+            if let Some(provider) = provider {
+                fakes
+                    .accounts
+                    .link_identity(user.id, provider, &format!("demo-{index}"), *at)
+                    .await
+                    .expect("in-memory");
+            }
+            fakes
+                .sign_ins
+                .record(&SignInEvent {
+                    id: uuid::Uuid::now_v7(),
+                    user_id: user.id,
+                    method: *method,
+                    ip: Some(format!("203.0.113.{}", (index * 7 + step) % 250 + 1)),
+                    user_agent: Some(agents[(index + step) % agents.len()].into()),
+                    at: *at,
+                })
+                .await
+                .expect("in-memory");
+        }
+        let last = events.last().expect("at least one").1;
+        fakes
+            .accounts
+            .record_sign_in(user.id, last)
+            .await
+            .expect("in-memory");
     }
 }

@@ -2,9 +2,11 @@
 //! for htmx-aware responses.
 
 mod api;
+mod csv;
 mod error;
 mod respond;
 
 pub use api::{ApiError, ApiResult, Envelope, api_error, api_error_with, bearer_token, json_body};
+pub use csv::{csv_document, push_row};
 pub use error::{ResultExt, to_http};
 pub use respond::{fragment, navigate};

@@ -10,17 +10,21 @@ use uuid::Uuid;
 
 use super::{
     emails,
+    history::{
+        SIGN_IN_HISTORY_SHOWN, SignInEvent, SignInHistoryRepository, SignInMeta, SignInMethod,
+    },
     identity::{IdTokenVerifier, IdentityProvider},
     model::{
-        ACCESS_TOKEN_MINUTES, CODE_ATTEMPTS, CODE_MINUTES, EmailCode, IssuedTokens,
-        REFRESH_TOKEN_DAYS, SIGN_UP_CLOSED_MESSAGE, SignUp, TokenPair,
+        ACCESS_TOKEN_MINUTES, AccountOverview, CODE_ATTEMPTS, CODE_MINUTES, EmailCode,
+        IssuedTokens, REFRESH_TOKEN_DAYS, SIGN_UP_CLOSED_MESSAGE, SignUp, TokenPair,
     },
     repository::{AccountRepository, AppCodeRepository, AppTokenRepository},
 };
 use crate::{
+    audit::{AuditAction, AuditService},
     auth::{LoginThrottle, PasswordHasher},
     features::FeatureSwitchService,
-    shared::{Email, Mailer, SecretGenerator, hashes_match, sha256},
+    shared::{Actor, Email, Mailer, SecretGenerator, hashes_match, sha256},
     users::{AppUser, UserStatus, features::SIGN_UP},
 };
 
@@ -30,6 +34,8 @@ pub struct AccountDeps {
     pub accounts: Arc<dyn AccountRepository>,
     pub tokens: Arc<dyn AppTokenRepository>,
     pub codes: Arc<dyn AppCodeRepository>,
+    pub sign_ins: Arc<dyn SignInHistoryRepository>,
+    pub audit: Arc<AuditService>,
     pub hasher: Arc<dyn PasswordHasher>,
     pub mailer: Arc<dyn Mailer>,
     pub secrets: Arc<dyn SecretGenerator>,
@@ -63,7 +69,11 @@ impl AccountService {
     }
 
     /// Creates an account with a password and signs it in.
-    pub async fn register(&self, sign_up: &SignUp<'_>) -> AppResult<IssuedTokens> {
+    pub async fn register(
+        &self,
+        sign_up: &SignUp<'_>,
+        meta: &SignInMeta,
+    ) -> AppResult<IssuedTokens> {
         self.require_sign_ups_open().await?;
         let email = Email::parse(sign_up.email)?;
         SignUp::validate_password(sign_up.password)?;
@@ -75,6 +85,7 @@ impl AccountService {
             name,
             status: UserStatus::Active,
             created_at: self.deps.clock.now(),
+            last_sign_in_at: None,
         };
         self.deps
             .accounts
@@ -87,12 +98,17 @@ impl AccountService {
                 ),
                 other => other,
             })?;
-        self.issue(&user, Uuid::now_v7()).await
+        self.sign_in_as(&user, SignInMethod::Register, meta).await
     }
 
     /// Email and password. Every failure looks the same, except a suspended
     /// account, which is only reported after the right password.
-    pub async fn sign_in(&self, raw_email: &str, password: &str) -> AppResult<IssuedTokens> {
+    pub async fn sign_in(
+        &self,
+        raw_email: &str,
+        password: &str,
+        meta: &SignInMeta,
+    ) -> AppResult<IssuedTokens> {
         let email = Email::parse(raw_email).map_err(|_| AppError::Unauthorized)?;
         let now = self.deps.clock.now();
         if self.passwords.is_locked(email.as_str(), now) {
@@ -113,7 +129,8 @@ impl AccountService {
         if found.user.status != UserStatus::Active {
             return Err(AppError::Forbidden);
         }
-        self.issue(&found.user, Uuid::now_v7()).await
+        self.sign_in_as(&found.user, SignInMethod::Password, meta)
+            .await
     }
 
     /// Emails a 6-digit code. Succeeds whether or not an account exists
@@ -144,7 +161,12 @@ impl AccountService {
     }
 
     /// Checks an emailed code and signs in, creating the account on first use.
-    pub async fn verify_code(&self, raw_email: &str, raw_code: &str) -> AppResult<IssuedTokens> {
+    pub async fn verify_code(
+        &self,
+        raw_email: &str,
+        raw_code: &str,
+        meta: &SignInMeta,
+    ) -> AppResult<IssuedTokens> {
         let email = Email::parse(raw_email).map_err(|_| AppError::Unauthorized)?;
         self.check_code(email.as_str(), raw_code).await?;
 
@@ -159,6 +181,7 @@ impl AccountService {
                 name: None,
                 status: UserStatus::Active,
                 created_at: self.deps.clock.now(),
+                last_sign_in_at: None,
             };
             self.deps.accounts.create(&user, None).await?;
             user
@@ -166,7 +189,7 @@ impl AccountService {
         if user.status != UserStatus::Active {
             return Err(AppError::Forbidden);
         }
-        self.issue(&user, Uuid::now_v7()).await
+        self.sign_in_as(&user, SignInMethod::EmailCode, meta).await
     }
 
     /// Refuses a new account while an admin has turned sign-ups off.
@@ -194,6 +217,7 @@ impl AccountService {
         id_token: &str,
         nonce: Option<&str>,
         name: Option<&str>,
+        meta: &SignInMeta,
     ) -> AppResult<IssuedTokens> {
         let identity = self
             .deps
@@ -235,6 +259,7 @@ impl AccountService {
                     name,
                     status: UserStatus::Active,
                     created_at: now,
+                    last_sign_in_at: None,
                 };
                 self.deps.accounts.create(&user, None).await?;
                 user
@@ -248,7 +273,7 @@ impl AccountService {
         if user.status != UserStatus::Active {
             return Err(AppError::Forbidden);
         }
-        self.issue(&user, Uuid::now_v7()).await
+        self.sign_in_as(&user, provider.into(), meta).await
     }
 
     /// A new pair for a refresh token, which is spent by it. Presenting a
@@ -358,6 +383,58 @@ impl AccountService {
             .await
     }
 
+    /// For admins: how the user signs in and how many devices are signed in.
+    pub async fn overview(&self, user_id: Uuid) -> AppResult<AccountOverview> {
+        let found = self
+            .deps
+            .accounts
+            .find_credentials_by_id(user_id)
+            .await?
+            .ok_or(AppError::NotFound)?;
+        Ok(AccountOverview {
+            has_password: found.password_hash.is_some(),
+            providers: self.deps.accounts.identities(user_id).await?,
+            signed_in_devices: self
+                .deps
+                .tokens
+                .count_active_families(user_id, self.deps.clock.now())
+                .await?,
+        })
+    }
+
+    /// For admins: the latest sign-ins, newest first.
+    pub async fn sign_in_history(&self, user_id: Uuid) -> AppResult<Vec<SignInEvent>> {
+        self.deps
+            .sign_ins
+            .for_user(user_id, SIGN_IN_HISTORY_SHOWN)
+            .await
+    }
+
+    /// For admins: ends every sign-in of the user. The app asks them to sign
+    /// in again; the account stays active.
+    pub async fn sign_out_everywhere(&self, actor: &Actor, user_id: Uuid) -> AppResult<()> {
+        actor.require(crate::users::permissions::MANAGE)?;
+        let found = self
+            .deps
+            .accounts
+            .find_credentials_by_id(user_id)
+            .await?
+            .ok_or(AppError::NotFound)?;
+        self.deps
+            .tokens
+            .revoke_user(found.user.id, self.deps.clock.now())
+            .await?;
+        self.deps
+            .audit
+            .record(
+                actor,
+                AuditAction::UserSignedOutEverywhere,
+                Some(format!("user:{user_id}")),
+            )
+            .await?;
+        Ok(())
+    }
+
     async fn check_code(&self, email: &str, raw_code: &str) -> AppResult<()> {
         let code: String = raw_code.chars().filter(char::is_ascii_digit).collect();
         let now = self.deps.clock.now();
@@ -378,6 +455,37 @@ impl AccountService {
         Ok(())
     }
 
+    /// A new sign-in: a new token family, the user's last sign-in time and
+    /// one history row.
+    async fn sign_in_as(
+        &self,
+        user: &AppUser,
+        method: SignInMethod,
+        meta: &SignInMeta,
+    ) -> AppResult<IssuedTokens> {
+        let now = self.deps.clock.now();
+        let issued = self.issue(user, Uuid::now_v7()).await?;
+        self.deps.accounts.record_sign_in(user.id, now).await?;
+        self.deps
+            .sign_ins
+            .record(&SignInEvent {
+                id: Uuid::now_v7(),
+                user_id: user.id,
+                method,
+                ip: meta.ip.clone(),
+                user_agent: meta.user_agent.clone(),
+                at: now,
+            })
+            .await?;
+        Ok(IssuedTokens {
+            user: AppUser {
+                last_sign_in_at: Some(now),
+                ..issued.user.clone()
+            },
+            ..issued
+        })
+    }
+
     async fn issue(&self, user: &AppUser, family_id: Uuid) -> AppResult<IssuedTokens> {
         let now = self.deps.clock.now();
         let access_token = self.deps.secrets.url_token();
@@ -395,7 +503,6 @@ impl AccountService {
             revoked_at: None,
         };
         self.deps.tokens.insert(&pair).await?;
-        self.deps.accounts.record_sign_in(user.id, now).await?;
         Ok(IssuedTokens {
             access_token,
             refresh_token,
@@ -433,11 +540,14 @@ mod tests {
 
     async fn register(service: &AccountService, email: &str) -> IssuedTokens {
         service
-            .register(&SignUp {
-                email,
-                password: "app password 1",
-                name: Some(" Ada "),
-            })
+            .register(
+                &SignUp {
+                    email,
+                    password: "app password 1",
+                    name: Some(" Ada "),
+                },
+                &SignInMeta::default(),
+            )
             .await
             .unwrap()
     }
@@ -448,31 +558,41 @@ mod tests {
 
         let registered = register(&service, "Ada@Example.com").await;
         let duplicate = service
-            .register(&SignUp {
-                email: "ada@example.com",
-                password: "app password 1",
-                name: None,
-            })
+            .register(
+                &SignUp {
+                    email: "ada@example.com",
+                    password: "app password 1",
+                    name: None,
+                },
+                &SignInMeta::default(),
+            )
             .await
             .unwrap_err();
         let short = service
-            .register(&SignUp {
-                email: "new@example.com",
-                password: "short",
-                name: None,
-            })
+            .register(
+                &SignUp {
+                    email: "new@example.com",
+                    password: "short",
+                    name: None,
+                },
+                &SignInMeta::default(),
+            )
             .await
             .unwrap_err();
         let signed_in = service
-            .sign_in("ada@example.com", "app password 1")
+            .sign_in("ada@example.com", "app password 1", &SignInMeta::default())
             .await
             .unwrap();
         let wrong = service
-            .sign_in("ada@example.com", "nope")
+            .sign_in("ada@example.com", "nope", &SignInMeta::default())
             .await
             .unwrap_err();
         let unknown = service
-            .sign_in("ghost@example.com", "app password 1")
+            .sign_in(
+                "ghost@example.com",
+                "app password 1",
+                &SignInMeta::default(),
+            )
             .await
             .unwrap_err();
 
@@ -500,10 +620,12 @@ mod tests {
         register(&service, "ada@example.com").await;
 
         for _ in 0..5 {
-            let _ = service.sign_in("ada@example.com", "nope").await;
+            let _ = service
+                .sign_in("ada@example.com", "nope", &SignInMeta::default())
+                .await;
         }
         let locked = service
-            .sign_in("ada@example.com", "app password 1")
+            .sign_in("ada@example.com", "app password 1", &SignInMeta::default())
             .await
             .unwrap_err();
 
@@ -517,12 +639,15 @@ mod tests {
         service.send_code("New@Example.com").await.unwrap();
         let code = fakes.mailer.last_code().unwrap();
         let wrong = service
-            .verify_code("new@example.com", "000000")
+            .verify_code("new@example.com", "000000", &SignInMeta::default())
             .await
             .unwrap_err();
-        let signed_in = service.verify_code("new@example.com", &code).await.unwrap();
+        let signed_in = service
+            .verify_code("new@example.com", &code, &SignInMeta::default())
+            .await
+            .unwrap();
         let reused = service
-            .verify_code("new@example.com", &code)
+            .verify_code("new@example.com", &code, &SignInMeta::default())
             .await
             .unwrap_err();
 
@@ -531,7 +656,7 @@ mod tests {
         assert_eq!(field_of(&reused), "unauthorized");
         assert!(
             service
-                .sign_in("new@example.com", "anything at all")
+                .sign_in("new@example.com", "anything at all", &SignInMeta::default())
                 .await
                 .is_err(),
             "code-only accounts have no password"
@@ -562,15 +687,22 @@ mod tests {
         let closed = |result: AppResult<IssuedTokens>| matches!(result, Err(AppError::Conflict(message)) if message == SIGN_UP_CLOSED_MESSAGE);
 
         let by_password = service
-            .register(&SignUp {
-                email: "new@example.com",
-                password: "app password 1",
-                name: None,
-            })
+            .register(
+                &SignUp {
+                    email: "new@example.com",
+                    password: "app password 1",
+                    name: None,
+                },
+                &SignInMeta::default(),
+            )
             .await;
         service.send_code("new@example.com").await.unwrap();
         let by_code = service
-            .verify_code("new@example.com", &fakes.mailer.last_code().unwrap())
+            .verify_code(
+                "new@example.com",
+                &fakes.mailer.last_code().unwrap(),
+                &SignInMeta::default(),
+            )
             .await;
         let by_google = service
             .sign_in_with(
@@ -583,9 +715,12 @@ mod tests {
                 ),
                 None,
                 None,
+                &SignInMeta::default(),
             )
             .await;
-        let existing = service.sign_in("ada@example.com", "app password 1").await;
+        let existing = service
+            .sign_in("ada@example.com", "app password 1", &SignInMeta::default())
+            .await;
 
         assert!(closed(by_password), "register");
         assert!(closed(by_code), "emailed code");
@@ -607,14 +742,20 @@ mod tests {
         service.send_code("ada@example.com").await.unwrap();
         let code = fakes.mailer.last_code().unwrap();
         for _ in 0..5 {
-            let _ = service.verify_code("ada@example.com", "000000").await;
+            let _ = service
+                .verify_code("ada@example.com", "000000", &SignInMeta::default())
+                .await;
         }
-        let used_up = service.verify_code("ada@example.com", &code).await;
+        let used_up = service
+            .verify_code("ada@example.com", &code, &SignInMeta::default())
+            .await;
 
         service.send_code("ada@example.com").await.unwrap();
         let fresh = fakes.mailer.last_code().unwrap();
         fakes.clock.advance(Duration::minutes(CODE_MINUTES));
-        let expired = service.verify_code("ada@example.com", &fresh).await;
+        let expired = service
+            .verify_code("ada@example.com", &fresh, &SignInMeta::default())
+            .await;
 
         assert!(used_up.is_err());
         assert!(expired.is_err());
@@ -625,7 +766,7 @@ mod tests {
         let (fakes, service) = setup();
         let first = register(&service, "ada@example.com").await;
         let other_device = service
-            .sign_in("ada@example.com", "app password 1")
+            .sign_in("ada@example.com", "app password 1", &SignInMeta::default())
             .await
             .unwrap();
 
@@ -676,7 +817,7 @@ mod tests {
         assert_eq!(
             field_of(
                 &service
-                    .sign_in("ada@example.com", "app password 1")
+                    .sign_in("ada@example.com", "app password 1", &SignInMeta::default())
                     .await
                     .unwrap_err()
             ),
@@ -689,7 +830,7 @@ mod tests {
         let (_, service) = setup();
         let phone = register(&service, "ada@example.com").await;
         let tablet = service
-            .sign_in("ada@example.com", "app password 1")
+            .sign_in("ada@example.com", "app password 1", &SignInMeta::default())
             .await
             .unwrap();
 
@@ -698,6 +839,133 @@ mod tests {
         assert!(service.authenticate(&phone.access_token).await.is_err());
         assert!(service.refresh(&phone.refresh_token).await.is_err());
         assert!(service.authenticate(&tablet.access_token).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn new_sign_ins_are_recorded_with_method_and_client_but_refreshes_are_not() {
+        let (fakes, service) = setup();
+        let phone = SignInMeta::new(Some("203.0.113.9".into()), Some("KMP/1.2 (Android 15)"));
+        let registered = service
+            .register(
+                &SignUp {
+                    email: "ada@example.com",
+                    password: "app password 1",
+                    name: None,
+                },
+                &phone,
+            )
+            .await
+            .unwrap();
+        fakes.clock.advance(Duration::minutes(5));
+        let signed_in = service
+            .sign_in("ada@example.com", "app password 1", &SignInMeta::default())
+            .await
+            .unwrap();
+        service.refresh(&registered.refresh_token).await.unwrap();
+
+        let history = service.sign_in_history(registered.user.id).await.unwrap();
+        let user = fakes.users.find(registered.user.id).await.unwrap().unwrap();
+
+        assert_eq!(history.len(), 2, "a refresh is not a sign-in");
+        assert_eq!(history[0].method, SignInMethod::Password, "newest first");
+        assert_eq!(history[1].method, SignInMethod::Register);
+        assert_eq!(history[1].ip.as_deref(), Some("203.0.113.9"));
+        assert_eq!(
+            history[1].user_agent.as_deref(),
+            Some("KMP/1.2 (Android 15)")
+        );
+        assert_eq!(user.last_sign_in_at, Some(fakes.clock.now()));
+        assert_eq!(signed_in.user.last_sign_in_at, Some(fakes.clock.now()));
+    }
+
+    #[tokio::test]
+    async fn the_overview_shows_how_an_account_signs_in() {
+        let (fakes, service) = setup();
+        let first = register(&service, "ada@example.com").await;
+        service
+            .sign_in_with(
+                IdentityProvider::Google,
+                &google("g-1", "ada@example.com", true),
+                None,
+                None,
+                &SignInMeta::default(),
+            )
+            .await
+            .unwrap();
+        let code_only = {
+            service.send_code("bob@example.com").await.unwrap();
+            let code = fakes.mailer.last_code().unwrap();
+            service
+                .verify_code("bob@example.com", &code, &SignInMeta::default())
+                .await
+                .unwrap()
+        };
+        service.sign_out(&first.access_token).await.unwrap();
+
+        let ada = service.overview(first.user.id).await.unwrap();
+        let bob = service.overview(code_only.user.id).await.unwrap();
+
+        assert!(ada.has_password);
+        assert_eq!(ada.providers, [IdentityProvider::Google]);
+        assert_eq!(ada.signed_in_devices, 1, "one signed out, Google still in");
+        assert!(!bob.has_password);
+        assert_eq!(bob.providers, []);
+        assert_eq!(
+            service.overview(Uuid::nil()).await.unwrap_err().code(),
+            "not_found"
+        );
+    }
+
+    #[tokio::test]
+    async fn admins_sign_a_user_out_everywhere() {
+        let (fakes, service) = setup();
+        let owner = fakes
+            .add_admin("owner@example.com", crate::auth::AdminStatus::Active)
+            .await
+            .actor();
+        let viewer = fakes
+            .add_admin_with_role("viewer@example.com", crate::access::BuiltinRole::Viewer)
+            .await
+            .actor();
+        let phone = register(&service, "ada@example.com").await;
+        let tablet = service
+            .sign_in("ada@example.com", "app password 1", &SignInMeta::default())
+            .await
+            .unwrap();
+
+        let forbidden = service.sign_out_everywhere(&viewer, phone.user.id).await;
+        service
+            .sign_out_everywhere(&owner, phone.user.id)
+            .await
+            .unwrap();
+
+        assert_eq!(forbidden.unwrap_err().code(), "forbidden");
+        assert!(service.authenticate(&phone.access_token).await.is_err());
+        assert!(service.refresh(&tablet.refresh_token).await.is_err());
+        assert_eq!(
+            service
+                .overview(phone.user.id)
+                .await
+                .unwrap()
+                .signed_in_devices,
+            0
+        );
+        assert!(
+            service
+                .sign_in("ada@example.com", "app password 1", &SignInMeta::default())
+                .await
+                .is_ok(),
+            "the account stays active"
+        );
+        let log = fakes
+            .audit_service()
+            .list(
+                &crate::audit::AuditFilter::default(),
+                &app_core::pagination::PageRequest::default(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(log.items[0].action, AuditAction::UserSignedOutEverywhere);
     }
 
     fn google(subject: &str, email: &str, verified: bool) -> String {
@@ -715,6 +983,7 @@ mod tests {
                 &google("g-1", "New@Example.com", true),
                 None,
                 None,
+                &SignInMeta::default(),
             )
             .await
             .unwrap();
@@ -724,6 +993,7 @@ mod tests {
                 &google("g-1", "changed@example.com", true),
                 None,
                 None,
+                &SignInMeta::default(),
             )
             .await
             .unwrap();
@@ -733,6 +1003,7 @@ mod tests {
                 &google("g-2", "ada@example.com", true),
                 None,
                 None,
+                &SignInMeta::default(),
             )
             .await
             .unwrap();
@@ -742,11 +1013,18 @@ mod tests {
                 &google("g-3", "other@example.com", false),
                 None,
                 None,
+                &SignInMeta::default(),
             )
             .await
             .unwrap_err();
         let forged = service
-            .sign_in_with(IdentityProvider::Google, "forged", None, None)
+            .sign_in_with(
+                IdentityProvider::Google,
+                "forged",
+                None,
+                None,
+                &SignInMeta::default(),
+            )
             .await
             .unwrap_err();
 
@@ -757,7 +1035,7 @@ mod tests {
         assert_eq!(field_of(&forged), "unauthorized");
         assert!(
             service
-                .sign_in("ada@example.com", "app password 1")
+                .sign_in("ada@example.com", "app password 1", &SignInMeta::default())
                 .await
                 .is_ok(),
             "the password still works after linking"
@@ -776,11 +1054,23 @@ mod tests {
         );
 
         let first = service
-            .sign_in_with(IdentityProvider::Apple, &token, None, Some(" Ada "))
+            .sign_in_with(
+                IdentityProvider::Apple,
+                &token,
+                None,
+                Some(" Ada "),
+                &SignInMeta::default(),
+            )
             .await
             .unwrap();
         let later = service
-            .sign_in_with(IdentityProvider::Apple, &token, None, None)
+            .sign_in_with(
+                IdentityProvider::Apple,
+                &token,
+                None,
+                None,
+                &SignInMeta::default(),
+            )
             .await
             .unwrap();
 
@@ -794,7 +1084,11 @@ mod tests {
         let with_password = register(&service, "ada@example.com").await;
         service.send_code("code@example.com").await.unwrap();
         let code_only = service
-            .verify_code("code@example.com", &fakes.mailer.last_code().unwrap())
+            .verify_code(
+                "code@example.com",
+                &fakes.mailer.last_code().unwrap(),
+                &SignInMeta::default(),
+            )
             .await
             .unwrap();
 

@@ -10,7 +10,7 @@ use app_domain::users::{
     AppUser,
     account::{
         ACCESS_TOKEN_MINUTES, CODE_MINUTES, IdentityProvider, IssuedTokens, SIGN_UP_CLOSED_MESSAGE,
-        SUSPENDED_MESSAGE, SignUp,
+        SUSPENDED_MESSAGE, SignInMeta, SignUp,
     },
 };
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -145,6 +145,18 @@ fn tokens_dto(tokens: &IssuedTokens) -> TokensDto {
     }
 }
 
+/// The client's address and app, recorded in the user's sign-in history.
+/// The address comes from `client_ip`, which reads `X-Forwarded-For` only
+/// from proxies listed in `TRUSTED_PROXIES`.
+fn sign_in_meta(cx: &Cx) -> SignInMeta {
+    SignInMeta::new(
+        topcoat::router::request::client_ip(cx).map(|ip| ip.to_string()),
+        topcoat::router::request::headers(cx)
+            .get(topcoat::router::header::USER_AGENT)
+            .and_then(|value| value.to_str().ok()),
+    )
+}
+
 /// Sign-in failures with codes the app can act on.
 fn sign_in_error(error: AppError, unauthorized: (&'static str, &str)) -> ApiError {
     match error {
@@ -193,11 +205,14 @@ pub async fn register(cx: &Cx, body: String) -> Result<Response> {
         let body: RegisterBody = json_body(&body)?;
         state(cx)
             .accounts
-            .register(&SignUp {
-                email: &body.email,
-                password: &body.password,
-                name: body.name.as_deref(),
-            })
+            .register(
+                &SignUp {
+                    email: &body.email,
+                    password: &body.password,
+                    name: body.name.as_deref(),
+                },
+                &sign_in_meta(cx),
+            )
             .await
             .map_err(account_error)
     }
@@ -212,7 +227,7 @@ pub async fn sign_in(cx: &Cx, body: String) -> Result<Response> {
         let body: SignInBody = json_body(&body)?;
         state(cx)
             .accounts
-            .sign_in(&body.email, &body.password)
+            .sign_in(&body.email, &body.password, &sign_in_meta(cx))
             .await
             .map_err(|error| sign_in_error(error, WRONG_PASSWORD))
     }
@@ -254,7 +269,7 @@ pub async fn verify_code(cx: &Cx, body: String) -> Result<Response> {
         let body: VerifyCodeBody = json_body(&body)?;
         state(cx)
             .accounts
-            .verify_code(&body.email, &body.code)
+            .verify_code(&body.email, &body.code, &sign_in_meta(cx))
             .await
             .map_err(|error| sign_in_error(error, WRONG_CODE))
     }
@@ -280,6 +295,7 @@ async fn with_provider(cx: &Cx, provider: IdentityProvider, body: &str) -> Resul
                 &body.id_token,
                 body.nonce.as_deref(),
                 body.name.as_deref(),
+                &sign_in_meta(cx),
             )
             .await
             .map_err(|error| {

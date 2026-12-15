@@ -106,8 +106,9 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/privacy`, `/terms` | Privacy policy and terms of service (template text) |
 | GET | `/robots.txt`, `/sitemap.xml` | Crawlers may index the public site only |
 | GET | `/admin` | Dashboard: KPIs and recent activity |
-| GET | `/admin/users`, `/admin/users/rows` | Directory with live search, status filter and infinite scroll |
-| GET | `/admin/users/{id}`, POST `./suspend`, `./reactivate` | User detail; actions need `users.manage` |
+| GET | `/admin/users`, `/admin/users/rows` | Directory with live search, status filter, last sign-in and infinite scroll ([docs](../../docs/features/users-admin.md)) |
+| GET | `/admin/users/export?q=&status=` | The filtered list as CSV; needs `users.export`, audited ([docs](../../docs/features/users-admin.md)) |
+| GET | `/admin/users/{id}`, POST `./suspend`, `./reactivate`, `./sign-out-everywhere` | Profile, sign-in ways, sign-in history, devices; actions need `users.manage` ([docs](../../docs/features/users-admin.md)) |
 | GET | `/admin/audit-logs`, `/admin/audit-logs/rows` | Append-only audit log, filter by action |
 | GET | `/admin/app-status`, POST `./maintenance`, `./release-policy` | Maintenance mode and per-platform update policy |
 | GET | `/admin/admins`, `/admin/admins/rows`, POST `/admin/admins/{id}/approve`, `./disable`, `./enable`, `./role` | Approve registrations, disable or enable admins, change their role |

@@ -57,6 +57,8 @@ pub struct AppUser {
     pub name: Option<String>,
     pub status: UserStatus,
     pub created_at: DateTime<Utc>,
+    /// The last new sign-in (not a token refresh); `None` if never.
+    pub last_sign_in_at: Option<DateTime<Utc>>,
 }
 
 impl AppUser {

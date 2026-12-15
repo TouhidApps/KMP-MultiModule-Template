@@ -1,12 +1,12 @@
-use std::sync::Arc;
+use std::{fmt::Write, sync::Arc};
 
 use app_core::{
     error::{AppError, AppResult},
-    pagination::{Page, PageRequest},
+    pagination::{MAX_LIMIT, Page, PageRequest},
 };
 use uuid::Uuid;
 
-use super::permissions::MANAGE;
+use super::permissions::{EXPORT, MANAGE};
 use super::{
     model::{AppUser, UserFilter, UserStats, UserStatus},
     repository::UserRepository,
@@ -15,6 +15,17 @@ use crate::{
     audit::{AuditAction, AuditService},
     shared::Actor,
 };
+
+/// The most rows one export returns. Larger lists: narrow the filter.
+pub const MAX_EXPORT_ROWS: usize = 20_000;
+
+/// The users an export returns.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserExport {
+    pub users: Vec<AppUser>,
+    /// `true` when more users matched than [`MAX_EXPORT_ROWS`].
+    pub truncated: bool,
+}
 
 pub struct UsersService {
     users: Arc<dyn UserRepository>,
@@ -36,6 +47,38 @@ impl UsersService {
 
     pub async fn stats(&self) -> AppResult<UserStats> {
         self.users.stats().await
+    }
+
+    /// Every user matching `filter`, newest first, up to
+    /// [`MAX_EXPORT_ROWS`]. Exports personal data, so it needs its own
+    /// permission and is audited.
+    pub async fn export(&self, actor: &Actor, filter: &UserFilter) -> AppResult<UserExport> {
+        actor.require(EXPORT)?;
+        let mut users = Vec::new();
+        let mut page = PageRequest::first(MAX_LIMIT);
+        let truncated = loop {
+            let batch = self.users.list(filter, &page).await?;
+            users.extend(batch.items);
+            if users.len() > MAX_EXPORT_ROWS {
+                users.truncate(MAX_EXPORT_ROWS);
+                break true;
+            }
+            let Some(cursor) = batch.next_cursor else {
+                break false;
+            };
+            page = PageRequest::from_query(Some(MAX_LIMIT), Some(&cursor))?;
+        };
+        let mut target = format!("{} users", users.len());
+        if let Some(search) = &filter.search {
+            let _ = write!(target, ", search \"{search}\"");
+        }
+        if let Some(status) = filter.status {
+            let _ = write!(target, ", status {status}");
+        }
+        self.audit
+            .record(actor, AuditAction::UsersExported, Some(target))
+            .await?;
+        Ok(UserExport { users, truncated })
     }
 
     pub async fn suspend(&self, actor: &Actor, id: Uuid) -> AppResult<AppUser> {
@@ -110,6 +153,59 @@ mod tests {
             log.items[0].target.as_deref(),
             Some(format!("user:{}", user.id).as_str())
         );
+    }
+
+    #[tokio::test]
+    async fn exports_every_matching_user_across_pages_and_audits_it() {
+        let fakes = InMemory::new();
+        for index in 0..250 {
+            fakes.add_user(&format!("user{index}@example.com"), None);
+        }
+        fakes.add_user("ada@lovelace.test", Some("Ada"));
+        let service = fakes.users_service();
+
+        let all = service
+            .export(&actor(PermissionSet::All), &UserFilter::default())
+            .await
+            .unwrap();
+        let ada = service
+            .export(
+                &actor(PermissionSet::All),
+                &UserFilter::new(Some("lovelace"), Some(UserStatus::Active)),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(all.users.len(), 251, "more than one page");
+        assert!(!all.truncated);
+        assert_eq!(all.users[0].email, "ada@lovelace.test", "newest first");
+        assert_eq!(ada.users.len(), 1);
+        let log = fakes
+            .audit_service()
+            .list(&AuditFilter::default(), &PageRequest::default())
+            .await
+            .unwrap();
+        assert_eq!(log.items[0].action, AuditAction::UsersExported);
+        assert_eq!(
+            log.items[0].target.as_deref(),
+            Some("1 users, search \"lovelace\", status active")
+        );
+    }
+
+    #[tokio::test]
+    async fn exporting_needs_its_own_permission() {
+        let fakes = InMemory::new();
+
+        let error = fakes
+            .users_service()
+            .export(
+                &actor(PermissionSet::from_keys(["users.view", "users.manage"])),
+                &UserFilter::default(),
+            )
+            .await
+            .unwrap_err();
+
+        assert_eq!(error.code(), "forbidden");
     }
 
     #[tokio::test]

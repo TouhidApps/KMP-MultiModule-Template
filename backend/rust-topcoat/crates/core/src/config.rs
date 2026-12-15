@@ -143,6 +143,10 @@ pub struct Config {
     /// runs them. The scheduler runs whenever workers do.
     pub job_workers: u32,
     pub sign_in: SignInProviders,
+    /// `TRUSTED_PROXIES`: addresses or CIDR networks of the reverse proxies
+    /// in front of the app (`10.0.0.0/8, 127.0.0.1`). Only they may report the
+    /// client's address in `X-Forwarded-For`. Empty: the direct connection.
+    pub trusted_proxies: Vec<String>,
 }
 
 /// Client ids accepted as the audience of Google and Apple ID tokens. Empty
@@ -217,6 +221,17 @@ impl Config {
             apple_client_ids: list(&lookup, "APPLE_CLIENT_IDS"),
         };
 
+        let trusted_proxies = list(&lookup, "TRUSTED_PROXIES");
+        if let Some(bad) = trusted_proxies
+            .iter()
+            .find(|entry| !is_ip_or_network(entry))
+        {
+            return Err(ConfigError::Invalid {
+                key: "TRUSTED_PROXIES",
+                reason: format!("`{bad}` is not an IP address or a CIDR network"),
+            });
+        }
+
         Ok(Self {
             env,
             database_url,
@@ -227,11 +242,24 @@ impl Config {
             files,
             job_workers,
             sign_in,
+            trusted_proxies,
         })
     }
 }
 
 /// A comma-separated list; blanks dropped.
+/// `203.0.113.9`, `10.0.0.0/8` or `fd00::/8`.
+fn is_ip_or_network(entry: &str) -> bool {
+    let (address, prefix) = entry
+        .split_once('/')
+        .map_or((entry, None), |(address, prefix)| (address, Some(prefix)));
+    let Ok(ip) = address.parse::<std::net::IpAddr>() else {
+        return false;
+    };
+    let max = if ip.is_ipv4() { 32 } else { 128 };
+    prefix.is_none_or(|prefix| prefix.parse::<u8>().is_ok_and(|bits| bits <= max))
+}
+
 fn list(lookup: &impl Fn(&str) -> Option<String>, key: &str) -> Vec<String> {
     lookup(key)
         .unwrap_or_default()
@@ -626,6 +654,27 @@ mod tests {
             vec!["a.apps.googleusercontent.com", "b"]
         );
         assert_eq!(sign_in.apple_client_ids, vec!["bd.kmp.app"]);
+    }
+
+    #[test]
+    fn trusted_proxies_must_be_addresses_or_networks() {
+        let with = |value: &'static str| {
+            let mut pairs = BASE.to_vec();
+            pairs.push(("TRUSTED_PROXIES", value));
+            Config::from_lookup(lookup(&pairs)).map(|config| config.trusted_proxies)
+        };
+
+        assert_eq!(with(""), Ok(Vec::new()));
+        assert_eq!(
+            with(" 10.0.0.0/8 , 127.0.0.1, fd00::/8 "),
+            Ok(vec![
+                "10.0.0.0/8".to_owned(),
+                "127.0.0.1".to_owned(),
+                "fd00::/8".to_owned()
+            ])
+        );
+        assert!(with("proxy.local").is_err());
+        assert!(with("10.0.0.0/33").is_err());
     }
 
     #[test]

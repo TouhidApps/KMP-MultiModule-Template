@@ -29,6 +29,7 @@ struct UserRow {
     name: Option<String>,
     status: String,
     created_at: DateTime<Utc>,
+    last_sign_in_at: Option<DateTime<Utc>>,
 }
 
 impl UserRow {
@@ -39,6 +40,7 @@ impl UserRow {
             name: self.name,
             status: self.status.parse()?,
             created_at: self.created_at,
+            last_sign_in_at: self.last_sign_in_at,
         })
     }
 }
@@ -47,7 +49,7 @@ impl UserRow {
 impl UserRepository for PgUserRepository {
     async fn list(&self, filter: &UserFilter, page: &PageRequest) -> AppResult<Page<AppUser>> {
         let rows: Vec<UserRow> = sqlx::query_as(
-            "SELECT id, email, name, status, created_at
+            "SELECT id, email, name, status, created_at, last_sign_in_at
              FROM app_users
              WHERE ($1::text IS NULL OR email ILIKE $1 OR name ILIKE $1)
                AND ($2::text IS NULL OR status = $2)
@@ -73,7 +75,7 @@ impl UserRepository for PgUserRepository {
 
     async fn find(&self, id: Uuid) -> AppResult<Option<AppUser>> {
         let row: Option<UserRow> = sqlx::query_as(
-            "SELECT id, email, name, status, created_at FROM app_users WHERE id = $1",
+            "SELECT id, email, name, status, created_at, last_sign_in_at FROM app_users WHERE id = $1",
         )
         .bind(id)
         .fetch_optional(&self.pool)

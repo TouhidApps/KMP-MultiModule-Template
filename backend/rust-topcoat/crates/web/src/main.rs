@@ -2,7 +2,7 @@
 
 use app_core::config::Config;
 use app_infrastructure::{db, telemetry};
-use app_web::{AppState, jobs, router};
+use app_web::{AppState, jobs, router_behind};
 
 #[tokio::main]
 async fn main() {
@@ -35,6 +35,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     jobs::spawn(&runner, scheduler, config.job_workers);
 
     // Reads HOST and PORT (default 127.0.0.1:3000).
-    topcoat::start(router(state)).await?;
+    topcoat::start(router_behind(state, &config.trusted_proxies)).await?;
     Ok(())
 }

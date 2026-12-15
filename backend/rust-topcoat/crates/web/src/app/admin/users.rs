@@ -1,6 +1,7 @@
 //! `GET /users`: the user directory with live search, a status filter and
 //! infinite scroll. Searching swaps only the table rows (`users/rows`).
 
+pub mod export;
 pub mod rows;
 pub mod user_id;
 
@@ -11,7 +12,7 @@ use topcoat::{
     Result,
     context::Cx,
     router::{href, page, query_params},
-    view::{View, view},
+    view::{View, component, view},
 };
 
 use crate::{
@@ -33,11 +34,12 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
     }],
 };
 
-/// On phones the status moves under the user, and "Joined" hides.
-pub(crate) const HEADERS: [Column; 4] = [
+/// On phones the status moves under the user; the dates hide.
+pub(crate) const HEADERS: [Column; 5] = [
     Column::main("User"),
     Column::secondary("Status"),
     Column::secondary("Joined"),
+    Column::secondary("Last sign-in"),
     Column::main(""),
 ];
 const PAGE_SIZE: u32 = 25;
@@ -55,6 +57,15 @@ pub struct UsersQuery {
 }
 
 impl UsersQuery {
+    /// The same filters, without the page cursor.
+    fn without_cursor(&self) -> Self {
+        Self {
+            q: self.q.clone().filter(|q| !q.trim().is_empty()),
+            status: self.status.clone().filter(|status| !status.is_empty()),
+            cursor: None,
+        }
+    }
+
     fn filter(&self) -> topcoat::Result<UserFilter> {
         let status = self
             .status
@@ -78,7 +89,11 @@ pub async fn index(cx: &Cx) -> Result<impl View> {
     let selected = query.status.clone().unwrap_or_default();
 
     Ok(view! {
-        page_header(title: "Users", subtitle: Some("People using the app."))
+        page_header(title: "Users", subtitle: Some("People using the app."),
+            if crate::auth::can(cx, app_domain::users::permissions::EXPORT) {
+                export_link(query: &query)
+            }
+        )
 
         <form
             class="mb-4 flex flex-wrap gap-3"
@@ -112,5 +127,29 @@ pub async fn index(cx: &Cx) -> Result<impl View> {
         data_table(columns: &HEADERS, body_id: "user-rows",
             rows::user_rows(query: query)
         )
+    })
+}
+
+/// "Export CSV" with the current filters. The rows fragment sends it again
+/// out of band (`oob: true`), so it follows the live search.
+#[component]
+pub(crate) async fn export_link(
+    cx: &Cx,
+    query: &UsersQuery,
+    #[default] oob: bool,
+) -> Result<impl View> {
+    let url = href!(export::export)
+        .query(query.without_cursor())
+        .resolve(cx);
+    Ok(view! {
+        <a
+            id="users-export"
+            href=(url.as_str())
+            hx-swap-oob=(oob.then_some("true"))
+            title="Up to 20,000 users per file, with the current search and status"
+            class="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold ring-1 ring-slate-300 hover:bg-slate-50 sm:min-h-0 sm:py-2"
+        >
+            "Export CSV"
+        </a>
     })
 }

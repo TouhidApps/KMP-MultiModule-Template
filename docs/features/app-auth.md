@@ -65,6 +65,11 @@ Send the access token as `Authorization: Bearer <accessToken>`.
 - Signing out ends only this sign-in (its family); other devices stay signed in.
 - Suspending a user in the admin panel stops their access tokens and refreshes
   at once.
+- Each new sign-in (not a refresh) sets `last_sign_in_at` and adds a row to the
+  user's **sign-in history**: method, IP address (`client_ip`, honouring
+  `TRUSTED_PROXIES`) and `User-Agent`, kept 90 days. Send a `User-Agent` such as
+  `KMP/1.2.0 (Android 15; Pixel 9)` so admins can tell devices apart. See
+  [users admin](users-admin.md).
 - Passwords: 8 to 128 characters, Argon2id. Unknown emails take as long as
   known ones (a dummy hash is checked), and every sign-in failure looks the
   same, so the API does not reveal who has an account. `code` always answers

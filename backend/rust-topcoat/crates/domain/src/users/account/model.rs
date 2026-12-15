@@ -27,6 +27,16 @@ pub const MIN_PASSWORD_CHARS: usize = 8;
 const MAX_PASSWORD_CHARS: usize = 128;
 const MAX_NAME_CHARS: usize = 100;
 
+/// How an account signs in, for the admin's user page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountOverview {
+    pub has_password: bool,
+    /// Linked Google or Apple accounts.
+    pub providers: Vec<super::identity::IdentityProvider>,
+    /// Sign-ins whose refresh token still works: roughly, signed-in devices.
+    pub signed_in_devices: u64,
+}
+
 /// An app user with their password hash, only while signing in.
 #[derive(Clone)]
 pub struct AccountCredentials {
