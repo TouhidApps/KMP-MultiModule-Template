@@ -40,6 +40,8 @@ struct DeviceRow {
     model: Option<String>,
     locale: Option<String>,
     push_token: Option<String>,
+    test_build: bool,
+    test_marked: bool,
     created_at: DateTime<Utc>,
     last_seen_at: DateTime<Utc>,
 }
@@ -58,6 +60,8 @@ impl DeviceRow {
             model: self.model,
             locale: self.locale,
             push_token: self.push_token,
+            test_build: self.test_build,
+            test_marked: self.test_marked,
             created_at: self.created_at,
             last_seen_at: self.last_seen_at,
         })
@@ -69,7 +73,7 @@ macro_rules! devices {
         concat!(
             "SELECT d.id, d.installation_id, d.user_id, u.email AS user_email, d.platform, \
              d.app_version, d.build, d.os_version, d.model, d.locale, d.push_token, \
-             d.created_at, d.last_seen_at \
+             d.test_build, d.test_marked, d.created_at, d.last_seen_at \
              FROM app_devices d LEFT JOIN app_users u ON u.id = d.user_id ",
             $rest
         )
@@ -98,13 +102,14 @@ impl DeviceRepository for PgDeviceRepository {
         }
         sqlx::query(
             "INSERT INTO app_devices (id, installation_id, user_id, platform, app_version, build, \
-                 os_version, model, locale, push_token, created_at, last_seen_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11) \
+                 os_version, model, locale, push_token, test_build, created_at, last_seen_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $11, $11) \
              ON CONFLICT (installation_id) DO UPDATE SET \
                  user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, \
                  app_version = EXCLUDED.app_version, build = EXCLUDED.build, \
                  os_version = EXCLUDED.os_version, model = EXCLUDED.model, \
                  locale = EXCLUDED.locale, push_token = EXCLUDED.push_token, \
+                 test_build = EXCLUDED.test_build, \
                  last_seen_at = EXCLUDED.last_seen_at",
         )
         .bind(Uuid::now_v7())
@@ -118,6 +123,7 @@ impl DeviceRepository for PgDeviceRepository {
         .bind(&check_in.locale)
         .bind(&check_in.push_token)
         .bind(now)
+        .bind(check_in.test_build)
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
@@ -136,6 +142,7 @@ impl DeviceRepository for PgDeviceRepository {
                AND ($2::text IS NULL OR d.platform = $2)
                AND ($3::uuid IS NULL OR d.user_id = $3)
                AND ($4::timestamptz IS NULL OR (d.created_at, d.id) < ($4, $5))
+               AND (NOT $7 OR d.test_build OR d.test_marked)
              ORDER BY d.created_at DESC, d.id DESC
              LIMIT $6"
         ))
@@ -145,6 +152,7 @@ impl DeviceRepository for PgDeviceRepository {
         .bind(page.after.map(|cursor| cursor.created_at))
         .bind(page.after.map(|cursor| cursor.id))
         .bind(page.fetch_size())
+        .bind(filter.test_only)
         .fetch_all(&self.pool)
         .await
         .map_err(db_error)?;
@@ -156,10 +164,11 @@ impl DeviceRepository for PgDeviceRepository {
     }
 
     async fn stats(&self, active_since: DateTime<Utc>) -> AppResult<DeviceStats> {
-        let (total, active, with_push): (i64, i64, i64) = sqlx::query_as(
+        let (total, active, with_push, test): (i64, i64, i64, i64) = sqlx::query_as(
             "SELECT count(*), \
                     count(*) FILTER (WHERE last_seen_at >= $1), \
-                    count(*) FILTER (WHERE push_token IS NOT NULL) \
+                    count(*) FILTER (WHERE push_token IS NOT NULL), \
+                    count(*) FILTER (WHERE test_build OR test_marked) \
              FROM app_devices",
         )
         .bind(active_since)
@@ -181,7 +190,26 @@ impl DeviceRepository for PgDeviceRepository {
             total: total.unsigned_abs(),
             active: active.unsigned_abs(),
             with_push: with_push.unsigned_abs(),
+            test: test.unsigned_abs(),
             by_platform,
         })
+    }
+
+    async fn set_test_marked(&self, id: Uuid, marked: bool) -> AppResult<Option<Device>> {
+        let changed = sqlx::query("UPDATE app_devices SET test_marked = $2 WHERE id = $1")
+            .bind(id)
+            .bind(marked)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        if changed.rows_affected() == 0 {
+            return Ok(None);
+        }
+        let row: DeviceRow = sqlx::query_as(devices!("WHERE d.id = $1"))
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(db_error)?;
+        row.into_device().map(Some)
     }
 }

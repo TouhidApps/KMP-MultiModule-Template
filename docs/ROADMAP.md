@@ -108,7 +108,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 
 | # | Step | What | Status |
 |---|---|---|---|
-| 3.1 | Push notifications | Compose (translated), target all / platform / user / locale / topic, schedule, **test send to one device**, tap action (open screen, web link, store update), sent → delivered → opened stats (`kmp-push-notifications`). Topics deferred ([push](features/push.md)) | ☑ |
+| 3.1 | Push notifications | Compose (translated), target all / platform / user / locale / topic, schedule, **test send to test devices (UAT builds or marked phones, all / Android / iOS) or one user**, tap action (open screen, web link, store update), sent → delivered → opened stats (`kmp-push-notifications`). Topics deferred ([push](features/push.md)) | ☑ |
 | 3.2 | Push templates | Reusable message templates | ☐ |
 | 3.3 | Notification inbox API | Per-user list (latest 30), read / read-all, unread count for the badge | ☐ |
 | 3.4 | Email templates | Admin-editable transactional emails (sign-in code, reset, welcome) with preview | ☐ |

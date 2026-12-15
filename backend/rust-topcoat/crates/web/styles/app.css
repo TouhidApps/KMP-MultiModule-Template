@@ -68,6 +68,12 @@
   display: grid;
 }
 
+/* The test send card asks for an email only when "One app user" is chosen
+ * (app/admin/push/push_id.rs). */
+.test-send:not(:has(input[name="test_target"][value="user"]:checked)) .test-send-email {
+  display: none;
+}
+
 /* ------------------------------------------------------------------ motion
  * Rules (see src/ui/mod.rs, "Motion"):
  * - Short and quiet: 150–250ms, small distances, ease-out. Motion explains

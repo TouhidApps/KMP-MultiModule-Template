@@ -1032,6 +1032,7 @@ async fn devices_check_in_move_push_tokens_and_lose_deleted_users(pool: PgPool) 
         model: Some("Pixel 9".into()),
         locale: Some("bn-BD".into()),
         push_token: token.map(str::to_owned),
+        test_build: false,
     };
     let phone = Uuid::now_v7();
     let tablet = Uuid::now_v7();
@@ -1749,6 +1750,7 @@ async fn pushes_choose_recipients_once_record_results_and_count_events(pool: PgP
         model: None,
         locale: Some(locale.into()),
         push_token: Some(token.into()),
+        test_build: false,
     };
     let bangla = check_in(Platform::Android, "bn-BD", "t-bn");
     devices
@@ -1912,4 +1914,76 @@ async fn pushes_choose_recipients_once_record_results_and_count_events(pool: PgP
         .unwrap();
     assert_eq!(listed.items.len(), 1);
     assert_eq!(listed.items[0].stats.total.sent, 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn test_devices_are_test_builds_or_marked_and_keep_their_mark(pool: PgPool) {
+    use app_domain::{
+        app_status::Platform,
+        devices::{DeviceCheckIn, DeviceFilter, DeviceRepository},
+        push::PushRepository,
+    };
+    use app_infrastructure::postgres::{PgDeviceRepository, PgPushRepository};
+
+    let devices = PgDeviceRepository::new(pool.clone());
+    let pushes = PgPushRepository::new(pool);
+    let check_in = |platform, token: &str, test_build| DeviceCheckIn {
+        installation_id: Uuid::now_v7(),
+        platform,
+        app_version: "1.0.0".into(),
+        build: 1,
+        os_version: None,
+        model: None,
+        locale: None,
+        push_token: Some(token.into()),
+        test_build,
+    };
+    let uat = devices
+        .check_in(&check_in(Platform::Android, "uat", true), None, now())
+        .await
+        .unwrap();
+    let qa = check_in(Platform::Ios, "qa", false);
+    let qa_phone = devices.check_in(&qa, None, now()).await.unwrap();
+    devices
+        .check_in(&check_in(Platform::Android, "customer", false), None, now())
+        .await
+        .unwrap();
+
+    let marked = devices
+        .set_test_marked(qa_phone.id, true)
+        .await
+        .unwrap()
+        .unwrap();
+    let again = devices
+        .check_in(&qa, None, now() + Duration::hours(1))
+        .await
+        .unwrap();
+    let missing = devices.set_test_marked(Uuid::now_v7(), true).await.unwrap();
+    let listed = devices
+        .list(
+            &DeviceFilter {
+                test_only: true,
+                ..DeviceFilter::default()
+            },
+            &PageRequest::first(10),
+        )
+        .await
+        .unwrap();
+    let stats = devices.stats(now() - Duration::days(30)).await.unwrap();
+    let counts = pushes.test_device_counts().await.unwrap();
+    let ios = pushes.test_devices(Some(Platform::Ios), 50).await.unwrap();
+    let all = pushes.test_devices(None, 50).await.unwrap();
+
+    assert!(uat.test_build && uat.is_test());
+    assert!(marked.test_marked && !marked.test_build);
+    assert!(again.test_marked, "a check-in keeps the admin's mark");
+    assert!(missing.is_none());
+    assert_eq!(listed.items.len(), 2);
+    assert_eq!(stats.test, 2);
+    assert_eq!((counts.android, counts.ios), (1, 1));
+    assert_eq!(ios.len(), 1);
+    assert_eq!(ios[0].token, "qa");
+    assert_eq!(all[0].token, "qa", "most recently seen first");
+    assert_eq!(all.len(), 2);
 }

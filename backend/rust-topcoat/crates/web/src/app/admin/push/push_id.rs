@@ -14,7 +14,8 @@ use app_core::error::{AppError, FieldErrors};
 use app_domain::{
     app_status::Platform,
     push::{
-        MAX_TEST_DEVICES, Push, PushCounts, PushInput, PushStatus, SenderMode, permissions::SEND,
+        MAX_TEST_DEVICES, Push, PushCounts, PushInput, PushStatus, SenderMode, TestTarget,
+        permissions::SEND,
     },
 };
 use topcoat::{
@@ -193,22 +194,62 @@ async fn actions(cx: &Cx, push: &Push, reach: Option<u64>) -> Result<impl View> 
     })
 }
 
+/// Who a test send can go to: test devices (all, or one platform's), or
+/// one app user's phones by email. Like the tap action, the radio buttons
+/// show the email field only when it is chosen (`app.css`, "test send").
 #[component]
 async fn test_send(cx: &Cx, push: &Push) -> Result<impl View> {
     let url = href!(test, push_id: push.id).resolve(cx);
-    let hint = format!(
-        "An app user's email; their phones (up to {MAX_TEST_DEVICES}) get it now. It doesn't count in the stats."
-    );
+    let counts = state(cx).push.test_device_counts().await.or_http()?;
+    let devices_url = href!(crate::app::admin::devices::index).resolve(cx);
+    let first = if counts.total() > 0 {
+        "test_all"
+    } else {
+        "user"
+    };
+    let choices = [
+        (
+            "test_all",
+            "All test devices".to_owned(),
+            Some(counts.total()),
+        ),
+        (
+            "test_android",
+            "Android test devices".to_owned(),
+            Some(counts.android),
+        ),
+        ("test_ios", "iOS test devices".to_owned(), Some(counts.ios)),
+        ("user", "One app user's phones".to_owned(), None),
+    ];
+    let email_hint = format!("Their phones (up to {MAX_TEST_DEVICES}) get it.");
     Ok(view! {
-        <form method="post" action=(url.as_str()) hx-post=(url.as_str()) hx-target="#test-result" hx-swap="innerHTML" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <form method="post" action=(url.as_str()) hx-post=(url.as_str()) hx-target="#test-result" hx-swap="innerHTML" class="test-send rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <h2 class="text-sm font-semibold text-slate-900">"Test send"</h2>
-            <div class="mt-3 flex flex-wrap items-end gap-3">
-                <div class="min-w-0 flex-1">
-                    text_field(label: "App user's email", name: "test_email", input_type: "email", required: true)
+            <p class="mt-1 text-xs text-slate-500">
+                "Goes out now and changes nothing here: not the status, not the stats. Test devices are UAT and debug builds of the app, and phones marked in "
+                <a href=(devices_url.as_str()) class="text-brand-600 hover:text-brand-700">"Devices"</a>
+                "."
+            </p>
+            <fieldset class="mt-3">
+                <legend class="sr-only">"Send the test to"</legend>
+                <div class="grid gap-2 sm:grid-cols-2">
+                    for (value, label, count) in &choices {
+                        <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
+                            <input type="radio" name="test_target" value=(*value) checked=(*value == first) class="text-brand-600 focus:ring-brand-600">
+                            <span class="flex-1">(label.as_str())</span>
+                            if let Some(count) = count {
+                                <span class="text-xs text-slate-500 tabular-nums">(count.to_string())</span>
+                            }
+                        </label>
+                    }
                 </div>
+            </fieldset>
+            <div class="test-send-email mt-3">
+                text_field(label: "App user's email", name: "test_email", input_type: "email", hint: Some(email_hint.as_str()))
+            </div>
+            <div class="mt-3">
                 <button type="submit" class=(SECONDARY)>"Send test"</button>
             </div>
-            <p class="mt-1 text-xs text-slate-500">(hint)</p>
             <div id="test-result" class="mt-3" aria-live="polite"></div>
         </form>
     })
@@ -383,20 +424,33 @@ pub async fn delete(cx: &Cx) -> Result<Response> {
     navigate(cx, &href!(index).resolve(cx))
 }
 
-/// `POST ./test`: sends the push to one user's devices now; answers with
-/// what happened, for `#test-result`.
+/// Reads `test_target` (and `test_email`) from the test send form. No
+/// target means one user, as before test devices existed.
+fn test_target(pairs: &[(String, String)]) -> TestTarget {
+    let value = |name: &str| {
+        pairs
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+    };
+    match value("test_target") {
+        Some("test_all") => TestTarget::TestDevices(None),
+        Some("test_android") => TestTarget::TestDevices(Some(Platform::Android)),
+        Some("test_ios") => TestTarget::TestDevices(Some(Platform::Ios)),
+        _ => TestTarget::User(value("test_email").unwrap_or_default().to_owned()),
+    }
+}
+
+/// `POST ./test`: sends the push now to test devices or one user's devices;
+/// answers with what happened, for `#test-result`.
 #[route(POST "./test")]
 pub async fn test(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Result<Response> {
     require_send(cx)?;
-    let email = pairs
-        .iter()
-        .find(|(key, _)| key == "test_email")
-        .map(|(_, value)| value.clone())
-        .unwrap_or_default();
+    let target = test_target(&pairs);
     let actor = signed_in(cx).actor();
     let result = state(cx)
         .push
-        .test_send(&actor, *push_id(cx)?, &email)
+        .test_send(&actor, *push_id(cx)?, &target)
         .await;
     let (message, tone, failures) = match result {
         Ok(report) if report.failures.is_empty() => (
@@ -423,7 +477,7 @@ pub async fn test(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Result<R
                 .flatten()
                 .next()
                 .cloned()
-                .unwrap_or_else(|| "Check the email.".to_owned()),
+                .unwrap_or_else(|| "Check who the test goes to.".to_owned()),
             Tone::Danger,
             Vec::new(),
         ),

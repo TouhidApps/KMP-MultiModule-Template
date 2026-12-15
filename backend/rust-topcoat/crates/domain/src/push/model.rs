@@ -21,8 +21,10 @@ pub const MAX_URL_CHARS: usize = 500;
 pub const MAX_PARAM_CHARS: usize = 100;
 /// Events in one `POST /api/v1/push/events`.
 pub const MAX_EVENTS_PER_CALL: usize = 50;
-/// Devices a test send reaches at most.
+/// One user's devices a test send reaches at most.
 pub const MAX_TEST_DEVICES: usize = 10;
+/// Test devices a test send reaches at most.
+pub const MAX_TEST_GROUP: usize = 50;
 
 /// Where a push is in its life.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -742,6 +744,52 @@ pub struct PushEvent {
     pub push_id: Uuid,
     pub kind: PushEventKind,
     pub at: DateTime<Utc>,
+}
+
+/// Who gets a test send.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TestTarget {
+    /// Test devices (UAT or debug builds, and phones admins marked), on
+    /// one platform or both.
+    TestDevices(Option<Platform>),
+    /// One app user's devices, by email.
+    User(String),
+}
+
+impl TestTarget {
+    /// "all test devices", "Android test devices", "devices of a@b.com".
+    #[must_use]
+    pub fn summary(&self) -> String {
+        match self {
+            Self::TestDevices(None) => "all test devices".to_owned(),
+            Self::TestDevices(Some(platform)) => format!("{} test devices", platform.label()),
+            Self::User(email) => format!("devices of {}", email.trim().to_lowercase()),
+        }
+    }
+}
+
+/// Test devices that can get a push, per platform.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TestDeviceCounts {
+    pub android: u64,
+    pub ios: u64,
+}
+
+impl TestDeviceCounts {
+    #[must_use]
+    pub fn total(self) -> u64 {
+        self.android + self.ios
+    }
+
+    #[must_use]
+    pub fn of(self, platform: Option<Platform>) -> u64 {
+        match platform {
+            None => self.total(),
+            Some(Platform::Android) => self.android,
+            Some(Platform::Ios) => self.ios,
+            Some(_) => 0,
+        }
+    }
 }
 
 /// The outcome of a test send.

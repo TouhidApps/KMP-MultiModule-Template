@@ -13,8 +13,9 @@ use uuid::Uuid;
 
 use super::{
     model::{
-        Audience, MAX_EVENTS_PER_CALL, MAX_TEST_DEVICES, OutgoingPush, Push, PushEvent, PushFilter,
-        PushInput, PushStats, PushStatus, SendResult, SenderMode, TestSendReport, ValidPush,
+        Audience, MAX_EVENTS_PER_CALL, MAX_TEST_DEVICES, MAX_TEST_GROUP, OutgoingPush, Push,
+        PushEvent, PushFilter, PushInput, PushStats, PushStatus, Recipient, SendResult, SenderMode,
+        TestDeviceCounts, TestSendReport, TestTarget, ValidPush,
     },
     permissions::SEND,
     repository::{PushRepository, PushSender},
@@ -346,41 +347,26 @@ impl PushService {
         self.create(actor, input).await
     }
 
-    /// Sends the push as it is now to one app user's devices, at once. Not
-    /// counted in the stats; taps on it are ignored.
+    /// Test devices that can get a push now, for the test send form.
+    pub async fn test_device_counts(&self) -> AppResult<TestDeviceCounts> {
+        self.repository.test_device_counts().await
+    }
+
+    /// Sends the push now to test devices or to one user's devices, whatever
+    /// its status and audience. Nothing about the push changes, it is not
+    /// counted in the stats, and taps on it are ignored.
     pub async fn test_send(
         &self,
         actor: &Actor,
         id: Uuid,
-        email: &str,
+        target: &TestTarget,
     ) -> AppResult<TestSendReport> {
         actor.require(SEND)?;
         if self.sender.mode() == SenderMode::Off {
             return Err(AppError::Conflict(NOT_SET_UP.into()));
         }
         let push = self.get(id).await?;
-        let email = email.trim().to_lowercase();
-        if email.is_empty() {
-            return Err(AppError::field(
-                "test_email",
-                "Enter the email of an app user.",
-            ));
-        }
-        let user = self
-            .repository
-            .find_user(&email)
-            .await?
-            .ok_or_else(|| AppError::field("test_email", "No app user has this email."))?;
-        let devices = self
-            .repository
-            .devices_of(user.id, MAX_TEST_DEVICES)
-            .await?;
-        if devices.is_empty() {
-            return Err(AppError::field(
-                "test_email",
-                "This user has no Android or iOS device that allows notifications.",
-            ));
-        }
+        let devices = self.test_recipients(target).await?;
         let mut report = TestSendReport {
             devices: devices.len(),
             ..TestSendReport::default()
@@ -403,8 +389,59 @@ impl PushService {
         }
         // Clears tokens FCM no longer knows; no stats rows for a test.
         self.repository.record_results(&results, self.now()).await?;
-        self.record(actor, AuditAction::PushTested, &push).await?;
+        let title = push.title.get(self.locales.default_locale(), &self.locales);
+        self.audit
+            .record(
+                actor,
+                AuditAction::PushTested,
+                Some(format!("push:\"{title}\" to {}", target.summary())),
+            )
+            .await?;
         Ok(report)
+    }
+
+    /// The devices a test send goes to; a field error on `test_target` or
+    /// `test_email` when there are none.
+    async fn test_recipients(&self, target: &TestTarget) -> AppResult<Vec<Recipient>> {
+        match target {
+            TestTarget::TestDevices(platform) => {
+                let devices = self
+                    .repository
+                    .test_devices(*platform, MAX_TEST_GROUP)
+                    .await?;
+                if devices.is_empty() {
+                    return Err(AppError::field(
+                        "test_target",
+                        "No test device here can get notifications. Install a UAT build, or mark a phone as a test device in Devices.",
+                    ));
+                }
+                Ok(devices)
+            }
+            TestTarget::User(email) => {
+                let email = email.trim().to_lowercase();
+                if email.is_empty() {
+                    return Err(AppError::field(
+                        "test_email",
+                        "Enter the email of an app user.",
+                    ));
+                }
+                let user =
+                    self.repository.find_user(&email).await?.ok_or_else(|| {
+                        AppError::field("test_email", "No app user has this email.")
+                    })?;
+                let devices = self
+                    .repository
+                    .devices_of(user.id, MAX_TEST_DEVICES)
+                    .await?;
+                if devices.is_empty() {
+                    return Err(AppError::field(
+                        "test_email",
+                        "This user has no Android or iOS device that allows notifications.",
+                    ));
+                }
+                Ok(devices)
+            }
+        }
     }
 
     /// Events from the app; returns how many counted.
@@ -586,6 +623,7 @@ mod tests {
                     model: None,
                     locale: Some(locale.into()),
                     push_token: Some(token.into()),
+                    test_build: false,
                 },
                 user,
             )
@@ -797,16 +835,99 @@ mod tests {
         let push = service.create(&owner, input()).await.unwrap();
 
         let report = service
-            .test_send(&owner, push.id, " Tester@Example.com ")
+            .test_send(
+                &owner,
+                push.id,
+                &TestTarget::User(" Tester@Example.com ".into()),
+            )
             .await
             .unwrap();
         let unknown = service
-            .test_send(&owner, push.id, "nobody@example.com")
+            .test_send(
+                &owner,
+                push.id,
+                &TestTarget::User("nobody@example.com".into()),
+            )
             .await;
 
         assert_eq!((report.devices, report.sent), (1, 1));
         assert_eq!(fakes.push_sender.sent()[0].token, "mine");
         assert!(matches!(unknown, Err(AppError::Validation(f)) if f.contains_key("test_email")));
+        let push = service.get(push.id).await.unwrap();
+        assert_eq!(
+            (push.status, push.stats.total.targeted),
+            (PushStatus::Draft, 0)
+        );
+    }
+
+    #[tokio::test]
+    async fn test_devices_get_test_sends_by_platform() {
+        let fakes = InMemory::new();
+        let service = fakes.push_service();
+        let owner = owner(&fakes).await;
+        let push = service.create(&owner, input()).await.unwrap();
+        let none_yet = service
+            .test_send(&owner, push.id, &TestTarget::TestDevices(None))
+            .await;
+        let uat_android = device(&fakes, Platform::Android, "en", "uat-android", None).await;
+        let qa_iphone = device(&fakes, Platform::Ios, "en", "qa-iphone", None).await;
+        device(&fakes, Platform::Android, "en", "customer", None).await;
+        let devices = fakes.devices.all();
+        let id_of = |installation| {
+            devices
+                .iter()
+                .find(|d| d.installation_id == installation)
+                .unwrap()
+                .id
+        };
+        fakes
+            .devices_service()
+            .check_in(
+                DeviceCheckIn {
+                    installation_id: uat_android,
+                    platform: Platform::Android,
+                    app_version: "1.0.0".into(),
+                    build: 1,
+                    os_version: None,
+                    model: None,
+                    locale: Some("en".into()),
+                    push_token: Some("uat-android".into()),
+                    test_build: true,
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        fakes
+            .devices_service()
+            .set_test_marked(&owner, id_of(qa_iphone), true)
+            .await
+            .unwrap();
+
+        let counts = service.test_device_counts().await.unwrap();
+        let ios = service
+            .test_send(
+                &owner,
+                push.id,
+                &TestTarget::TestDevices(Some(Platform::Ios)),
+            )
+            .await
+            .unwrap();
+        let all = service
+            .test_send(&owner, push.id, &TestTarget::TestDevices(None))
+            .await
+            .unwrap();
+
+        assert!(matches!(none_yet, Err(AppError::Validation(f)) if f.contains_key("test_target")));
+        assert_eq!((counts.android, counts.ios), (1, 1));
+        assert_eq!((ios.devices, all.devices), (1, 2));
+        let tokens: Vec<String> = fakes
+            .push_sender
+            .sent()
+            .into_iter()
+            .map(|m| m.token)
+            .collect();
+        assert!(!tokens.contains(&"customer".to_owned()), "{tokens:?}");
         let push = service.get(push.id).await.unwrap();
         assert_eq!(
             (push.status, push.stats.total.targeted),

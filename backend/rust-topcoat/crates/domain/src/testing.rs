@@ -44,9 +44,9 @@ use crate::{
     notices::{Notice, NoticeFilter, NoticeRepository, NoticeStatus, NoticesService},
     pages::{self, PageRepository, PageSummary, PagesService},
     push::{
-        Audience, AudienceUser, OutgoingPush, Push, PushCounts, PushEvent, PushEventKind,
-        PushFilter, PushRepository, PushSender, PushService, PushStats, PushStatus, Recipient,
-        SendResult, SenderMode,
+        Audience, AudienceUser, OutgoingPush, PUSH_PLATFORMS, Push, PushCounts, PushEvent,
+        PushEventKind, PushFilter, PushRepository, PushSender, PushService, PushStats, PushStatus,
+        Recipient, SendResult, SenderMode, TestDeviceCounts,
     },
     registry::{feature_catalog, permission_catalog, settings_catalog},
     settings::{SettingsRepository, SettingsService, StoredSettings},
@@ -225,7 +225,11 @@ impl InMemory {
 
     #[must_use]
     pub fn devices_service(&self) -> DevicesService {
-        DevicesService::new(self.devices.clone(), self.clock())
+        DevicesService::new(
+            self.devices.clone(),
+            Arc::new(self.audit_service()),
+            self.clock(),
+        )
     }
 
     #[must_use]
@@ -1565,6 +1569,45 @@ impl PushRepository for InMemoryPushRows {
                 token: device.push_token.unwrap_or_default(),
             })
             .collect())
+    }
+
+    async fn test_devices(
+        &self,
+        platform: Option<Platform>,
+        limit: usize,
+    ) -> AppResult<Vec<Recipient>> {
+        let mut devices: Vec<Device> = self
+            .devices
+            .all()
+            .into_iter()
+            .filter(|device| {
+                device.is_test()
+                    && device.push_token.is_some()
+                    && PUSH_PLATFORMS.contains(&device.platform)
+                    && platform.is_none_or(|p| device.platform == p)
+            })
+            .collect();
+        devices.sort_by_key(|device| std::cmp::Reverse(device.last_seen_at));
+        Ok(devices
+            .into_iter()
+            .take(limit)
+            .map(|device| Recipient {
+                id: None,
+                device_id: device.id,
+                platform: device.platform,
+                locale: device.locale,
+                token: device.push_token.unwrap_or_default(),
+            })
+            .collect())
+    }
+
+    async fn test_device_counts(&self) -> AppResult<TestDeviceCounts> {
+        let all = self.test_devices(None, usize::MAX).await?;
+        let count = |platform| all.iter().filter(|d| d.platform == platform).count() as u64;
+        Ok(TestDeviceCounts {
+            android: count(Platform::Android),
+            ios: count(Platform::Ios),
+        })
     }
 
     async fn record_event(&self, installation_id: Uuid, event: &PushEvent) -> AppResult<bool> {
@@ -2913,6 +2956,8 @@ impl DeviceRepository for InMemoryDevices {
             model: check_in.model.clone(),
             locale: check_in.locale.clone(),
             push_token: check_in.push_token.clone(),
+            test_build: check_in.test_build,
+            test_marked: false,
             created_at,
             last_seen_at: now,
         };
@@ -2920,7 +2965,11 @@ impl DeviceRepository for InMemoryDevices {
             .iter_mut()
             .find(|device| device.installation_id == check_in.installation_id)
         {
-            *existing = fresh(existing.id, existing.created_at);
+            let test_marked = existing.test_marked;
+            *existing = Device {
+                test_marked,
+                ..fresh(existing.id, existing.created_at)
+            };
             existing.clone()
         } else {
             let device = fresh(Uuid::now_v7(), now);
@@ -2939,6 +2988,7 @@ impl DeviceRepository for InMemoryDevices {
             .map(|device| self.with_email(device))
             .filter(|device| filter.platform.is_none_or(|p| device.platform == p))
             .filter(|device| filter.user_id.is_none_or(|id| device.user_id == Some(id)))
+            .filter(|device| !filter.test_only || device.is_test())
             .filter(|device| {
                 search.as_deref().is_none_or(|text| {
                     [
@@ -2974,7 +3024,19 @@ impl DeviceRepository for InMemoryDevices {
             total: rows.len() as u64,
             active: count(&|d: &Device| d.last_seen_at >= active_since),
             with_push: count(&|d: &Device| d.push_token.is_some()),
+            test: count(&|d: &Device| d.is_test()),
             by_platform,
         })
+    }
+
+    async fn set_test_marked(&self, id: Uuid, marked: bool) -> AppResult<Option<Device>> {
+        let mut rows = self.rows.lock().expect("lock");
+        let Some(device) = rows.iter_mut().find(|device| device.id == id) else {
+            return Ok(None);
+        };
+        device.test_marked = marked;
+        let device = device.clone();
+        drop(rows);
+        Ok(Some(self.with_email(device)))
     }
 }

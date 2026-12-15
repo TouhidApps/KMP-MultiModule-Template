@@ -21,6 +21,9 @@ pub trait DeviceRepository: Send + Sync {
     ) -> AppResult<Device>;
     /// Newest first, `(created_at DESC, id DESC)`.
     async fn list(&self, filter: &DeviceFilter, page: &PageRequest) -> AppResult<Page<Device>>;
+    /// Sets or clears the admin's test mark; `None` when there is no such
+    /// device.
+    async fn set_test_marked(&self, id: Uuid, marked: bool) -> AppResult<Option<Device>>;
     /// `active_since` decides [`DeviceStats::active`].
     async fn stats(&self, active_since: DateTime<Utc>) -> AppResult<DeviceStats>;
 }

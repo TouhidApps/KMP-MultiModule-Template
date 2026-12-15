@@ -10,7 +10,7 @@ use app_domain::{
     push::{
         Audience, AudienceUser, DeepLinkScreen, PUSH_PLATFORMS, Push, PushAction, PushCounts,
         PushEvent, PushEventKind, PushFilter, PushRepository, PushStats, PushStatus, Recipient,
-        SendResult,
+        SendResult, TestDeviceCounts,
     },
 };
 use async_trait::async_trait;
@@ -517,6 +517,52 @@ impl PushRepository for PgPushRepository {
                 })
             })
             .collect()
+    }
+
+    async fn test_devices(
+        &self,
+        platform: Option<Platform>,
+        limit: usize,
+    ) -> AppResult<Vec<Recipient>> {
+        let rows: Vec<(Uuid, String, Option<String>, String)> = sqlx::query_as(
+            "SELECT id, platform, locale, push_token FROM app_devices
+             WHERE (test_build OR test_marked) AND push_token IS NOT NULL
+               AND platform IN ('android', 'ios')
+               AND ($1::text IS NULL OR platform = $1)
+             ORDER BY last_seen_at DESC LIMIT $2",
+        )
+        .bind(platform.map(Platform::as_str))
+        .bind(i64::try_from(limit).unwrap_or(i64::MAX))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.into_iter()
+            .map(|(device_id, platform, locale, token)| {
+                Ok(Recipient {
+                    id: None,
+                    device_id,
+                    platform: platform.parse()?,
+                    locale,
+                    token,
+                })
+            })
+            .collect()
+    }
+
+    async fn test_device_counts(&self) -> AppResult<TestDeviceCounts> {
+        let (android, ios): (i64, i64) = sqlx::query_as(
+            "SELECT count(*) FILTER (WHERE platform = 'android'),
+                    count(*) FILTER (WHERE platform = 'ios')
+             FROM app_devices
+             WHERE (test_build OR test_marked) AND push_token IS NOT NULL",
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(TestDeviceCounts {
+            android: android.unsigned_abs(),
+            ios: ios.unsigned_abs(),
+        })
     }
 
     async fn record_event(&self, installation_id: Uuid, event: &PushEvent) -> AppResult<bool> {

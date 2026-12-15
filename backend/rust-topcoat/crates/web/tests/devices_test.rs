@@ -202,3 +202,69 @@ async fn devices_need_their_permission() {
     );
     assert_eq!(allowed.status, StatusCode::OK, "viewers can look");
 }
+
+/// The `action` of the first mark form on a devices page.
+fn mark_url(body: &str) -> String {
+    let at = body.find("Mark as test device").expect("a mark button");
+    let form = body[..at].rfind("<form").unwrap();
+    let action = body[form..].find("action=\"").unwrap() + form + 8;
+    let end = body[action..].find('"').unwrap() + action;
+    body[action..end].to_owned()
+}
+
+#[tokio::test]
+async fn test_builds_say_so_and_admins_mark_test_phones() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+    app.add_viewer().await;
+    let viewer = app.sign_in_as(VIEWER_EMAIL).await;
+    let mut uat = check_in(Uuid::now_v7(), Some("uat-token"));
+    uat["testBuild"] = json!(true);
+    let uat = app
+        .api(Method::POST, "/api/v1/devices", Some(&uat), None)
+        .await;
+    let release = app
+        .api(
+            Method::POST,
+            "/api/v1/devices",
+            Some(&check_in(Uuid::now_v7(), Some("qa-token"))),
+            None,
+        )
+        .await;
+    let qa_phone = release.json()["data"]["id"].as_str().unwrap().to_owned();
+
+    let page = app.get("/admin/devices", Some(&cookie)).await;
+    let url = mark_url(&page.body);
+    let viewer_page = app.get("/admin/devices", Some(&viewer)).await;
+    let refused = app
+        .post_form(
+            &url,
+            &format!("device={qa_phone}&marked=true"),
+            Some(&viewer),
+            true,
+        )
+        .await;
+    let marked = app
+        .post_form(
+            &url,
+            &format!("device={qa_phone}&marked=true"),
+            Some(&cookie),
+            true,
+        )
+        .await;
+    let tests = app
+        .htmx_get("/admin/devices/rows?test=1", Some(&cookie))
+        .await;
+    let audit = app.get("/admin/audit-logs", Some(&cookie)).await;
+
+    assert_eq!(uat.json()["data"]["testDevice"], json!(true));
+    assert_eq!(release.json()["data"]["testDevice"], json!(false));
+    assert!(page.body.contains("Test build"), "{}", page.body);
+    assert!(page.body.contains("1 test devices"));
+    assert!(!viewer_page.body.contains("Mark as test device"));
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert!(marked.body.contains("Test device"), "{}", marked.body);
+    assert!(marked.body.contains("Unmark test device"));
+    assert_eq!(tests.body.matches("<tr id=\"device-").count(), 2);
+    assert!(audit.body.contains("Marked a test device"));
+}

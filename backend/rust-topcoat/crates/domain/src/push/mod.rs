@@ -16,9 +16,9 @@ mod service;
 
 pub use model::{
     Audience, AudienceUser, DeepLinkScreen, MAX_BODY_CHARS, MAX_EVENTS_PER_CALL, MAX_TEST_DEVICES,
-    MAX_TITLE_CHARS, OutgoingPush, PUSH_PLATFORMS, Push, PushAction, PushCounts, PushEvent,
-    PushEventKind, PushFilter, PushInput, PushStats, PushStatus, Recipient, SendResult, SenderMode,
-    TestSendReport, ValidPush,
+    MAX_TEST_GROUP, MAX_TITLE_CHARS, OutgoingPush, PUSH_PLATFORMS, Push, PushAction, PushCounts,
+    PushEvent, PushEventKind, PushFilter, PushInput, PushStats, PushStatus, Recipient, SendResult,
+    SenderMode, TestDeviceCounts, TestSendReport, TestTarget, ValidPush,
 };
 pub use repository::{PushRepository, PushSender};
 pub use service::{BATCH_SIZE, EDITED_ELSEWHERE, MAX_PER_RUN, PushService, SEND_JOB, SendPushJob};

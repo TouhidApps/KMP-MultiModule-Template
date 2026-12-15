@@ -32,6 +32,9 @@ struct CheckInBody {
     model: Option<String>,
     locale: Option<String>,
     push_token: Option<String>,
+    /// `true` from UAT and debug builds: the device gets test sends.
+    #[serde(default)]
+    test_build: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -40,10 +43,12 @@ struct DeviceDto {
     id: String,
     signed_in: bool,
     push_enabled: bool,
+    /// Gets test sends of pushes (a test build, or marked by an admin).
+    test_device: bool,
 }
 
 /// `{installationId, platform, appVersion, build, osVersion?, model?,
-/// locale?, pushToken?}`. With a valid `Authorization: Bearer` token the
+/// locale?, pushToken?, testBuild?}`. With a valid `Authorization: Bearer` token the
 /// device belongs to that user; without one it is signed out. An expired
 /// token is a `401`, so the app refreshes and checks in again.
 #[route(POST)]
@@ -67,6 +72,7 @@ pub async fn check_in(cx: &Cx, body: String) -> Result<Response> {
                     model: body.model,
                     locale: body.locale,
                     push_token: body.push_token,
+                    test_build: body.test_build,
                 },
                 user_id,
             )
@@ -88,6 +94,7 @@ pub async fn check_in(cx: &Cx, body: String) -> Result<Response> {
                 id: device.id.to_string(),
                 signed_in: device.user_id.is_some(),
                 push_enabled: device.push_token.is_some(),
+                test_device: device.is_test(),
             },
         ),
         Err(error) => error.into_response(cx),

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use app_core::{
     clock::Clock,
-    error::AppResult,
+    error::{AppError, AppResult},
     pagination::{Page, PageRequest},
 };
 use chrono::Duration;
@@ -10,7 +10,12 @@ use uuid::Uuid;
 
 use super::{
     model::{Device, DeviceCheckIn, DeviceFilter, DeviceStats},
+    permissions::MANAGE,
     repository::DeviceRepository,
+};
+use crate::{
+    audit::{AuditAction, AuditService},
+    shared::Actor,
 };
 
 /// A device counts as active when seen within this many days.
@@ -18,12 +23,49 @@ pub const ACTIVE_DAYS: i64 = 30;
 
 pub struct DevicesService {
     devices: Arc<dyn DeviceRepository>,
+    audit: Arc<AuditService>,
     clock: Arc<dyn Clock>,
 }
 
 impl DevicesService {
-    pub fn new(devices: Arc<dyn DeviceRepository>, clock: Arc<dyn Clock>) -> Self {
-        Self { devices, clock }
+    pub fn new(
+        devices: Arc<dyn DeviceRepository>,
+        audit: Arc<AuditService>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            devices,
+            audit,
+            clock,
+        }
+    }
+
+    /// Marks a device as a test device, or clears the mark. A test build
+    /// stays a test device whatever the mark says.
+    pub async fn set_test_marked(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+        marked: bool,
+    ) -> AppResult<Device> {
+        actor.require(MANAGE)?;
+        let device = self
+            .devices
+            .set_test_marked(id, marked)
+            .await?
+            .ok_or(AppError::NotFound)?;
+        let action = if marked {
+            AuditAction::DeviceTestMarked
+        } else {
+            AuditAction::DeviceTestUnmarked
+        };
+        let target = format!(
+            "device:\"{}\" ({})",
+            device.model.as_deref().unwrap_or("Unknown model"),
+            device.summary()
+        );
+        self.audit.record(actor, action, Some(target)).await?;
+        Ok(device)
     }
 
     /// Records a check-in from the app. `user_id` is the signed-in user, from
@@ -77,6 +119,7 @@ mod tests {
             model: Some("Pixel 9".into()),
             locale: Some("bn-BD".into()),
             push_token: token.map(str::to_owned),
+            test_build: false,
         }
     }
 
@@ -194,5 +237,67 @@ mod tests {
         assert_eq!(ada_devices.len(), 1);
         assert_eq!(search.items.len(), 1);
         assert_eq!(ios.items[0].model.as_deref(), Some("iPhone 17"));
+    }
+
+    #[tokio::test]
+    async fn test_builds_and_marked_phones_are_test_devices() {
+        let fakes = InMemory::new();
+        let service = fakes.devices_service();
+        let owner = fakes
+            .add_admin("owner@example.com", crate::auth::AdminStatus::Active)
+            .await
+            .actor();
+        let viewer = fakes
+            .add_admin_with_role("viewer@example.com", crate::access::BuiltinRole::Viewer)
+            .await
+            .actor();
+        let uat = service
+            .check_in(
+                DeviceCheckIn {
+                    test_build: true,
+                    ..check_in(Uuid::now_v7(), None)
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        let qa_phone = service
+            .check_in(check_in(Uuid::now_v7(), None), None)
+            .await
+            .unwrap();
+        service
+            .check_in(check_in(Uuid::now_v7(), None), None)
+            .await
+            .unwrap();
+
+        let refused = service.set_test_marked(&viewer, qa_phone.id, true).await;
+        let marked = service
+            .set_test_marked(&owner, qa_phone.id, true)
+            .await
+            .unwrap();
+        // A later check-in keeps the admin's mark.
+        let again = service
+            .check_in(check_in(qa_phone.installation_id, None), None)
+            .await
+            .unwrap();
+        let tests = service
+            .list(
+                &DeviceFilter {
+                    test_only: true,
+                    ..DeviceFilter::default()
+                },
+                &PageRequest::first(10),
+            )
+            .await
+            .unwrap();
+        let missing = service.set_test_marked(&owner, Uuid::now_v7(), true).await;
+
+        assert!(uat.is_test());
+        assert!(matches!(refused, Err(app_core::error::AppError::Forbidden)));
+        assert!(marked.is_test() && !marked.test_build);
+        assert!(again.test_marked, "{again:?}");
+        assert_eq!(tests.items.len(), 2);
+        assert_eq!(service.stats().await.unwrap().test, 2);
+        assert!(matches!(missing, Err(app_core::error::AppError::NotFound)));
     }
 }

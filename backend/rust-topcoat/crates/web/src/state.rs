@@ -295,6 +295,7 @@ impl AppState {
             })?),
             devices: Arc::new(DevicesService::new(
                 Arc::new(PgDeviceRepository::new(pool.clone())),
+                audit.clone(),
                 clock.clone(),
             )),
             app_status: Arc::new(AppStatusService::new(

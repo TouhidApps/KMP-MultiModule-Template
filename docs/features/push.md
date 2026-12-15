@@ -49,9 +49,11 @@ opened it, per platform.
     | Sending | **Stop sending**, duplicate |
     | Sent, Stopped | duplicate |
 
-  - **Test send**: an app user's email; up to 10 of their phones get the
-    push at once, with what failed and why. A test changes nothing and is
-    not counted in the stats.
+  - **Test send** to **all test devices**, **Android test devices** or
+    **iOS test devices** (each with its count; up to 50 phones), or to
+    **one app user's phones** by email (up to 10). The push goes out at
+    once, whatever its status, with what failed and why. A test changes
+    nothing and is not counted in the stats. See [Test devices](#test-devices).
   - **Results** (after sending started): Devices, Sent, Failed, Received
     (Android only), Opened and Open rate (opened ÷ sent), then the same per
     platform. The last delivery problem shows in red at the top.
@@ -59,6 +61,20 @@ opened it, per platform.
     [Environments](#environments-and-firebase)).
 - **In the app**: the app reports what arrived and what was tapped with
   `POST /api/v1/push/events` (below).
+
+## Test devices
+
+A push can be tried on real phones before anyone else gets it, as in the
+source project's `all_test` / `android_test` / `ios_test` topics, but
+without topics: the server picks the devices.
+
+- **A test device** is an install that is a UAT or debug build (the app
+  sends `testBuild: true`, see [Devices](devices.md)), or one an admin
+  marked in **Devices** (for a QA phone running a release build).
+- Release builds never send `testBuild`, so a test send cannot reach a
+  customer unless an admin marked their phone.
+- Test devices still get normal pushes when they match the audience.
+- The audit entry names the target: `push:"Eid offer" to Android test devices`.
 
 ## Statuses
 
@@ -195,6 +211,7 @@ KMP side, not built yet (roadmap phase 7, `kmp-push-notifications`):
   |---|---|---|---|
   | `push.view` | the list and every push with its stats, read-only | ✓ | ✓ |
   | `push.send` | write, edit, test send, send, schedule, unschedule, stop, duplicate, delete drafts | ✓ | |
+  | `devices.manage` | mark and unmark test devices (in Devices) | ✓ | |
 
 - **Validation** reports every problem at once: title and text in the
   default language, lengths, image and web address (`https://`, no
@@ -240,9 +257,10 @@ rows. The stats are counted from these rows.
 | PostgreSQL | `crates/infrastructure/src/postgres/push.rs` |
 | FCM HTTP v1 sender, log/off sender | `crates/infrastructure/src/fcm.rs` |
 | Tables and permissions | `migrations/20260101000022_create_pushes.sql` |
+| Test devices | `migrations/20260101000023_add_test_devices.sql`, `crates/domain/src/devices/` |
 | Config | `FCM_CREDENTIALS_FILE` in `crates/core/src/config.rs`, `.env*.example` |
 | Admin | `crates/web/src/app/admin/push.rs`, `push/rows.rs`, `push/new.rs`, `push/push_id.rs` |
-| Action fields CSS | `crates/web/styles/app.css` ("push actions") |
+| Action and test send CSS | `crates/web/styles/app.css` ("push actions") |
 | API | `crates/web/src/app/api/v1/push/events.rs` |
 | Job registration | `crates/web/src/jobs.rs` |
 
@@ -252,17 +270,18 @@ rows. The stats are counted from these rows.
   at once, audience matching and summaries, the message per language and
   absolute library images, open rate; sending to each language, expired
   tokens, retries on outages, stop, scheduling and moving a schedule, test
-  send, one-user audiences, empty audiences, drafts only deletable,
+  send to a user and to test devices per platform, one-user audiences, empty audiences, drafts only deletable,
   sending refused without Firebase, Viewer rights, the 50-event limit.
 - FCM (`fcm.rs`, a local fake Google server and a throwaway RSA key):
   Android data-only and iOS alert bodies, answer classification, one
   sign-in for several messages, a refused sign-in, bad credentials.
 - Config: `push_is_off_until_a_credentials_file_is_set`.
 - HTTP (`crates/web/tests/push_test.rs`): form errors, preview, audience
-  count, test send, send, results and list after events, scheduling,
+  count, test send (by email and to test devices), send, results and list after events, scheduling,
   unschedule, duplicate, delete, the banners without Firebase, Viewer
   rights, bad event batches.
-- PostgreSQL: `pushes_choose_recipients_once_record_results_and_count_events`.
+- PostgreSQL: `pushes_choose_recipients_once_record_results_and_count_events`,
+  `test_devices_are_test_builds_or_marked_and_keep_their_mark`.
 
 ## Next
 

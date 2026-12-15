@@ -364,6 +364,8 @@ async fn seed_devices(fakes: &InMemory, users: &[app_domain::users::AppUser]) {
                     model: Some(model.into()),
                     locale: Some(if index % 2 == 0 { "bn-BD" } else { "en-US" }.into()),
                     push_token: (index % 3 != 0).then(|| format!("demo-fcm-token-{index}")),
+                    // Two UAT builds, so test sends of pushes have phones.
+                    test_build: matches!(index, 1 | 2),
                 },
                 user,
             )

@@ -44,6 +44,17 @@ fn form(title: &str, extra: &str) -> String {
 
 /// A phone with notifications on; returns its installation id.
 async fn phone(app: &TestApp, platform: Platform, token: &str, user: Option<Uuid>) -> Uuid {
+    install(app, platform, token, user, false).await
+}
+
+/// A phone with notifications on, from a test build or not.
+async fn install(
+    app: &TestApp,
+    platform: Platform,
+    token: &str,
+    user: Option<Uuid>,
+    test_build: bool,
+) -> Uuid {
     let installation_id = Uuid::now_v7();
     app.fakes
         .devices_service()
@@ -57,6 +68,7 @@ async fn phone(app: &TestApp, platform: Platform, token: &str, user: Option<Uuid
                 model: None,
                 locale: Some("en-US".into()),
                 push_token: Some(token.into()),
+                test_build,
             },
             user,
         )
@@ -337,4 +349,61 @@ async fn the_events_api_refuses_bad_batches() {
     assert_eq!(broken.status, StatusCode::BAD_REQUEST);
     assert_eq!(too_many.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(too_many.body.contains("at most 50"));
+}
+
+#[tokio::test]
+async fn test_devices_get_test_sends() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+    let url = create(&app, &cookie, "").await;
+    let none_yet = app
+        .post_form(
+            &format!("{url}/test"),
+            "test_target=test_all",
+            Some(&cookie),
+            true,
+        )
+        .await;
+    install(&app, Platform::Android, "uat-android", None, true).await;
+    install(&app, Platform::Ios, "uat-iphone", None, true).await;
+    phone(&app, Platform::Android, "customer", None).await;
+
+    let page = app.get(&url, Some(&cookie)).await;
+    let ios = app
+        .post_form(
+            &format!("{url}/test"),
+            "test_target=test_ios",
+            Some(&cookie),
+            true,
+        )
+        .await;
+    let all = app
+        .post_form(
+            &format!("{url}/test"),
+            "test_target=test_all",
+            Some(&cookie),
+            true,
+        )
+        .await;
+
+    assert!(
+        none_yet.body.contains("No test device"),
+        "{}",
+        none_yet.body
+    );
+    assert!(page.body.contains("All test devices"), "{}", page.body);
+    assert!(page.body.contains("One app user"));
+    assert!(ios.body.contains("Sent to 1 of 1 device."), "{}", ios.body);
+    assert!(all.body.contains("Sent to 2 of 2 devices."), "{}", all.body);
+    let mut tokens: Vec<String> = app
+        .fakes
+        .push_sender
+        .sent()
+        .into_iter()
+        .map(|m| m.token)
+        .collect();
+    tokens.sort();
+    assert_eq!(tokens, ["uat-android", "uat-iphone", "uat-iphone"]);
+    let push = app.fakes.push_service().get(id_of(&url)).await.unwrap();
+    assert_eq!(push.stats.total.targeted, 0, "tests count nothing");
 }

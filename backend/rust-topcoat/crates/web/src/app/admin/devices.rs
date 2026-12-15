@@ -1,5 +1,7 @@
-//! `GET /admin/devices`: app installs with live search, a platform filter and
-//! infinite scroll. Searching swaps only the table rows (`devices/rows`).
+//! `GET /admin/devices`: app installs with live search, a platform filter, a
+//! test devices filter and infinite scroll. Searching swaps only the table
+//! rows (`devices/rows`). Test devices get test sends of pushes: UAT and
+//! debug builds say so themselves, and admins mark other phones here.
 
 pub mod rows;
 
@@ -53,6 +55,9 @@ pub struct DevicesQuery {
     pub q: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform: Option<String>,
+    /// `"1"`: test devices only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub test: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
 }
@@ -66,7 +71,10 @@ impl DevicesQuery {
             .map(str::parse::<Platform>)
             .transpose()
             .or_http()?;
-        Ok(DeviceFilter::new(self.q.as_deref(), platform))
+        Ok(DeviceFilter {
+            test_only: self.test.as_deref() == Some("1"),
+            ..DeviceFilter::new(self.q.as_deref(), platform)
+        })
     }
 
     fn page(&self) -> topcoat::Result<PageRequest> {
@@ -79,11 +87,13 @@ pub async fn index(cx: &Cx) -> Result<impl View> {
     let query = query_params::<DevicesQuery>(cx)?;
     let search = query.q.clone().unwrap_or_default();
     let selected = query.platform.clone().unwrap_or_default();
+    let test_only = query.test.as_deref() == Some("1");
     let stats = state(cx).devices.stats().await.or_http()?;
     let mut parts = vec![
         format!("{} installs", stats.total),
         format!("{} seen in {ACTIVE_DAYS} days", stats.active),
         format!("{} can get pushes", stats.with_push),
+        format!("{} test devices", stats.test),
     ];
     parts.extend(
         stats
@@ -100,7 +110,7 @@ pub async fn index(cx: &Cx) -> Result<impl View> {
             class="mb-4 flex flex-wrap gap-3"
             role="search"
             hx-get=(href!(rows::rows))
-            hx-trigger="input changed delay:300ms from:input[name='q'], change from:select, submit"
+            hx-trigger="input changed delay:300ms from:input[name='q'], change from:select, change from:input[name='test'], submit"
             hx-target="#device-rows"
             hx-swap="innerHTML"
             hx-push-url="false"
@@ -123,6 +133,10 @@ pub async fn index(cx: &Cx) -> Result<impl View> {
                     <option value=(platform.as_str()) selected=(selected == platform.as_str())>(platform.label())</option>
                 }
             </select>
+            <label class="flex items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" name="test" value="1" checked=(test_only) class="rounded text-brand-600 focus:ring-brand-600">
+                "Test devices only"
+            </label>
         </form>
 
         data_table(columns: &HEADERS, body_id: "device-rows",

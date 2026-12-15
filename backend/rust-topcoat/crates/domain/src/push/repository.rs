@@ -8,8 +8,9 @@ use uuid::Uuid;
 
 use super::model::{
     Audience, AudienceUser, OutgoingPush, Push, PushEvent, PushFilter, PushStatus, Recipient,
-    SendResult, SenderMode,
+    SendResult, SenderMode, TestDeviceCounts,
 };
+use crate::app_status::Platform;
 
 /// Pushes, their recipients and events. Stats are counted from the
 /// recipients whenever a push is read.
@@ -53,6 +54,14 @@ pub trait PushRepository: Send + Sync {
     ) -> AppResult<()>;
     /// A user's devices that can get a push (for a test send).
     async fn devices_of(&self, user_id: Uuid, limit: usize) -> AppResult<Vec<Recipient>>;
+    /// Test devices with a push token on Android and/or iOS, most recently
+    /// seen first.
+    async fn test_devices(
+        &self,
+        platform: Option<Platform>,
+        limit: usize,
+    ) -> AppResult<Vec<Recipient>>;
+    async fn test_device_counts(&self) -> AppResult<TestDeviceCounts>;
     /// Records an app event for the push's recipient on this install; the
     /// first one of each kind counts. `false` when the install was not sent
     /// this push.

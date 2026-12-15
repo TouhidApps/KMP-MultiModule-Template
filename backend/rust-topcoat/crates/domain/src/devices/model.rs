@@ -29,11 +29,23 @@ pub struct Device {
     pub locale: Option<String>,
     /// The FCM registration token; `None` when push is off or not granted.
     pub push_token: Option<String>,
+    /// The app says it is a UAT or debug build (`testBuild`), at its last
+    /// check-in. Release builds never send it.
+    pub test_build: bool,
+    /// An admin marked it as a test device (a QA phone on a release build).
+    pub test_marked: bool,
     pub created_at: DateTime<Utc>,
     pub last_seen_at: DateTime<Utc>,
 }
 
 impl Device {
+    /// A test device gets test sends of pushes: a test build, or marked by
+    /// an admin. It gets normal pushes too.
+    #[must_use]
+    pub fn is_test(&self) -> bool {
+        self.test_build || self.test_marked
+    }
+
     /// "Android · 1.2.0 (12)".
     #[must_use]
     pub fn summary(&self) -> String {
@@ -67,6 +79,8 @@ pub struct DeviceCheckIn {
     pub model: Option<String>,
     pub locale: Option<String>,
     pub push_token: Option<String>,
+    /// `testBuild`: a UAT or debug build of the app.
+    pub test_build: bool,
 }
 
 fn clean(value: Option<String>) -> Option<String> {
@@ -125,6 +139,8 @@ pub struct DeviceFilter {
     pub search: Option<String>,
     pub platform: Option<Platform>,
     pub user_id: Option<Uuid>,
+    /// Only test devices ([`Device::is_test`]).
+    pub test_only: bool,
 }
 
 impl DeviceFilter {
@@ -137,6 +153,7 @@ impl DeviceFilter {
                 .map(str::to_owned),
             platform,
             user_id: None,
+            test_only: false,
         }
     }
 }
@@ -148,5 +165,7 @@ pub struct DeviceStats {
     /// Seen in the last 30 days.
     pub active: u64,
     pub with_push: u64,
+    /// Test devices ([`Device::is_test`]).
+    pub test: u64,
     pub by_platform: Vec<(Platform, u64)>,
 }
