@@ -17,8 +17,8 @@ end time.
     - **Severity**: Info, Warning or Critical, with what each means.
     - **Title** and **Text**, with a tab per language. A red dot marks a
       language with an error. The text is short Markdown.
-    - **Image (optional)**: an `https://` address. Picking an uploaded
-      file comes with the media library (step 2.5).
+    - **Image (optional)**: an `https://` address, or an image chosen
+      with "Choose from the media library" ([media](media.md)).
     - **Preview** shows each language as the app will show it.
     - **Starts** and **Ends** (UTC). An empty start means now; an empty
       end means it shows until ended or hidden.
@@ -53,7 +53,9 @@ Worked out from the flag and the clock, never stored:
   translated, otherwise the default.
 - **Lengths:** title up to 120 characters, text up to 2,000.
 - **Text** uses the Markdown subset of pages ([pages](pages.md#rules)).
-- **Image:** `https://` only, no spaces, up to 500 characters.
+- **Image:** `https://` or a media library address (`/files/public/…`),
+  no spaces, up to 500 characters. The API sends library images as full
+  URLs.
 - **End** must come after the start.
 - **Severity:**
   - `info`: news and tips.

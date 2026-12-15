@@ -11,7 +11,8 @@ records each file in the `files` table and hands out URLs, signed and
 short-lived for private files.
 
 It is a shared service, not a sidebar module. Features call it with their own
-upload policy; the media library (2.5) adds the admin page.
+upload policy; the [media library](media.md) (2.5) adds the admin page for
+images.
 
 ## Rules
 

@@ -29,7 +29,7 @@ use topcoat::{
 
 use crate::{
     app::_site::lang_or_slug::page_path,
-    http::{Envelope, api_error, etag_of, not_modified},
+    http::{Envelope, absolute_html, absolute_markdown, api_error, etag_of, not_modified},
     state::state,
     ui::markdown_html,
 };
@@ -72,8 +72,8 @@ fn to_dto(cx: &Cx, page: &Page, wanted: &str) -> PageDto {
         fallback: shown != *asked,
         title: page.title.get(&shown, locales).to_owned(),
         description: page.description.get(&shown, locales).to_owned(),
-        body_html: markdown_html(&body),
-        body_md: body,
+        body_html: absolute_html(&state(cx).site.base_url, &markdown_html(&body)),
+        body_md: absolute_markdown(&state(cx).site.base_url, &body),
         url: format!(
             "{}{}",
             state(cx).site.base_url,

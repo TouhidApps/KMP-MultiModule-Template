@@ -12,9 +12,9 @@ mod signing;
 #[cfg(test)]
 pub(crate) use model::samples;
 pub use model::{
-    FileKind, MAX_NAME_CHARS, StoredFile, UploadPolicy, Uploader, Visibility, clean_file_name,
-    image_size, is_valid_key,
+    FileKind, MAX_NAME_CHARS, PUBLIC_FILES_PREFIX, StoredFile, UploadPolicy, Uploader, Visibility,
+    clean_file_name, image_size, is_library_path, is_valid_key,
 };
 pub use repository::{FileRepository, FileStorage};
-pub use service::{Access, FilesService, OpenedFile, SIGNED_URL_MINUTES, Upload};
+pub use service::{Access, FilesService, OpenedFile, SIGNED_URL_MINUTES, Upload, content_hash};
 pub use signing::UrlSigner;

@@ -66,16 +66,17 @@ written as template text. Rewrite it for your app.
     - formatting: `**bold**`, `*italic*`, `` `code` `` and code blocks
     - links to `https:`, `mailto:`, a page of this site (`/about`) or a
       heading (`#contact`)
+  - Images: `![alt](https://…)` or a [media library](media.md) image
+    `![alt](/files/public/…)`.
   - Refused, with the line number:
     - HTML
-    - images (until the media library, step 2.5)
     - `#` (the title is the only one), and `####` or smaller
     - other links: `http:`, `javascript:`, `data:`, `//host`
   - Tables are plain text.
 
   The website, the preview and `bodyHtml` share one renderer (`ui/markdown.rs`).
   It is safe even for text that skipped the check: HTML is shown as text,
-  images as their description, bad links as plain text. Headings get ids
+  other images as their description, bad links as plain text. Headings get ids
   (`Contact us` → `#contact-us`; Bangla is kept).
 - **Two admins editing at once:**
   - Each save adds 1 to the page's `revision`.
@@ -145,7 +146,7 @@ KMP side, not built yet:
   - `pages/service.rs`: drafts, revision check, unique slugs, renames,
     permissions, delete, the 200-page cap.
   - `shared/markdown.rs`
-- Renderer: `crates/web/src/ui/markdown.rs` (heading ids; script, image and
+- Renderer: `crates/web/src/ui/markdown.rs` (heading ids, lazy images; script, image and
   link stripping).
 - HTTP: `crates/web/tests/pages_test.rs`:
   - publishing, language fallback, the bare app view, form errors, stale saves

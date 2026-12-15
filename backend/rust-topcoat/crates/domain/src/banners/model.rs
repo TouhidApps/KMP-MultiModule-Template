@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::{
     app_status::Platform,
     shared::{
-        ScheduleStatus, check_https_url, check_localized, check_schedule, is_https_url,
+        ScheduleStatus, check_image_url, check_localized, check_schedule, is_https_url,
         normalize_platforms, platform_names, shows_on,
     },
 };
@@ -278,7 +278,7 @@ impl BannerInput {
         for (locale, url) in image_url.iter() {
             let field = format!("image_url[{locale}]");
             if !errors.contains_key(&field) {
-                check_https_url(&mut errors, &field, url, MAX_IMAGE_URL_CHARS);
+                check_image_url(&mut errors, &field, url, MAX_IMAGE_URL_CHARS);
             }
         }
         let link = self.link.trim();

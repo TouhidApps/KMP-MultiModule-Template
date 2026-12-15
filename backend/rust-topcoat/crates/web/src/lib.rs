@@ -10,6 +10,10 @@
 //!
 //! [`router`] is public so `tests/` can drive the app without a network socket.
 
+// Views nest one async future per component; a form page with translated
+// image fields and the media picker goes past the default depth of 128.
+#![recursion_limit = "256"]
+
 pub mod app;
 pub mod auth;
 pub mod http;

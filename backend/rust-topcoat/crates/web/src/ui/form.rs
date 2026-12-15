@@ -1,6 +1,7 @@
+use super::media_picker;
 use app_core::{
     error::FieldErrors,
-    locale::{Locales, Localized},
+    locale::{Locale, Locales, Localized},
 };
 use topcoat::{
     Result,
@@ -8,7 +9,7 @@ use topcoat::{
     view::{View, class, component, element_id, view},
 };
 
-const INPUT: &str = "block w-full rounded-lg border-0 px-3 py-2.5 sm:py-2 text-base sm:text-sm shadow-sm ring-1 ring-inset placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-brand-600";
+pub(crate) const INPUT: &str = "block w-full rounded-lg border-0 px-3 py-2.5 sm:py-2 text-base sm:text-sm shadow-sm ring-1 ring-inset placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-brand-600";
 
 /// The first message for `field`, to show under its input.
 #[must_use]
@@ -31,6 +32,9 @@ pub async fn text_field(
     #[default] hint: Option<&str>,
     #[default] required: bool,
     #[default] autocomplete: Option<&str>,
+    /// Adds "Choose from the media library" under the input.
+    #[default]
+    image_picker: bool,
 ) -> Result<impl View> {
     let id = element_id(cx);
     let has_error = error.is_some();
@@ -51,6 +55,9 @@ pub async fn text_field(
                 <p class="mt-1 text-xs text-rose-600">(error)</p>
             } else if let Some(hint) = hint {
                 <p class="mt-1 text-xs text-slate-500">(hint)</p>
+            }
+            if image_picker {
+                media_picker(input_id: id.as_str(), name: name, label: label)
             }
         </div>
     })
@@ -104,6 +111,9 @@ pub async fn localized_field(
     /// Lines of a multi-line field; 4 when not given.
     #[default]
     rows: Option<u32>,
+    /// Adds "Choose from the media library" under each language's input.
+    #[default]
+    image_picker: bool,
 ) -> Result<impl View> {
     let id = element_id(cx);
     let rows = rows.unwrap_or(4).to_string();
@@ -153,32 +163,17 @@ pub async fn localized_field(
             <div class="localized-panels">
                 #[key(tab.0.as_str())]
                 for (index, tab) in tabs.iter().enumerate() {
-                    <div lang=(tab.0.as_str())>
-                        if multiline {
-                            <textarea
-                                id=(format!("{id}-{}", tab.0))
-                                name=(tab.1.as_str())
-                                rows=(rows.as_str())
-                                dir=(if tab.0.is_rtl() { "rtl" } else { "auto" })
-                                aria-label=(format!("{label} ({})", tab.0.native_name()))
-                                placeholder=(if index == 0 { String::new() } else { format!("Empty: {default_name} is shown") })
-                                class=(class!(INPUT, "ring-rose-400" if tab.2.is_some() else "ring-slate-300"))
-                            >(tab.3.as_str())</textarea>
-                        } else {
-                            <input
-                                id=(format!("{id}-{}", tab.0))
-                                name=(tab.1.as_str())
-                                value=(tab.3.as_str())
-                                dir=(if tab.0.is_rtl() { "rtl" } else { "auto" })
-                                aria-label=(format!("{label} ({})", tab.0.native_name()))
-                                placeholder=(if index == 0 { String::new() } else { format!("Empty: {default_name} is shown") })
-                                class=(class!(INPUT, "ring-rose-400" if tab.2.is_some() else "ring-slate-300"))
-                            >
-                        }
-                        if let Some(error) = &tab.2 {
-                            <p class="mt-1 text-xs text-rose-600">(error.as_str())</p>
-                        }
-                    </div>
+                    localized_panel(
+                        input_id: format!("{id}-{}", tab.0),
+                        locale: tab.0,
+                        name: tab.1.as_str(),
+                        label: format!("{label} ({})", tab.0.native_name()),
+                        text: tab.3.as_str(),
+                        error: tab.2.as_deref(),
+                        placeholder: if index == 0 { String::new() } else { format!("Empty: {default_name} is shown") },
+                        rows: multiline.then_some(rows.as_str()),
+                        image_picker: image_picker,
+                    )
                 }
             </div>
             if let Some(error) = field_error {
@@ -187,6 +182,64 @@ pub async fn localized_field(
                 <p class="mt-1 text-xs text-slate-500">(hint)</p>
             }
         </fieldset>
+    })
+}
+
+/// One language of [`localized_field`]: its input (or text area, when
+/// `rows` is given), error and picker.
+#[component]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the panel's parts, all named at the call"
+)]
+async fn localized_panel(
+    cx: &Cx,
+    input_id: String,
+    locale: &Locale,
+    name: &str,
+    label: String,
+    text: &str,
+    error: Option<&str>,
+    placeholder: String,
+    rows: Option<&str>,
+    image_picker: bool,
+) -> Result<impl View> {
+    let dir = if locale.is_rtl() { "rtl" } else { "auto" };
+    let ring = if error.is_some() {
+        "ring-rose-400"
+    } else {
+        "ring-slate-300"
+    };
+    Ok(view! {
+        <div lang=(locale.as_str())>
+            if let Some(rows) = rows {
+                <textarea
+                    id=(input_id.as_str())
+                    name=(name)
+                    rows=(rows)
+                    dir=(dir)
+                    aria-label=(label.as_str())
+                    placeholder=(placeholder.as_str())
+                    class=(class!(INPUT, ring))
+                >(text)</textarea>
+            } else {
+                <input
+                    id=(input_id.as_str())
+                    name=(name)
+                    value=(text)
+                    dir=(dir)
+                    aria-label=(label.as_str())
+                    placeholder=(placeholder.as_str())
+                    class=(class!(INPUT, ring))
+                >
+            }
+            if let Some(error) = error {
+                <p class="mt-1 text-xs text-rose-600">(error)</p>
+            }
+            if image_picker && rows.is_none() {
+                media_picker(input_id: input_id.as_str(), name: name, label: label.as_str())
+            }
+        </div>
     })
 }
 

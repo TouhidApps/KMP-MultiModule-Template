@@ -1572,3 +1572,142 @@ async fn banners_filter_count_clicks_and_check_revisions(pool: PgPool) {
     );
     assert!(banners.delete(live.id).await.unwrap());
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn media_joins_files_finds_copies_and_uses(pool: PgPool) {
+    use app_core::pagination::PageRequest;
+    use app_domain::{
+        files::{FileRepository, StoredFile, Uploader, Visibility},
+        media::{MediaFilter, MediaItem, MediaRepository, MediaUsage, UsedIn},
+    };
+    use app_infrastructure::postgres::{PgMediaRepository, PgMediaUsage};
+
+    let files = PgFileRepository::new(pool.clone());
+    let media = PgMediaRepository::new(pool.clone());
+    let usage = PgMediaUsage::new(pool.clone(), "en");
+    let at = now();
+    let item = |name: &str, title: &str, hash: char, seconds: i64| {
+        let id = Uuid::now_v7();
+        MediaItem {
+            file: StoredFile {
+                id,
+                key: format!("public/2026/12/{id}.png"),
+                visibility: Visibility::Public,
+                content_type: "image/png".into(),
+                original_name: name.into(),
+                size_bytes: 1234,
+                width: Some(1200),
+                height: Some(500),
+                sha256: hash.to_string().repeat(64),
+                uploaded_by: Uploader::System,
+                created_at: at + Duration::seconds(seconds),
+            },
+            title: title.into(),
+            alt_text: String::new(),
+            revision: 1,
+            updated_at: at,
+            updated_by: None,
+        }
+    };
+    let sale = item("summer-sale.png", "Summer sale", 'a', 2);
+    let logo = item("logo_100%.png", "Logo", 'b', 1);
+    for row in [&sale, &logo] {
+        files.insert(&row.file).await.unwrap();
+        media.insert(row).await.unwrap();
+    }
+    let search = |text: &str| MediaFilter {
+        search: Some(text.into()),
+    };
+
+    let all = media
+        .list(&MediaFilter::default(), &PageRequest::default())
+        .await
+        .unwrap();
+    let by_name = media
+        .list(&search("100%"), &PageRequest::default())
+        .await
+        .unwrap();
+    let by_title = media
+        .list(&search("SUMMER"), &PageRequest::default())
+        .await
+        .unwrap();
+    let wildcard = media
+        .list(&search("_"), &PageRequest::default())
+        .await
+        .unwrap();
+    let copy = media.find_by_hash(&"a".repeat(64)).await.unwrap();
+    let saved = media
+        .update(&MediaItem {
+            title: "Sale".into(),
+            alt_text: "A sale".into(),
+            revision: 2,
+            ..sale.clone()
+        })
+        .await
+        .unwrap();
+    let stale = media
+        .update(&MediaItem {
+            revision: 2,
+            ..sale.clone()
+        })
+        .await
+        .unwrap();
+
+    sqlx::query("UPDATE pages SET body = jsonb_build_object('en', $1::text) WHERE slug = 'about'")
+        .bind(format!("Hello\n\n![Sale]({})", sale.path()))
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO notices (id, title, body, image_url, severity, starts_at, created_at, updated_at)
+         VALUES ($1, '{\"en\": \"Sale notice\"}', '{\"en\": \"x\"}', $2, 'info', now(), now(), now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(sale.path())
+    .execute(&pool)
+    .await
+    .expect("the notices check accepts library paths");
+    let uses = usage.uses_of(&sale.path()).await.unwrap();
+    let unused = usage.uses_of(&logo.path()).await.unwrap();
+    let bad_notice = sqlx::query(
+        "INSERT INTO notices (id, title, body, image_url, severity, starts_at, created_at, updated_at)
+         VALUES ($1, '{}', '{}', '/files/private/x.png', 'info', now(), now(), now())",
+    )
+    .bind(Uuid::now_v7())
+    .execute(&pool)
+    .await;
+    files.delete(logo.id()).await.unwrap();
+
+    let titles = |page: &app_core::pagination::Page<MediaItem>| -> Vec<String> {
+        page.items.iter().map(|item| item.title.clone()).collect()
+    };
+    assert_eq!(titles(&all), ["Summer sale", "Logo"]);
+    assert_eq!(all.items[0], sale, "the file round-trips through the join");
+    assert_eq!(titles(&by_name), ["Logo"], "% is literal");
+    assert_eq!(titles(&by_title), ["Summer sale"]);
+    assert_eq!(
+        titles(&wildcard),
+        ["Logo"],
+        "_ is literal: only logo_100%.png has one"
+    );
+    assert_eq!(copy.map(|item| item.id()), Some(sale.id()));
+    assert!(saved);
+    assert!(!stale);
+    let mut kinds: Vec<(UsedIn, String)> = uses.into_iter().map(|u| (u.used_in, u.label)).collect();
+    kinds.sort();
+    assert_eq!(
+        kinds,
+        [
+            (UsedIn::Page, "About us".to_owned()),
+            (UsedIn::Notice, "Sale notice".to_owned())
+        ]
+    );
+    assert_eq!(unused, []);
+    assert!(bad_notice.is_err(), "private files can't be notice images");
+    assert_eq!(
+        media.get(logo.id()).await.unwrap(),
+        None,
+        "deleting the file removes the row"
+    );
+}

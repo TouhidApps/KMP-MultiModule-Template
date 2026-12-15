@@ -39,7 +39,7 @@ use topcoat::{
 };
 
 use crate::{
-    http::{Envelope, api_error, etag_of, not_modified},
+    http::{Envelope, absolute_image, api_error, etag_of, not_modified},
     state::state,
 };
 
@@ -92,7 +92,10 @@ fn to_dto(cx: &Cx, banner: &Banner, wanted: &str) -> BannerDto {
         placement: banner.placement.as_str(),
         priority: banner.priority,
         title: banner.title.get(&shown, locales).to_owned(),
-        image_url: banner.image_url.get(&shown, locales).to_owned(),
+        image_url: absolute_image(
+            &state(cx).site.base_url,
+            banner.image_url.get(&shown, locales),
+        ),
         link_type: banner.link.as_ref().map(BannerLink::kind),
         link: banner.link.as_ref().map(|link| link.target().to_owned()),
         starts_at: rfc3339(banner.starts_at),

@@ -97,7 +97,7 @@ impl FilesService {
             size_bytes: i64::try_from(upload.bytes.len()).unwrap_or(i64::MAX),
             width: size.and_then(|(width, _)| to_i32(width)),
             height: size.and_then(|(_, height)| to_i32(height)),
-            sha256: hex(&Sha256::digest(&upload.bytes)),
+            sha256: content_hash(&upload.bytes),
             uploaded_by: uploader,
             created_at: now,
         };
@@ -173,6 +173,13 @@ impl FilesService {
         self.repository.delete(id).await?;
         self.storage.delete(&file.key).await
     }
+}
+
+/// Hex SHA-256 of a file's content, as stored in [`StoredFile::sha256`]:
+/// equal hashes mean the same bytes.
+#[must_use]
+pub fn content_hash(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
 }
 
 fn hex(bytes: &[u8]) -> String {

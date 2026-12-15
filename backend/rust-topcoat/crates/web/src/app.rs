@@ -45,6 +45,10 @@
 //!     │   ├── rows.rs         GET  /admin/banners/rows      htmx fragment
 //!     │   ├── new.rs          GET  /admin/banners/new, POST
 //!     │   └── banner_id.rs    GET  /admin/banners/{banner_id}, POST ./save, ./end, ./delete
+//!     ├── media.rs            GET  /admin/media?search=, POST ./upload (multipart)
+//!     │   ├── rows.rs         GET  /admin/media/rows        htmx fragment
+//!     │   ├── picker.rs       GET  /admin/media/picker, ./pick   image field picker
+//!     │   └── media_id.rs     GET  /admin/media/{media_id}, POST ./save, ./delete
 //!     ├── legal.rs            GET  /admin/legal, POST ./drafts, ./preview
 //!     │   └── version_id.rs   GET  /admin/legal/{version_id}, POST ./save, ./publish, ./delete
 //!     ├── audit_logs.rs       GET  /admin/audit-logs

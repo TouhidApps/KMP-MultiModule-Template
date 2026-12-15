@@ -69,6 +69,7 @@ async fn main() {
         faqs: Arc::new(fakes.faqs_service()),
         notices: Arc::new(fakes.notices_service()),
         banners: Arc::new(fakes.banners_service()),
+        media: Arc::new(fakes.media_service()),
         files: Arc::new(fakes.files_service()),
         jobs: Arc::new(fakes.jobs_service()),
         two_factor: fakes.two_factor.clone(),
@@ -97,6 +98,7 @@ async fn main() {
         .expect("in-memory");
 
     seed_jobs(&fakes).await;
+    seed_media(&fakes).await;
 
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
     topcoat::start(router(state)).await.expect("server");
@@ -628,4 +630,147 @@ fn preview_banner_rows() -> Vec<PreviewBannerRow> {
             311,
         ),
     ]
+}
+
+/// A few images in the media library, uploaded by the owner, so the
+/// library, the picker and "where used" have something to show.
+async fn seed_media(fakes: &InMemory) {
+    use app_domain::{
+        media::{MediaEdit, MediaUse, NewImage, UploadResult, UsedIn},
+        shared::Email,
+    };
+
+    let owner = fakes
+        .admins
+        .find_by_email(&Email::parse("owner@example.com").expect("email"))
+        .await
+        .expect("in-memory")
+        .expect("the seeded owner")
+        .actor();
+    let rows = [
+        (
+            "summer-sale.png",
+            "Summer sale banner",
+            "Summer sale: half price this week",
+            [79, 70, 229],
+            [236, 72, 153],
+        ),
+        (
+            "eid-offer.png",
+            "Eid offer",
+            "Eid offer on the Pro plan",
+            [5, 150, 105],
+            [250, 204, 21],
+        ),
+        (
+            "app-update.png",
+            "New version",
+            "The app's new version on a phone",
+            [14, 116, 144],
+            [56, 189, 248],
+        ),
+        (
+            "team-photo.png",
+            "Team photo",
+            "",
+            [71, 85, 105],
+            [203, 213, 225],
+        ),
+    ];
+    let images = rows
+        .iter()
+        .map(|(name, _, _, from, to)| NewImage {
+            original_name: (*name).to_owned(),
+            bytes: gradient_png(480, 200, *from, *to),
+        })
+        .collect();
+    let service = fakes.media_service();
+    let results = service.upload(&owner, images).await.expect("seed media");
+    for (result, (_, title, alt, _, _)) in results.iter().zip(rows) {
+        let UploadResult::Added(item) = result else {
+            continue;
+        };
+        let edit = MediaEdit {
+            title: title.to_owned(),
+            alt_text: alt.to_owned(),
+        };
+        service
+            .update(&owner, item.id(), item.revision, edit)
+            .await
+            .expect("seed media title");
+        if title == "Summer sale banner" {
+            // Shown under "Where it is used"; its delete is refused.
+            fakes.media_usage.set(
+                &item.path(),
+                vec![MediaUse {
+                    used_in: UsedIn::Banner,
+                    id: uuid::Uuid::nil(),
+                    label: "Summer sale".into(),
+                }],
+            );
+        }
+    }
+}
+
+/// A left-to-right gradient as an uncompressed RGB PNG (stored deflate
+/// blocks), so the preview needs no image crate.
+fn gradient_png(width: u32, height: u32, from: [u8; 3], to: [u8; 3]) -> Vec<u8> {
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFF_u32;
+        for &byte in bytes {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+    fn chunk(out: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
+        out.extend(u32::try_from(data.len()).expect("chunk size").to_be_bytes());
+        let start = out.len();
+        out.extend(kind);
+        out.extend(data);
+        let crc = crc32(&out[start..]);
+        out.extend(crc.to_be_bytes());
+    }
+
+    // Every row is the same: a filter byte (none), then the pixels.
+    let mut row = vec![0];
+    for x in 0..width {
+        for channel in 0..3 {
+            let (a, b) = (u32::from(from[channel]), u32::from(to[channel]));
+            let value = (a * (width - 1 - x) + b * x) / (width - 1);
+            row.push(u8::try_from(value).unwrap_or(u8::MAX));
+        }
+    }
+    let raw = row.repeat(usize::try_from(height).expect("height"));
+    let mut zlib = vec![0x78, 0x01];
+    let blocks: Vec<&[u8]> = raw.chunks(65_535).collect();
+    for (index, block) in blocks.iter().enumerate() {
+        zlib.push(u8::from(index + 1 == blocks.len()));
+        let len = u16::try_from(block.len()).expect("block size");
+        zlib.extend(len.to_le_bytes());
+        zlib.extend((!len).to_le_bytes());
+        zlib.extend(*block);
+    }
+    let (mut a, mut b) = (1_u32, 0_u32);
+    for &byte in &raw {
+        a = (a + u32::from(byte)) % 65_521;
+        b = (b + a) % 65_521;
+    }
+    zlib.extend(((b << 16) | a).to_be_bytes());
+
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut header = Vec::new();
+    header.extend(width.to_be_bytes());
+    header.extend(height.to_be_bytes());
+    header.extend([8, 2, 0, 0, 0]); // 8-bit RGB
+    chunk(&mut png, *b"IHDR", &header);
+    chunk(&mut png, *b"IDAT", &zlib);
+    chunk(&mut png, *b"IEND", &[]);
+    png
 }

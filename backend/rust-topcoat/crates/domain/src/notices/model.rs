@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::{
     app_status::Platform,
     shared::{
-        ScheduleStatus, check_https_url, check_localized, check_markdown, check_schedule,
+        ScheduleStatus, check_image_url, check_localized, check_markdown, check_schedule,
         normalize_platforms, platform_names, shows_on,
     },
 };
@@ -199,7 +199,7 @@ impl NoticeInput {
                     .push(problem);
             }
         }
-        let image_url = check_https_url(
+        let image_url = check_image_url(
             &mut errors,
             "image_url",
             &self.image_url,

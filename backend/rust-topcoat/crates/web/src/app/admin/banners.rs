@@ -244,7 +244,7 @@ impl From<&Banner> for BannerValues {
     }
 }
 
-const IMAGE_HINT: &str = "An https:// address of a JPEG, PNG or WebP per language; other languages use the default one. Sizes: top 1200 × 500, between items 1200 × 630, More 1200 × 300.";
+const IMAGE_HINT: &str = "An image from the media library, or an https:// address of a JPEG, PNG or WebP, per language; other languages use the default one. Sizes: top 1200 × 500, between items 1200 × 630, More 1200 × 300.";
 const LINK_HINT: &str = "Optional. https://… opens a page in the in-app browser; app:settings or app:plans/pro opens a screen in the app.";
 
 #[component]
@@ -271,7 +271,7 @@ pub async fn banner_form(
             form_status(notice: &notice, errors: errors)
             <fieldset disabled=(read_only) class="space-y-6">
                 <div class="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-                    localized_field(label: "Image", name: "image_url", locales: locales, value: &values.image_url, errors: errors, required: true, hint: Some(IMAGE_HINT))
+                    localized_field(label: "Image", name: "image_url", locales: locales, value: &values.image_url, errors: errors, required: true, hint: Some(IMAGE_HINT), image_picker: true)
                     localized_field(label: "Alt text", name: "title", locales: locales, value: &values.title, errors: errors, required: true, hint: Some("What the picture says, for screen readers. Also the banner's name here."))
                     text_field(label: "Link", name: "link", value: values.link.as_str(), error: first_error(errors, "link"), hint: Some(LINK_HINT))
                     <div class="grid gap-4 sm:grid-cols-2">
@@ -336,7 +336,7 @@ pub async fn preview(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Resul
                 .image_url
                 .exact(locale.as_str())
                 .map_or(fallback_image, str::trim);
-            app_domain::shared::is_https_url(image).then(|| {
+            app_domain::shared::is_image_url(image).then(|| {
                 (
                     locale.to_string(),
                     locale.native_name().to_owned(),
@@ -354,7 +354,7 @@ pub async fn preview(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Resul
                 <div class="mb-3">alert(message: problem.as_str(), tone: Tone::Warning)</div>
             }
             if cards.is_empty() {
-                <p class="text-sm text-slate-500">"Add an https:// image and alt text to preview it."</p>
+                <p class="text-sm text-slate-500">"Add an image and alt text to preview it."</p>
             }
             <div class="grid gap-6 sm:grid-cols-2">
                 for (code, language, image, title) in &cards {

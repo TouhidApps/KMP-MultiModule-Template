@@ -265,7 +265,7 @@ pub async fn notice_form(
                     </fieldset>
                     localized_field(label: "Title", name: "title", locales: locales, value: &values.title, errors: errors, required: true)
                     localized_field(label: "Text", name: "body", locales: locales, value: &values.body, errors: errors, multiline: true, required: true, rows: Some(4), hint: Some(BODY_HINT))
-                    text_field(label: "Image (optional)", name: "image_url", value: values.image_url.as_str(), input_type: "url", error: first_error(errors, "image_url"), hint: Some("An https:// address of a JPEG, PNG or WebP, about 1200 × 600. Picking an upload comes with the media library."))
+                    text_field(label: "Image (optional)", name: "image_url", value: values.image_url.as_str(), error: first_error(errors, "image_url"), hint: Some("An image from the media library, or an https:// address of a JPEG, PNG or WebP; about 1200 × 600."), image_picker: true)
                     <div class="flex flex-wrap items-center gap-3">
                         <button
                             type="button"
@@ -300,7 +300,7 @@ pub async fn notice_form(
 pub async fn preview(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Result<Response> {
     let values = NoticeValues::from_pairs(&pairs);
     let image = values.image_url.trim();
-    let image = image.starts_with("https://").then_some(image.to_owned());
+    let image = app_domain::shared::is_image_url(image).then_some(image.to_owned());
     let cards: Vec<(String, String, String, String, Option<String>)> = state(cx)
         .site
         .locales

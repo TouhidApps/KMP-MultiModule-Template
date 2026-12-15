@@ -73,7 +73,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
 pub async fn submit(cx: &Cx, Form(input): Form<LoginInput>) -> Result<Response> {
     match state(cx).auth.sign_in(&input.email, &input.password).await {
         Ok(admin) => finish_sign_in(cx, &admin).await,
-        Err(error) => failed(cx, &input.email, error).await,
+        Err(error) => Box::pin(failed(cx, &input.email, error)).await,
     }
 }
 
@@ -88,10 +88,10 @@ async fn failed(cx: &Cx, email: &str, error: AppError) -> Result<Response> {
         let url = format!("{}?failed=1", href!(page).resolve(cx));
         return navigate(cx, &url);
     }
-    fragment(
+    Box::pin(fragment(
         cx,
         view! { login_form(email: email, error: Some(message.as_str()), notice: None) },
-    )
+    ))
     .await
 }
 

@@ -20,9 +20,9 @@ has a click count.
 
     More rows load as you scroll.
   - **New banner** opens the form:
-    - **Image**: an `https://` address per language. Languages without
-      their own image use the default one. Picking an uploaded file comes
-      with the media library (step 2.5).
+    - **Image**: an `https://` address per language, or an image chosen
+      with "Choose from the media library" ([media](media.md)). Languages
+      without their own image use the default one.
     - **Alt text**: what the picture says, per language, for screen
       readers. It also names the banner in the admin.
     - **Link** (optional): `https://…` opens a page in the in-app browser;
@@ -65,7 +65,8 @@ as for [notices](notices.md#statuses): Hidden, Scheduled, Live, Ended.
   text and image in the language asked for when both are there, otherwise
   in the default language (`fallback: true`).
 - **Lengths:** alt text up to 80 characters; image and link up to 500.
-- **Image:** `https://` only, no spaces.
+- **Image:** `https://` or a media library address, no spaces. The API
+  sends library images as full URLs.
 - **Link:** `https://…`, or `app:` followed by lower-case letters, digits,
   `_`, `-` and `/`, starting with a letter or digit. The table refuses
   anything else, so a `javascript:` link can't get in.
@@ -154,7 +155,7 @@ KMP side, not built yet (roadmap phase 7):
 | Piece | Path |
 |---|---|
 | Model, rules, service | `crates/domain/src/banners/` |
-| Shared with notices: statuses, dates, platforms, `https://` check | `crates/domain/src/shared/schedule.rs` |
+| Shared with notices: statuses, dates, platforms, image address check | `crates/domain/src/shared/schedule.rs` |
 | PostgreSQL | `crates/infrastructure/src/postgres/banners.rs` (status filter: `schedule_status_matches!` in `postgres/mod.rs`) |
 | Table and permissions | `migrations/20260101000020_create_banners.sql` |
 | Admin | `crates/web/src/app/admin/banners.rs`, `banners/rows.rs`, `banners/new.rs`, `banners/banner_id.rs` |
@@ -170,7 +171,7 @@ KMP side, not built yet (roadmap phase 7):
   - `banners/service.rs`: what the app gets per platform and placement
     and its order, clicks (live only, kept across edits), the revision
     check, end now, the list filters, permissions.
-  - `shared/schedule.rs`: statuses, the window, `https://` addresses,
+  - `shared/schedule.rs`: statuses, the window, image addresses (`https://` or library),
     platforms.
 - Web: `ui/schedule.rs` (form values, both bad dates reported).
 - HTTP: `crates/web/tests/banners_test.rs`:

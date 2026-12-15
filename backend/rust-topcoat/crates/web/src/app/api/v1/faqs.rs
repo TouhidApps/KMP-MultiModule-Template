@@ -26,7 +26,7 @@ use topcoat::{
 };
 
 use crate::{
-    http::{Envelope, api_error, etag_of, not_modified},
+    http::{Envelope, absolute_html, absolute_markdown, api_error, etag_of, not_modified},
     state::state,
     ui::{faq_path, markdown_html, shown_faqs},
 };
@@ -78,9 +78,9 @@ pub async fn list_faqs(cx: &Cx) -> Result<Response> {
         .zip(shown_faqs(cx, &faqs, &asked))
         .map(|(faq, shown)| FaqDto {
             id: faq.id.to_string(),
-            answer_html: markdown_html(&shown.answer),
+            answer_html: absolute_html(&app.site.base_url, &markdown_html(&shown.answer)),
             question: shown.question,
-            answer_md: shown.answer,
+            answer_md: absolute_markdown(&app.site.base_url, &shown.answer),
             fallback: shown.locale != asked,
             locale: shown.locale.to_string(),
         })

@@ -107,6 +107,7 @@ impl TestApp {
             faqs: Arc::new(fakes.faqs_service()),
             notices: Arc::new(fakes.notices_service()),
             banners: Arc::new(fakes.banners_service()),
+            media: Arc::new(fakes.media_service()),
             files: Arc::new(fakes.files_service()),
             jobs: Arc::new(fakes.jobs_service()),
             two_factor: fakes.two_factor.clone(),
@@ -195,6 +196,43 @@ impl TestApp {
         htmx: bool,
     ) -> TestResponse {
         self.send(request(Method::POST, uri, cookie, htmx, Some(form)))
+            .await
+    }
+
+    /// A `multipart/form-data` POST with one file part per `(field, file
+    /// name, bytes)`, as a browser sends an upload form.
+    pub async fn post_multipart(
+        &self,
+        uri: &str,
+        files: &[(&str, &str, &[u8])],
+        cookie: Option<&str>,
+    ) -> TestResponse {
+        const BOUNDARY: &str = "test-boundary-7MA4YWxkTrZu0gW";
+        let mut body = Vec::new();
+        for (field, file_name, bytes) in files {
+            body.extend(
+                format!(
+                    "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{file_name}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+                )
+                .as_bytes(),
+            );
+            body.extend_from_slice(bytes);
+            body.extend(b"\r\n");
+        }
+        body.extend(format!("--{BOUNDARY}--\r\n").as_bytes());
+        let mut builder = Request::builder()
+            .method(Method::POST)
+            .uri(format!("http://localhost{uri}"))
+            .header(header::HOST, "localhost")
+            .header("HX-Request", "true")
+            .header(
+                header::CONTENT_TYPE,
+                format!("multipart/form-data; boundary={BOUNDARY}"),
+            );
+        if let Some(cookie) = cookie {
+            builder = builder.header(header::COOKIE, cookie);
+        }
+        self.send(builder.body(Body::from(body)).expect("valid request"))
             .await
     }
 

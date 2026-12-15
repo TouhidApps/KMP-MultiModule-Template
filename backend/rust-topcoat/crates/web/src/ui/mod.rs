@@ -40,6 +40,7 @@ mod form_feedback;
 mod format;
 mod layout;
 mod legal_view;
+mod library_picker;
 mod markdown;
 mod notice_view;
 mod schedule;
@@ -56,9 +57,10 @@ pub use form::{
     textarea_field,
 };
 pub use form_feedback::{FormNotice, form_outcome, form_status};
-pub use format::{date_time, relative_or_never};
+pub use format::{date_time, file_size, relative_or_never};
 pub use layout::{Seo, document};
 pub use legal_view::{legal_document, legal_or_builtin, legal_path, legal_version_path};
+pub use library_picker::{media_picker, picked_input};
 pub use markdown::{PROSE, markdown_html, prose};
 pub use notice_view::notice_card;
 pub use schedule::{

@@ -24,6 +24,7 @@ use app_domain::{
     files::{FilesService, UrlSigner},
     jobs::JobsService,
     legal::LegalService,
+    media::MediaService,
     notices::NoticesService,
     pages::PagesService,
     registry::{feature_catalog, job_catalog, permission_catalog, settings_catalog},
@@ -42,9 +43,9 @@ use app_infrastructure::{
         PgAccountRepository, PgAdminRepository, PgAppCodeRepository, PgAppStatusRepository,
         PgAppTokenRepository, PgAuditRepository, PgBannerRepository, PgDeviceRepository,
         PgFaqRepository, PgFeatureRepository, PgFileRepository, PgJobRepository, PgLegalRepository,
-        PgNoticeRepository, PgOneTimeTokenRepository, PgPageRepository, PgRoleRepository,
-        PgSessionRepository, PgSettingsRepository, PgSignInHistoryRepository,
-        PgTwoFactorRepository, PgUserRepository,
+        PgMediaRepository, PgMediaUsage, PgNoticeRepository, PgOneTimeTokenRepository,
+        PgPageRepository, PgRoleRepository, PgSessionRepository, PgSettingsRepository,
+        PgSignInHistoryRepository, PgTwoFactorRepository, PgUserRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -89,6 +90,7 @@ pub struct AppState {
     pub faqs: Arc<FaqsService>,
     pub notices: Arc<NoticesService>,
     pub banners: Arc<BannersService>,
+    pub media: Arc<MediaService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -108,6 +110,7 @@ pub struct Features {
     pub faqs: Arc<FaqsService>,
     pub notices: Arc<NoticesService>,
     pub banners: Arc<BannersService>,
+    pub media: Arc<MediaService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
@@ -116,14 +119,15 @@ pub struct Features {
 }
 
 /// The services of the content modules (pages, legal, FAQs, notices,
-/// banners): each one a PostgreSQL repository, the audit log, the clock and
-/// the languages.
+/// banners, media): each one a PostgreSQL repository, the audit log, the
+/// clock and the languages; the media library also stores files.
 struct ContentServices {
     pages: Arc<PagesService>,
     legal: Arc<LegalService>,
     faqs: Arc<FaqsService>,
     notices: Arc<NoticesService>,
     banners: Arc<BannersService>,
+    media: Arc<MediaService>,
 }
 
 impl ContentServices {
@@ -132,8 +136,19 @@ impl ContentServices {
         audit: &Arc<AuditService>,
         clock: &Arc<dyn Clock>,
         locales: &Locales,
+        files: &Arc<FilesService>,
     ) -> Self {
         Self {
+            media: Arc::new(MediaService::new(
+                Arc::new(PgMediaRepository::new(pool.clone())),
+                Arc::new(PgMediaUsage::new(
+                    pool.clone(),
+                    locales.default_locale().as_str(),
+                )),
+                files.clone(),
+                audit.clone(),
+                clock.clone(),
+            )),
             pages: Arc::new(PagesService::new(
                 Arc::new(PgPageRepository::new(pool.clone())),
                 audit.clone(),
@@ -199,6 +214,7 @@ impl AppState {
             faqs: features.faqs,
             notices: features.notices,
             banners: features.banners,
+            media: features.media,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -231,7 +247,13 @@ impl AppState {
             Arc::new(feature_catalog()),
             clock.clone(),
         ));
-        let content = ContentServices::postgres(pool, &audit, &clock, &config.site.locales);
+        let files = Arc::new(FilesService::new(
+            Arc::new(ObjectFileStorage::from_config(&config.files.storage)?),
+            Arc::new(PgFileRepository::new(pool.clone())),
+            UrlSigner::new(config.files.signing_key.expose().as_bytes()),
+            clock.clone(),
+        ));
+        let content = ContentServices::postgres(pool, &audit, &clock, &config.site.locales, &files);
         let features = Features {
             users: Arc::new(UsersService::new(
                 Arc::new(PgUserRepository::new(pool.clone())),
@@ -273,12 +295,8 @@ impl AppState {
             faqs: content.faqs,
             notices: content.notices,
             banners: content.banners,
-            files: Arc::new(FilesService::new(
-                Arc::new(ObjectFileStorage::from_config(&config.files.storage)?),
-                Arc::new(PgFileRepository::new(pool.clone())),
-                UrlSigner::new(config.files.signing_key.expose().as_bytes()),
-                clock.clone(),
-            )),
+            media: content.media,
+            files,
             jobs: Arc::new(JobsService::new(
                 Arc::new(PgJobRepository::new(pool.clone())),
                 audit,

@@ -31,7 +31,10 @@ use topcoat::{
 };
 
 use crate::{
-    http::{Envelope, api_error, etag_of, not_modified},
+    http::{
+        Envelope, absolute_html, absolute_image, absolute_markdown, api_error, etag_of,
+        not_modified,
+    },
     state::state,
     ui::markdown_html,
 };
@@ -71,6 +74,7 @@ fn rfc3339(at: DateTime<Utc>) -> String {
 
 fn to_dto(cx: &Cx, notice: &Notice, wanted: &str) -> NoticeDto {
     let locales = &state(cx).site.locales;
+    let base = &state(cx).site.base_url;
     let asked = locales.negotiate(wanted);
     let translated =
         notice.title.exact(asked.as_str()).is_some() && notice.body.exact(asked.as_str()).is_some();
@@ -85,9 +89,12 @@ fn to_dto(cx: &Cx, notice: &Notice, wanted: &str) -> NoticeDto {
         severity: notice.severity.as_str(),
         dismissible: notice.severity.dismissible(),
         title: notice.title.get(&shown, locales).to_owned(),
-        body_html: markdown_html(&body),
-        body_md: body,
-        image_url: notice.image_url.clone(),
+        body_html: absolute_html(base, &markdown_html(&body)),
+        body_md: absolute_markdown(base, &body),
+        image_url: notice
+            .image_url
+            .as_deref()
+            .map(|url| absolute_image(base, url)),
         starts_at: rfc3339(notice.starts_at),
         ends_at: notice.ends_at.map(rfc3339),
         fallback: shown != *asked,

@@ -1,13 +1,13 @@
 //! Content that shows in the app for a while: notices and banners. They
-//! share the "Shown" flag, the start and end, the platforms and the
-//! `https://` image rule.
+//! share the "Shown" flag, the start and end, the platforms and the image
+//! address rule.
 
 use std::str::FromStr;
 
 use app_core::error::{AppError, FieldErrors};
 use chrono::{DateTime, Utc};
 
-use crate::app_status::Platform;
+use crate::{app_status::Platform, files::is_library_path};
 
 /// Where scheduled content is in its life, as of a moment. Worked out from
 /// the flag and the clock, never stored.
@@ -96,8 +96,9 @@ pub fn check_schedule(
     starts_at
 }
 
-/// A trimmed `https://` address, or an error on `field`. Empty is `None`.
-pub fn check_https_url(
+/// A trimmed image address ([`is_image_url`]), or an error on `field`.
+/// Empty is `None`.
+pub fn check_image_url(
     errors: &mut FieldErrors,
     field: &str,
     value: &str,
@@ -109,13 +110,20 @@ pub fn check_https_url(
     }
     let problem = if value.chars().count() > max_chars {
         format!("Use at most {max_chars} characters.")
-    } else if !is_https_url(value) {
-        "Use an https:// address.".to_owned()
+    } else if !is_image_url(value) {
+        "Use an https:// address or an image from the media library.".to_owned()
     } else {
         return Some(value.to_owned());
     };
     errors.entry(field.to_owned()).or_default().push(problem);
     None
+}
+
+/// An image the app and the website can load: an `https://` address, or a
+/// media library path (`/files/public/…`).
+#[must_use]
+pub fn is_image_url(value: &str) -> bool {
+    is_https_url(value) || is_library_path(value)
 }
 
 /// `https://` followed by at least one character, with no spaces or
@@ -209,11 +217,16 @@ mod tests {
 
         let mut errors = FieldErrors::new();
         assert_eq!(
-            check_https_url(&mut errors, "image", " https://cdn.example.com/a.png ", 500)
+            check_image_url(&mut errors, "image", " https://cdn.example.com/a.png ", 500)
                 .as_deref(),
             Some("https://cdn.example.com/a.png")
         );
-        assert_eq!(check_https_url(&mut errors, "image", "", 500), None);
+        assert_eq!(check_image_url(&mut errors, "image", "", 500), None);
+        let library = "/files/public/2026/12/0190a0a0-0000-7000-8000-000000000001.png";
+        assert_eq!(
+            check_image_url(&mut errors, "image", library, 500).as_deref(),
+            Some(library)
+        );
         assert!(errors.is_empty());
         for bad in [
             "http://x.png",
@@ -223,7 +236,7 @@ mod tests {
         ] {
             let mut errors = FieldErrors::new();
             assert_eq!(
-                check_https_url(&mut errors, "image", bad, 500),
+                check_image_url(&mut errors, "image", bad, 500),
                 None,
                 "{bad}"
             );

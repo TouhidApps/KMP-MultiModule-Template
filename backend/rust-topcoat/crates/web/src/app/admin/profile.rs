@@ -204,7 +204,7 @@ pub async fn save_password(cx: &Cx, Form(form): Form<PasswordForm>) -> Result<Re
         result,
         "Password changed. Your other sessions were signed out.",
     )?;
-    fragment(cx, view! { password_card(outcome: outcome) }).await
+    Box::pin(fragment(cx, view! { password_card(outcome: outcome) })).await
 }
 
 /// Never re-fills a password field, even after an error.

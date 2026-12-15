@@ -15,7 +15,7 @@ path = "src/main.rs"
 app-core.workspace = true
 app-domain.workspace = true
 app-infrastructure.workspace = true
-topcoat = { workspace = true, features = ["router", "view", "serve", "session", "cookie", "discover", "compression", "htmx"] }
+topcoat = { workspace = true, features = ["router", "view", "serve", "session", "cookie", "discover", "compression", "htmx", "multipart"] }
 tokio.workspace = true
 async-trait.workspace = true
 serde.workspace = true

@@ -6,6 +6,7 @@ mod csv;
 mod datetime_local;
 mod error;
 mod etag;
+mod media_urls;
 mod respond;
 
 pub use api::{ApiError, ApiResult, Envelope, api_error, api_error_with, bearer_token, json_body};
@@ -13,4 +14,5 @@ pub use csv::{csv_document, push_row};
 pub use datetime_local::{datetime_local_value, parse_datetime_local};
 pub use error::{ResultExt, to_http};
 pub use etag::{etag_of, not_modified};
+pub use media_urls::{absolute_html, absolute_image, absolute_markdown};
 pub use respond::{fragment, navigate};

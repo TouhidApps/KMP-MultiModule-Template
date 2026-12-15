@@ -29,20 +29,21 @@ impl PgFileRepository {
     }
 }
 
+/// A `files` row; also read by the media library's join.
 #[derive(FromRow)]
-struct FileRow {
-    id: Uuid,
-    key: String,
-    visibility: String,
-    content_type: String,
-    original_name: String,
-    size_bytes: i64,
-    width: Option<i32>,
-    height: Option<i32>,
-    sha256: String,
-    admin_id: Option<Uuid>,
-    user_id: Option<Uuid>,
-    created_at: DateTime<Utc>,
+pub(super) struct FileRow {
+    pub(super) id: Uuid,
+    pub(super) key: String,
+    pub(super) visibility: String,
+    pub(super) content_type: String,
+    pub(super) original_name: String,
+    pub(super) size_bytes: i64,
+    pub(super) width: Option<i32>,
+    pub(super) height: Option<i32>,
+    pub(super) sha256: String,
+    pub(super) admin_id: Option<Uuid>,
+    pub(super) user_id: Option<Uuid>,
+    pub(super) created_at: DateTime<Utc>,
 }
 
 impl From<FileRow> for StoredFile {

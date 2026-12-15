@@ -40,6 +40,7 @@ use crate::{
     legal::{
         AcceptanceCount, LegalAcceptance, LegalDocType, LegalRepository, LegalService, LegalVersion,
     },
+    media::{MediaFilter, MediaItem, MediaRepository, MediaService, MediaUsage, MediaUse},
     notices::{Notice, NoticeFilter, NoticeRepository, NoticeStatus, NoticesService},
     pages::{self, PageRepository, PageSummary, PagesService},
     registry::{feature_catalog, permission_catalog, settings_catalog},
@@ -75,6 +76,8 @@ pub struct InMemory {
     pub faqs: Arc<InMemoryFaqs>,
     pub notices: Arc<InMemoryNotices>,
     pub banners: Arc<InMemoryBanners>,
+    pub media: Arc<InMemoryMedia>,
+    pub media_usage: Arc<InMemoryMediaUsage>,
     pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
     /// admin's change applies to sign-up at once.
@@ -134,6 +137,8 @@ impl InMemory {
             faqs: Arc::default(),
             notices: Arc::default(),
             banners: Arc::default(),
+            media: Arc::default(),
+            media_usage: Arc::default(),
             legal: Arc::default(),
             shared_features: OnceLock::new(),
             storage: Arc::default(),
@@ -314,6 +319,21 @@ impl InMemory {
             Arc::new(self.audit_service()),
             self.clock(),
             self.site.locales.clone(),
+        )
+    }
+
+    /// The library over [`Self::files_service`]'s fakes.
+    #[must_use]
+    pub fn media_service(&self) -> MediaService {
+        MediaService::new(
+            Arc::new(InMemoryMediaRows {
+                rows: self.media.clone(),
+                files: self.files.clone(),
+            }),
+            self.media_usage.clone(),
+            Arc::new(self.files_service()),
+            Arc::new(self.audit_service()),
+            self.clock(),
         )
     }
 
@@ -1243,6 +1263,106 @@ impl FaqRepository for InMemoryFaqs {
         }
         rows.extend_from_slice(faqs);
         Ok(())
+    }
+}
+
+/// The `media_items` table: title, alt text and revision per file id.
+#[derive(Debug, Default)]
+pub struct InMemoryMedia(Mutex<Vec<MediaItem>>);
+
+/// [`InMemoryMedia`] joined with the files fake, as the SQL join does: a
+/// row whose file is gone is not listed.
+struct InMemoryMediaRows {
+    rows: Arc<InMemoryMedia>,
+    files: Arc<InMemoryFiles>,
+}
+
+impl InMemoryMediaRows {
+    async fn joined(&self) -> AppResult<Vec<MediaItem>> {
+        let rows = self.rows.0.lock().expect("lock").clone();
+        let mut items = Vec::new();
+        for row in rows {
+            if let Some(file) = self.files.find(row.file.id).await? {
+                items.push(MediaItem { file, ..row });
+            }
+        }
+        Ok(items)
+    }
+}
+
+#[async_trait]
+impl MediaRepository for InMemoryMediaRows {
+    async fn list(&self, filter: &MediaFilter, page: &PageRequest) -> AppResult<Page<MediaItem>> {
+        let rows = self
+            .joined()
+            .await?
+            .into_iter()
+            .filter(|item| filter.matches(item))
+            .collect();
+        Ok(paginate(rows, page))
+    }
+
+    async fn get(&self, id: Uuid) -> AppResult<Option<MediaItem>> {
+        Ok(self
+            .joined()
+            .await?
+            .into_iter()
+            .find(|item| item.id() == id))
+    }
+
+    async fn find_by_hash(&self, sha256: &str) -> AppResult<Option<MediaItem>> {
+        Ok(self
+            .joined()
+            .await?
+            .into_iter()
+            .find(|item| item.file.sha256 == sha256))
+    }
+
+    async fn insert(&self, item: &MediaItem) -> AppResult<()> {
+        self.rows.0.lock().expect("lock").push(item.clone());
+        Ok(())
+    }
+
+    async fn update(&self, item: &MediaItem) -> AppResult<bool> {
+        let mut rows = self.rows.0.lock().expect("lock");
+        let Some(row) = rows
+            .iter_mut()
+            .find(|row| row.id() == item.id() && row.revision + 1 == item.revision)
+        else {
+            return Ok(false);
+        };
+        *row = item.clone();
+        Ok(true)
+    }
+
+    async fn delete(&self, id: Uuid) -> AppResult<bool> {
+        let mut rows = self.rows.0.lock().expect("lock");
+        let before = rows.len();
+        rows.retain(|row| row.id() != id);
+        Ok(rows.len() < before)
+    }
+}
+
+/// Uses set by a test, by library path; none by default.
+#[derive(Debug, Default)]
+pub struct InMemoryMediaUsage(Mutex<HashMap<String, Vec<MediaUse>>>);
+
+impl InMemoryMediaUsage {
+    pub fn set(&self, path: &str, uses: Vec<MediaUse>) {
+        self.0.lock().expect("lock").insert(path.to_owned(), uses);
+    }
+}
+
+#[async_trait]
+impl MediaUsage for InMemoryMediaUsage {
+    async fn uses_of(&self, path: &str) -> AppResult<Vec<MediaUse>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .get(path)
+            .cloned()
+            .unwrap_or_default())
     }
 }
 

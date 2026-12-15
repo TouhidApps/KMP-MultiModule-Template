@@ -9,11 +9,14 @@
 //! - `**bold**`, `*italic*`, `` `code` `` and code blocks
 //! - links to `https:`, `mailto:`, a page of this site (`/about`) or a
 //!   heading on the same page (`#contact`)
+//! - images `![description](…)` from an `https://` address or the media
+//!   library (`/files/public/…`)
 //!
-//! Not allowed: raw HTML, images (until the media library), tables and other
-//! headings. [`check_markdown`] names the first problem and its line.
+//! Not allowed: raw HTML, other images, tables and other headings. [`check_markdown`] names the first problem and its line.
 
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag};
+
+use super::is_image_url;
 
 /// The parser options used to check and to render, so both agree.
 #[must_use]
@@ -36,12 +39,14 @@ pub fn is_allowed_link(url: &str) -> bool {
 }
 
 /// `Ok` when `source` uses only the allowed subset; otherwise the first
-/// problem, as "Line 3: images are not allowed yet".
+/// problem, as "Line 3: HTML is not allowed; use Markdown".
 pub fn check_markdown(source: &str) -> Result<(), String> {
     for (event, range) in Parser::new_ext(source, markdown_options()).into_offset_iter() {
         let problem = match &event {
             Event::Html(_) | Event::InlineHtml(_) => Some("HTML is not allowed; use Markdown"),
-            Event::Start(Tag::Image { .. }) => Some("images are not allowed yet"),
+            Event::Start(Tag::Image { dest_url, .. }) if !is_image_url(dest_url.trim()) => {
+                Some("images must be https:// addresses or media library images")
+            }
             Event::Start(Tag::Heading { level, .. })
                 if !matches!(level, HeadingLevel::H2 | HeadingLevel::H3) =>
             {
@@ -71,7 +76,9 @@ mod tests {
                     - [Write to us](mailto:hi@example.com)\n\
                     - [Our site](https://example.com)\n\
                     - [About](/about) and [up](#contact)\n\n\
-                    1. one\n2. two\n\n> quoted\n\n---\n\n```\nblock\n```\n";
+                    1. one\n2. two\n\n> quoted\n\n---\n\n```\nblock\n```\n\n\
+                    ![Map](https://cdn.example.com/map.png)\n\n\
+                    ![Team](/files/public/2026/12/0190a0a0-0000-7000-8000-000000000001.webp)\n";
 
         assert_eq!(check_markdown(text), Ok(()));
     }
@@ -84,7 +91,8 @@ mod tests {
                 "Line 3: HTML is not allowed",
             ),
             ("Hi <b>there</b>", "Line 1: HTML is not allowed"),
-            ("ok\n![logo](https://example.com/a.png)", "Line 2: images"),
+            ("ok\n![logo](http://example.com/a.png)", "Line 2: images"),
+            ("![x](javascript:alert(1))", "Line 1: images"),
             ("# Title", "Line 1: use ## or ###"),
             ("#### Small", "Line 1: use ## or ###"),
             ("[x](javascript:alert(1))", "Line 1: links must"),

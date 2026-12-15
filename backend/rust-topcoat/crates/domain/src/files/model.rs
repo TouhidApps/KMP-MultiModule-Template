@@ -317,6 +317,23 @@ pub fn clean_file_name(raw: &str) -> String {
     }
 }
 
+/// Where public files are served: `/files/public/<yyyy>/<mm>/<id>.<ext>`.
+pub const PUBLIC_FILES_PREFIX: &str = "/files/";
+
+/// Whether `path` is a public image served by this site, such as
+/// `/files/public/2026/12/<id>.png`: what the media library hands out. Such
+/// paths are stored as they are (so content survives a domain change) and
+/// made absolute where an app needs a full URL.
+#[must_use]
+pub fn is_library_path(path: &str) -> bool {
+    path.strip_prefix(PUBLIC_FILES_PREFIX).is_some_and(|key| {
+        key.starts_with("public/")
+            && is_valid_key(key)
+            // Valid keys have lower-case extensions; documents aren't images.
+            && key.rsplit_once('.').is_some_and(|(_, extension)| extension != "pdf")
+    })
+}
+
 /// Whether `key` has the shape the service creates. Checked before any
 /// storage call, so a URL can never reach outside the files area.
 #[must_use]

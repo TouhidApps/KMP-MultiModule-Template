@@ -22,7 +22,10 @@ use topcoat::{
 };
 
 use crate::{
-    http::{Envelope, api_error, api_error_with, etag_of, not_modified},
+    http::{
+        Envelope, absolute_html, absolute_markdown, api_error, api_error_with, etag_of,
+        not_modified,
+    },
     state::state,
     ui::{legal_path, markdown_html},
 };
@@ -97,8 +100,8 @@ fn to_dto(
         version: current.version,
         fallback: shown != *locales.negotiate(wanted),
         title: current.title.get(&shown, locales).to_owned(),
-        body_html: markdown_html(&body),
-        body_md: body,
+        body_html: absolute_html(&app.site.base_url, &markdown_html(&body)),
+        body_md: absolute_markdown(&app.site.base_url, &body),
         effective_at: rfc3339(current.effective_at),
         published_at: rfc3339(current.published_at),
         url: format!(
