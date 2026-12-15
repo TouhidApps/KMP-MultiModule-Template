@@ -17,6 +17,7 @@ use crate::{
     admins, app_status, audit, devices,
     features::{self, FeatureCatalog, FeatureDef},
     jobs::{self, JobCatalog, JobDef, ScheduleDef},
+    pages,
     settings::{self, SettingDef, SettingsCatalog, SettingsGroup},
     shared::PermissionGroup,
     users,
@@ -48,6 +49,7 @@ pub fn modules() -> Vec<Module> {
     vec![
         users::MODULE,
         devices::MODULE,
+        pages::MODULE,
         app_status::MODULE,
         features::MODULE,
         audit::MODULE,

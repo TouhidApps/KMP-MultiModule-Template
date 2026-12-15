@@ -25,7 +25,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
     );
 
     Ok(view! {
-        site_page(title: "Privacy policy", seo: Seo { description: &description, path: "/privacy" },
+        site_page(title: "Privacy policy", seo: Seo { description: &description, path: "/privacy", alternates: &[] },
             article(title: "Privacy policy", updated: "Last updated: 1 January 2026",
                 <p>(intro)</p>
                 <h2>"Information we collect"</h2>

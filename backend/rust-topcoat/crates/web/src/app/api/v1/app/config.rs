@@ -16,9 +16,7 @@
 use std::collections::BTreeMap;
 
 use app_core::error::{AppError, AppResult};
-use app_domain::{
-    app_status::Platform, features::ClientInfo, settings::SettingValue, shared::sha256,
-};
+use app_domain::{app_status::Platform, features::ClientInfo, settings::SettingValue};
 use chrono::SecondsFormat;
 use serde::Serialize;
 use serde_json::Value;
@@ -27,9 +25,8 @@ use topcoat::{
     context::Cx,
     router::{
         HeaderValue, StatusCode,
-        header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH},
+        header::{CACHE_CONTROL, ETAG},
         query_params,
-        request::headers,
         response::{IntoResponse, Response},
         route,
     },
@@ -38,7 +35,7 @@ use uuid::Uuid;
 
 use super::status::AppStatusDto;
 use crate::{
-    http::{Envelope, api_error},
+    http::{Envelope, api_error, etag_of, not_modified},
     state::state,
 };
 
@@ -117,30 +114,8 @@ async fn build_config(cx: &Cx, client: ClientInfo) -> AppResult<(AppConfigDto, S
     // Everything but the time, so the tag only changes with the content.
     let content = serde_json::to_string(&(&config.settings, &config.features, &config.status))
         .map_err(AppError::internal)?;
-    let digest = sha256(&[&content]);
-    let etag = format!("\"{}\"", hex(&digest[..12]));
+    let etag = etag_of(&[&content]);
     Ok((config, etag))
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {
-            use std::fmt::Write;
-            let _ = write!(out, "{byte:02x}");
-            out
-        })
-}
-
-/// `true` when `If-None-Match` lists `etag` (or is `*`).
-fn not_modified(cx: &Cx, etag: &str) -> bool {
-    headers(cx)
-        .get_all(IF_NONE_MATCH)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(','))
-        .map(|tag| tag.trim().trim_start_matches("W/"))
-        .any(|tag| tag == etag || tag == "*")
 }
 
 #[route(GET)]

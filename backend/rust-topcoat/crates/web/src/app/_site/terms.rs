@@ -23,7 +23,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
         format!("These terms apply when you use {app_name}. By using the app you agree to them.");
 
     Ok(view! {
-        site_page(title: "Terms of service", seo: Seo { description: &description, path: "/terms" },
+        site_page(title: "Terms of service", seo: Seo { description: &description, path: "/terms", alternates: &[] },
             article(title: "Terms of service", updated: "Last updated: 1 January 2026",
                 <p>(intro)</p>
                 <h2>"Your account"</h2>

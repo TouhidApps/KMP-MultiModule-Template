@@ -1,6 +1,9 @@
 //! The public site's frame: header, footer and the SEO document. Mobile first:
 //! the phone header shows the logo and one "Get the app" button; section
 //! links appear from `md` up.
+//!
+//! Opened from the app (`?view=app`, see `in_app_view`), the page shows
+//! only its content: the app has its own navigation and a close button.
 
 use topcoat::{
     Result,
@@ -23,6 +26,12 @@ pub async fn site_page(
     cx: &Cx,
     title: &str,
     seo: Seo<'_>,
+    /// The language of the page's text; English when not given.
+    #[default]
+    lang: Option<&str>,
+    /// Inside the app's browser: no header, footer or download buttons.
+    #[default]
+    bare: bool,
     #[default] child: Child<'_>,
 ) -> Result<impl View> {
     let app_name = state(cx).site.app_name.as_str();
@@ -34,38 +43,42 @@ pub async fn site_page(
     ];
 
     Ok(view! {
-        document(title: title, seo: Some(seo),
+        document(title: title, seo: Some(seo), lang: lang,
             <div class="flex min-h-full flex-col bg-white">
-                <header class="sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 backdrop-blur">
-                    <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-                        <a href=(home.as_str()) class="flex min-h-11 items-center gap-2">
-                            <img src=(LOGO_URL) alt="" class="size-8">
-                            <span class="font-semibold">(app_name)</span>
-                        </a>
-                        <nav class="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex" aria-label="Sections">
-                            for (label, url) in &sections {
-                                <a href=(url.as_str()) class="hover:text-slate-900">(*label)</a>
-                            }
-                        </nav>
-                        <a href=(sections[1].1.as_str()) class=(CTA)>"Get the app"</a>
-                    </div>
-                </header>
+                if !bare {
+                    <header class="sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 backdrop-blur">
+                        <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+                            <a href=(home.as_str()) class="flex min-h-11 items-center gap-2">
+                                <img src=(LOGO_URL) alt="" class="size-8">
+                                <span class="font-semibold">(app_name)</span>
+                            </a>
+                            <nav class="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex" aria-label="Sections">
+                                for (label, url) in &sections {
+                                    <a href=(url.as_str()) class="hover:text-slate-900">(*label)</a>
+                                }
+                            </nav>
+                            <a href=(sections[1].1.as_str()) class=(CTA)>"Get the app"</a>
+                        </div>
+                    </header>
+                }
 
                 <main class="flex-1">(child)</main>
 
-                <footer class="border-t border-slate-200 bg-slate-50">
-                    <div class="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
-                        <div class="flex items-center gap-2">
-                            <img src=(LOGO_URL) alt="" class="size-7">
-                            <span class="text-sm font-semibold">(app_name)</span>
+                if !bare {
+                    <footer class="border-t border-slate-200 bg-slate-50">
+                        <div class="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
+                            <div class="flex items-center gap-2">
+                                <img src=(LOGO_URL) alt="" class="size-7">
+                                <span class="text-sm font-semibold">(app_name)</span>
+                            </div>
+                            <nav class="flex flex-wrap gap-x-6 text-sm text-slate-600" aria-label="Legal">
+                                <a href=(href!(app::_site::privacy::page)) class="inline-flex min-h-11 items-center hover:text-slate-900">"Privacy policy"</a>
+                                <a href=(href!(app::_site::terms::page)) class="inline-flex min-h-11 items-center hover:text-slate-900">"Terms of service"</a>
+                            </nav>
+                            <p class="text-xs text-slate-500">(format!("© {app_name}. All rights reserved."))</p>
                         </div>
-                        <nav class="flex flex-wrap gap-x-6 text-sm text-slate-600" aria-label="Legal">
-                            <a href=(href!(app::_site::privacy::page)) class="inline-flex min-h-11 items-center hover:text-slate-900">"Privacy policy"</a>
-                            <a href=(href!(app::_site::terms::page)) class="inline-flex min-h-11 items-center hover:text-slate-900">"Terms of service"</a>
-                        </nav>
-                        <p class="text-xs text-slate-500">(format!("© {app_name}. All rights reserved."))</p>
-                    </div>
-                </footer>
+                    </footer>
+                }
             </div>
         )
     })

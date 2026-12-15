@@ -102,6 +102,7 @@ impl TestApp {
             app_status: Arc::new(fakes.app_status_service()),
             settings: Arc::new(fakes.settings_service()),
             features: fakes.shared_feature_service(),
+            pages: Arc::new(fakes.pages_service()),
             files: Arc::new(fakes.files_service()),
             jobs: Arc::new(fakes.jobs_service()),
             two_factor: fakes.two_factor.clone(),

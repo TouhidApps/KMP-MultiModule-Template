@@ -101,8 +101,12 @@ pub async fn localized_field(
     #[default] multiline: bool,
     #[default] required: bool,
     #[default] hint: Option<&str>,
+    /// Lines of a multi-line field; 4 when not given.
+    #[default]
+    rows: Option<u32>,
 ) -> Result<impl View> {
     let id = element_id(cx);
+    let rows = rows.unwrap_or(4).to_string();
     let default_name = locales.default_locale().native_name();
     let field_error = first_error(errors, name);
     let tabs: Vec<_> = locales
@@ -154,7 +158,7 @@ pub async fn localized_field(
                             <textarea
                                 id=(format!("{id}-{}", tab.0))
                                 name=(tab.1.as_str())
-                                rows="4"
+                                rows=(rows.as_str())
                                 dir=(if tab.0.is_rtl() { "rtl" } else { "auto" })
                                 aria-label=(format!("{label} ({})", tab.0.native_name()))
                                 placeholder=(if index == 0 { String::new() } else { format!("Empty: {default_name} is shown") })

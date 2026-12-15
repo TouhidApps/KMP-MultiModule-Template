@@ -20,6 +20,7 @@ use app_domain::{
     features::FeatureSwitchService,
     files::{FilesService, UrlSigner},
     jobs::JobsService,
+    pages::PagesService,
     registry::{feature_catalog, job_catalog, permission_catalog, settings_catalog},
     settings::SettingsService,
     users::{
@@ -35,8 +36,8 @@ use app_infrastructure::{
     postgres::{
         PgAccountRepository, PgAdminRepository, PgAppCodeRepository, PgAppStatusRepository,
         PgAppTokenRepository, PgAuditRepository, PgDeviceRepository, PgFeatureRepository,
-        PgFileRepository, PgJobRepository, PgOneTimeTokenRepository, PgRoleRepository,
-        PgSessionRepository, PgSettingsRepository, PgSignInHistoryRepository,
+        PgFileRepository, PgJobRepository, PgOneTimeTokenRepository, PgPageRepository,
+        PgRoleRepository, PgSessionRepository, PgSettingsRepository, PgSignInHistoryRepository,
         PgTwoFactorRepository, PgUserRepository,
     },
     secrets::OsSecrets,
@@ -77,6 +78,7 @@ pub struct AppState {
     pub app_status: Arc<AppStatusService>,
     pub settings: Arc<SettingsService>,
     pub features: Arc<FeatureSwitchService>,
+    pub pages: Arc<PagesService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -91,6 +93,7 @@ pub struct Features {
     pub settings: Arc<SettingsService>,
     /// Shared with the account service (`users.sign_up`).
     pub features: Arc<FeatureSwitchService>,
+    pub pages: Arc<PagesService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
@@ -124,6 +127,7 @@ impl AppState {
             app_status: features.app_status,
             settings: features.settings,
             features: features.features,
+            pages: features.pages,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -192,6 +196,12 @@ impl AppState {
                 config.site.locales.clone(),
             )),
             features: switches,
+            pages: Arc::new(PagesService::new(
+                Arc::new(PgPageRepository::new(pool.clone())),
+                audit.clone(),
+                clock.clone(),
+                config.site.locales.clone(),
+            )),
             files: Arc::new(FilesService::new(
                 Arc::new(ObjectFileStorage::from_config(&config.files.storage)?),
                 Arc::new(PgFileRepository::new(pool.clone())),

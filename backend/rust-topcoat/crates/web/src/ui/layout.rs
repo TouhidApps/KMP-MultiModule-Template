@@ -17,6 +17,9 @@ pub struct Seo<'a> {
     /// The page's path, e.g. `/privacy`. Joined to `APP_BASE_URL` for the
     /// canonical URL, so duplicates (query strings, other hosts) count as one.
     pub path: &'a str,
+    /// The same page in other languages, as `(language, path)`, for
+    /// `hreflang` links. Empty for pages in one language.
+    pub alternates: &'a [(String, String)],
 }
 
 /// The HTML document: `<head>`, stylesheet and the page body.
@@ -30,6 +33,9 @@ pub async fn document(
     cx: &Cx,
     title: &str,
     #[default] seo: Option<Seo<'_>>,
+    /// The page's language; English when not given.
+    #[default]
+    lang: Option<&str>,
     #[default] child: Child<'_>,
 ) -> Result<impl View> {
     let site = &state(cx).site;
@@ -39,7 +45,7 @@ pub async fn document(
 
     Ok(view! {
         <!DOCTYPE html>
-        <html lang="en" class="h-full scroll-smooth bg-slate-50">
+        <html lang=(lang.unwrap_or("en")) class="h-full scroll-smooth bg-slate-50">
             <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -59,6 +65,9 @@ pub async fn document(
                     <meta property="og:url" content=(canonical.as_str())>
                     <meta property="og:image" content=(image.as_str())>
                     <meta name="twitter:card" content="summary">
+                    for (language, path) in seo.alternates {
+                        <link rel="alternate" hreflang=(language.as_str()) href=(format!("{}{path}", site.base_url))>
+                    }
                 } else {
                     // The admin panel and account pages must never be indexed.
                     <meta name="robots" content="noindex, nofollow">

@@ -1087,3 +1087,68 @@ async fn devices_check_in_move_push_tokens_and_lose_deleted_users(pool: PgPool) 
     assert_eq!(search.items.len(), 2);
     assert!(search.items.iter().all(|device| device.user_id.is_none()));
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn pages_round_trip_with_a_revision_check(pool: PgPool) {
+    use app_core::locale::Localized;
+    use app_domain::{
+        pages::{Page, PageRepository},
+        shared::check_markdown,
+    };
+    use app_infrastructure::postgres::PgPageRepository;
+
+    let pages = PgPageRepository::new(pool);
+    // The migration seeds a published About page in valid Markdown.
+    let about = pages.by_slug("about").await.unwrap().unwrap();
+    assert!(about.published);
+    for (_, body) in about.body.iter() {
+        assert_eq!(check_markdown(body), Ok(()));
+    }
+    let page = Page {
+        id: Uuid::now_v7(),
+        slug: "help".into(),
+        title: Localized::new().with("en", "Help").with("bn", "সাহায্য"),
+        description: Localized::new(),
+        body: Localized::new().with("en", "## Start\n\nOpen the app."),
+        published: false,
+        revision: 1,
+        created_at: now(),
+        updated_at: now(),
+        updated_by: None,
+    };
+
+    pages.insert(&page).await.unwrap();
+    let duplicate = pages
+        .insert(&Page {
+            id: Uuid::now_v7(),
+            ..page.clone()
+        })
+        .await;
+    let saved = Page {
+        published: true,
+        revision: 2,
+        ..page.clone()
+    };
+    let first_save = pages.update(&saved).await.unwrap();
+    let stale_save = pages.update(&saved).await.unwrap();
+
+    assert_eq!(duplicate.unwrap_err().code(), "conflict");
+    assert!(first_save);
+    assert!(!stale_save, "revision 1 → 2 only once");
+    assert_eq!(pages.get(page.id).await.unwrap(), Some(saved));
+    assert_eq!(pages.count().await.unwrap(), 2);
+    assert_eq!(
+        pages
+            .list()
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| row.slug.as_str())
+            .collect::<Vec<_>>(),
+        ["about", "help"]
+    );
+    assert_eq!(pages.list().await.unwrap()[0].languages, ["bn", "en"]);
+    assert!(pages.delete(page.id).await.unwrap());
+    assert_eq!(pages.get(page.id).await.unwrap(), None);
+}

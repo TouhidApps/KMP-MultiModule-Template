@@ -94,6 +94,8 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/admin/features`, POST `./save` | Feature switches: on/off, platforms, from build, rollout % ([docs](../../docs/features/feature-switches.md)) |
 | POST | `/api/v1/auth/register`, `sign-in`, `code`, `verify-code`, `google`, `apple`, `refresh`, `sign-out` | KMP app sign-in: bearer access token + rotating refresh token ([docs](../../docs/features/app-auth.md)) |
 | POST | `/api/v1/devices` | The app checks in: install, version, language, push token ([docs](../../docs/features/devices.md)) |
+| GET | `/api/v1/pages/{slug}?locale=bn` | A published page as Markdown and safe HTML, with `ETag` ([docs](../../docs/features/pages.md)) |
+| GET | `/admin/pages`, `./new`, `./{id}`, POST `./{id}/save`, `./{id}/delete`, `./preview` | Pages editor: per-language title, description and Markdown, preview, draft/published ([docs](../../docs/features/pages.md)) |
 | GET | `/admin/devices` | App installs, search and platform filter ([docs](../../docs/features/devices.md)) |
 | GET | `/api/v1/me`; POST `./delete-code`, `./delete` | The signed-in app user; delete account ([docs](../../docs/features/app-auth.md)) |
 | GET/POST | `/auth/login` | Branded sign-in with a password |
@@ -104,7 +106,8 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | POST | `/auth/logout` | Sign out |
 | GET | `/` | Public landing page: hero, features, store buttons, FAQ (indexable) |
 | GET | `/privacy`, `/terms` | Privacy policy and terms of service (template text) |
-| GET | `/robots.txt`, `/sitemap.xml` | Crawlers may index the public site only |
+| GET | `/{slug}`, `/{language}/{slug}`, `?view=app` | Published pages such as `/about` and `/bn/about`; `?view=app` hides the site frame ([docs](../../docs/features/pages.md)) |
+| GET | `/robots.txt`, `/sitemap.xml` | Crawlers may index the public site only; the sitemap lists published pages per language |
 | GET | `/admin` | Dashboard: KPIs and recent activity |
 | GET | `/admin/users`, `/admin/users/rows` | Directory with live search, status filter, last sign-in and infinite scroll ([docs](../../docs/features/users-admin.md)) |
 | GET | `/admin/users/export?q=&status=` | The filtered list as CSV; needs `users.export`, audited ([docs](../../docs/features/users-admin.md)) |

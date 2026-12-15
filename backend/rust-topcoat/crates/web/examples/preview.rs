@@ -51,6 +51,7 @@ async fn main() {
     }
     seed_devices(&fakes, &demo_users).await;
     seed_sign_ins(&fakes, &demo_users).await;
+    seed_pages(&fakes).await;
 
     let mut deps = fakes.auth_deps();
     deps.mailer = Arc::new(LogMailer);
@@ -59,6 +60,7 @@ async fn main() {
         app_status: Arc::new(fakes.app_status_service()),
         settings: Arc::new(fakes.settings_service()),
         features: fakes.shared_feature_service(),
+        pages: Arc::new(fakes.pages_service()),
         files: Arc::new(fakes.files_service()),
         jobs: Arc::new(fakes.jobs_service()),
         two_factor: fakes.two_factor.clone(),
@@ -244,5 +246,51 @@ async fn seed_sign_ins(fakes: &InMemory, users: &[app_domain::users::AppUser]) {
             .record_sign_in(user.id, last)
             .await
             .expect("in-memory");
+    }
+}
+
+/// The About page the migration seeds, plus a draft, as in a fresh database.
+async fn seed_pages(fakes: &InMemory) {
+    use app_core::locale::Localized;
+    use app_domain::pages::{Page, PageRepository};
+
+    let english = "We build an app that works the same on Android, iOS, desktop and the web.\n\n\
+        ## What we care about\n\n\
+        - **Speed:** it opens fast, even on a slow network.\n\
+        - **Privacy:** we only keep what the app needs. See the [privacy policy](/privacy).\n\
+        - **Your language:** use it in English or Bangla.\n\n\
+        ## Contact\n\nQuestions or ideas? Write to us at [hello@example.com](mailto:hello@example.com).";
+    let bangla = "আমরা এমন একটি অ্যাপ তৈরি করি যা অ্যান্ড্রয়েড, আইওএস, ডেস্কটপ এবং ওয়েবে একইভাবে চলে।\n\n\
+        ## যোগাযোগ\n\nপ্রশ্ন বা পরামর্শ? লিখুন [hello@example.com](mailto:hello@example.com) ঠিকানায়।";
+    let now = fakes.clock.now();
+    let page = |slug: &str, title: Localized, body: Localized, published: bool| Page {
+        id: uuid::Uuid::now_v7(),
+        slug: slug.into(),
+        title,
+        description: Localized::new().with("en", "Who makes the app, and how to reach us."),
+        body,
+        published,
+        revision: 1,
+        created_at: now,
+        updated_at: now,
+        updated_by: None,
+    };
+    for draft in [
+        page(
+            "about",
+            Localized::new()
+                .with("en", "About us")
+                .with("bn", "আমাদের কথা"),
+            Localized::new().with("en", english).with("bn", bangla),
+            true,
+        ),
+        page(
+            "help",
+            Localized::new().with("en", "Help"),
+            Localized::new().with("en", "## Getting started\n\nOpen the app and sign in."),
+            false,
+        ),
+    ] {
+        fakes.pages.insert(&draft).await.expect("in-memory");
     }
 }

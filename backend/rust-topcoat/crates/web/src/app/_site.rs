@@ -3,12 +3,14 @@
 //! - `GET /`             the landing page
 //! - `GET /privacy`      privacy policy
 //! - `GET /terms`        terms of service
+//! - `GET /{slug}`, `GET /{language}/{slug}`  published pages (`lang_or_slug.rs`)
 //! - `GET /robots.txt`   lets crawlers in, keeps them out of `/admin` and `/auth`
 //! - `GET /sitemap.xml`  the public pages
 //!
 //! Everything here is designed for phones first (see `ui/mod.rs`), uses no
 //! JavaScript and is indexable. Edit the copy in this file to fit your app.
 
+pub mod lang_or_slug;
 pub mod privacy;
 pub mod terms;
 
@@ -90,7 +92,7 @@ pub async fn home(cx: &Cx) -> Result<impl View> {
     );
 
     Ok(view! {
-        site_page(title: "Home", seo: Seo { description: &description, path: "/" },
+        site_page(title: "Home", seo: Seo { description: &description, path: "/", alternates: &[] },
             hero(app_name: app_name)
             features()
             download(policies: &policies)
@@ -281,6 +283,27 @@ pub async fn sitemap(cx: &Cx) -> Result<TextFile> {
         href!(terms::page).resolve(cx),
     ] {
         let _ = writeln!(urls, "  <url><loc>{base}{path}</loc></url>");
+    }
+    // Published pages, once per language they are written in.
+    let app = state(cx);
+    for page in app.pages.list().await.or_http()? {
+        if !page.published {
+            continue;
+        }
+        let lastmod = page.updated_at.format("%Y-%m-%d");
+        for locale in app.site.locales.all() {
+            if page
+                .languages
+                .iter()
+                .any(|language| language == locale.as_str())
+            {
+                let path = lang_or_slug::page_path(cx, &page.slug, locale);
+                let _ = writeln!(
+                    urls,
+                    "  <url><loc>{base}{path}</loc><lastmod>{lastmod}</lastmod></url>"
+                );
+            }
+        }
     }
     let body = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\

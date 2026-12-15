@@ -58,6 +58,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 # Build + test
 sha2 = "0.10"
 hmac = "0.12"
+# Markdown for CMS pages: a safe subset is checked in the domain and
+# rendered to HTML in the web crate.
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # Cron patterns for scheduled jobs.
 croner = "5"
 # TOTP two-step sign-in (RFC 6238 uses HMAC-SHA1).

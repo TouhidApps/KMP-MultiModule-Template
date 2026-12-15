@@ -41,10 +41,13 @@ pub enum AuditAction {
     FeatureSwitchUpdated,
     UserSignedOutEverywhere,
     UsersExported,
+    PageCreated,
+    PageUpdated,
+    PageDeleted,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 35] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -77,6 +80,9 @@ impl AuditAction {
         Self::FeatureSwitchUpdated,
         Self::UserSignedOutEverywhere,
         Self::UsersExported,
+        Self::PageCreated,
+        Self::PageUpdated,
+        Self::PageDeleted,
     ];
 
     /// The value stored in the database and used in filters.
@@ -115,6 +121,9 @@ impl AuditAction {
             Self::FeatureSwitchUpdated => "features.updated",
             Self::UserSignedOutEverywhere => "user.signed_out_everywhere",
             Self::UsersExported => "user.exported",
+            Self::PageCreated => "page.created",
+            Self::PageUpdated => "page.updated",
+            Self::PageDeleted => "page.deleted",
         }
     }
 
@@ -153,6 +162,9 @@ impl AuditAction {
             Self::FeatureSwitchUpdated => "Changed a feature switch",
             Self::UserSignedOutEverywhere => "Signed a user out everywhere",
             Self::UsersExported => "Exported users",
+            Self::PageCreated => "Created a page",
+            Self::PageUpdated => "Changed a page",
+            Self::PageDeleted => "Deleted a page",
         }
     }
 }

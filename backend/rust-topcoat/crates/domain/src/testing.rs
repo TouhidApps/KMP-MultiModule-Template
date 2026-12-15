@@ -35,6 +35,7 @@ use crate::{
         Job, JobCatalog, JobFilter, JobHandlers, JobRepository, JobRunner, JobStatus, JobsService,
         ScheduleState, Scheduler,
     },
+    pages::{self, PageRepository, PageSummary, PagesService},
     registry::{feature_catalog, permission_catalog, settings_catalog},
     settings::{SettingsRepository, SettingsService, StoredSettings},
     shared::{Email, Mailer, OutgoingEmail, PermissionSet, SecretGenerator},
@@ -64,6 +65,7 @@ pub struct InMemory {
     pub app_status: Arc<InMemoryAppStatus>,
     pub settings: Arc<InMemorySettings>,
     pub features: Arc<InMemoryFeatures>,
+    pub pages: Arc<InMemoryPages>,
     /// One switch service for the account service and the web state, so an
     /// admin's change applies to sign-up at once.
     shared_features: OnceLock<Arc<FeatureSwitchService>>,
@@ -118,6 +120,7 @@ impl InMemory {
             app_status: Arc::default(),
             settings: Arc::default(),
             features: Arc::default(),
+            pages: Arc::default(),
             shared_features: OnceLock::new(),
             storage: Arc::default(),
             files: Arc::default(),
@@ -278,6 +281,16 @@ impl InMemory {
         self.shared_features
             .get_or_init(|| Arc::new(self.feature_service()))
             .clone()
+    }
+
+    #[must_use]
+    pub fn pages_service(&self) -> PagesService {
+        PagesService::new(
+            self.pages.clone(),
+            Arc::new(self.audit_service()),
+            self.clock(),
+            self.site.locales.clone(),
+        )
     }
 
     #[must_use]
@@ -1038,6 +1051,77 @@ impl FeatureRepository for InMemoryFeatures {
             updated_at: at,
         });
         Ok(())
+    }
+}
+
+/// Pages, like the SQL table (unique slug, revision check on update).
+#[derive(Debug, Default)]
+pub struct InMemoryPages(Mutex<Vec<pages::Page>>);
+
+#[async_trait]
+impl PageRepository for InMemoryPages {
+    async fn list(&self) -> AppResult<Vec<PageSummary>> {
+        let mut rows: Vec<PageSummary> = self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .map(PageSummary::from)
+            .collect();
+        rows.sort_by(|a, b| a.slug.cmp(&b.slug));
+        Ok(rows)
+    }
+
+    async fn count(&self) -> AppResult<u32> {
+        Ok(u32::try_from(self.0.lock().expect("lock").len()).expect("few pages"))
+    }
+
+    async fn get(&self, id: Uuid) -> AppResult<Option<pages::Page>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|page| page.id == id)
+            .cloned())
+    }
+
+    async fn by_slug(&self, slug: &str) -> AppResult<Option<pages::Page>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|page| page.slug == slug)
+            .cloned())
+    }
+
+    async fn insert(&self, page: &pages::Page) -> AppResult<()> {
+        let mut rows = self.0.lock().expect("lock");
+        if rows.iter().any(|row| row.slug == page.slug) {
+            return Err(AppError::Conflict("This record already exists.".into()));
+        }
+        rows.push(page.clone());
+        Ok(())
+    }
+
+    async fn update(&self, page: &pages::Page) -> AppResult<bool> {
+        let mut rows = self.0.lock().expect("lock");
+        let Some(row) = rows
+            .iter_mut()
+            .find(|row| row.id == page.id && row.revision + 1 == page.revision)
+        else {
+            return Ok(false);
+        };
+        *row = page.clone();
+        Ok(true)
+    }
+
+    async fn delete(&self, id: Uuid) -> AppResult<bool> {
+        let mut rows = self.0.lock().expect("lock");
+        let before = rows.len();
+        rows.retain(|row| row.id != id);
+        Ok(rows.len() < before)
     }
 }
 

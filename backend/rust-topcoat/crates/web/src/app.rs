@@ -16,12 +16,16 @@
 //! │   ├── (home)              GET  /                        landing page
 //! │   ├── privacy.rs          GET  /privacy
 //! │   ├── terms.rs            GET  /terms
+//! │   ├── lang_or_slug.rs     GET  /{slug}, /{language}/{slug}   published pages
 //! │   └── robots, sitemap     GET  /robots.txt, /sitemap.xml  (registered in lib.rs)
 //! └── admin.rs                signed-in: auth layer + admin layout
 //!     ├── (dashboard)         GET  /admin
 //!     ├── users.rs            GET  /admin/users
 //!     │   ├── rows.rs         GET  /admin/users/rows        htmx fragment
 //!     │   └── user_id.rs      GET  /admin/users/{user_id}, POST ./suspend, ./reactivate
+//!     ├── pages.rs            GET  /admin/pages, POST ./preview
+//!     │   ├── new.rs          GET  /admin/pages/new, POST
+//!     │   └── page_id.rs      GET  /admin/pages/{page_id}, POST ./save, ./delete
 //!     ├── audit_logs.rs       GET  /admin/audit-logs
 //!     │   └── rows.rs         GET  /admin/audit-logs/rows   htmx fragment
 //!     ├── app_status.rs       GET  /admin/app-status, POST ./maintenance, ./release-policy

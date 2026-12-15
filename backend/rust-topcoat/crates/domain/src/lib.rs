@@ -18,6 +18,7 @@ pub mod devices;
 pub mod features;
 pub mod files;
 pub mod jobs;
+pub mod pages;
 pub mod registry;
 pub mod settings;
 pub mod shared;

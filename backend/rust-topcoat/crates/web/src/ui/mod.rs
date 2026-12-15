@@ -36,6 +36,7 @@ mod components;
 mod form;
 mod format;
 mod layout;
+mod markdown;
 mod shell;
 mod site_layout;
 mod table;
@@ -48,6 +49,7 @@ pub use form::{
 };
 pub use format::{date_time, relative_or_never};
 pub use layout::{Seo, document};
+pub use markdown::{PROSE, markdown_html, prose};
 pub use shell::admin_shell;
 pub use site_layout::{CTA, SECONDARY_BUTTON, article, site_page};
 pub use table::{Column, PHONE_ONLY, SECONDARY_CELL, data_table, load_more_row};
