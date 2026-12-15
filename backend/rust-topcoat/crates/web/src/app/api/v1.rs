@@ -7,3 +7,4 @@ pub mod legal;
 pub mod me;
 pub mod notices;
 pub mod pages;
+pub mod push;

@@ -3,7 +3,7 @@
 Status: **done** (roadmap step 1.2). Backend: `backend/rust-topcoat`.
 
 Every install of the KMP app reports itself, so admins can see who uses which
-platform and version, and later steps can send pushes (Phase 3) and count
+platform and version, and later steps can send [pushes](push.md) (Phase 3) and count
 active users (Phase 5).
 
 ## API: `POST /api/v1/devices`

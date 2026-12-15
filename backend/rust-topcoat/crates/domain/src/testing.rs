@@ -43,6 +43,11 @@ use crate::{
     media::{MediaFilter, MediaItem, MediaRepository, MediaService, MediaUsage, MediaUse},
     notices::{Notice, NoticeFilter, NoticeRepository, NoticeStatus, NoticesService},
     pages::{self, PageRepository, PageSummary, PagesService},
+    push::{
+        Audience, AudienceUser, OutgoingPush, Push, PushCounts, PushEvent, PushEventKind,
+        PushFilter, PushRepository, PushSender, PushService, PushStats, PushStatus, Recipient,
+        SendResult, SenderMode,
+    },
     registry::{feature_catalog, permission_catalog, settings_catalog},
     settings::{SettingsRepository, SettingsService, StoredSettings},
     shared::{Email, Mailer, OutgoingEmail, PermissionSet, SecretGenerator},
@@ -77,6 +82,8 @@ pub struct InMemory {
     pub notices: Arc<InMemoryNotices>,
     pub banners: Arc<InMemoryBanners>,
     pub media: Arc<InMemoryMedia>,
+    pub pushes: Arc<InMemoryPushes>,
+    pub push_sender: Arc<InMemoryPushSender>,
     pub media_usage: Arc<InMemoryMediaUsage>,
     pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
@@ -138,6 +145,8 @@ impl InMemory {
             notices: Arc::default(),
             banners: Arc::default(),
             media: Arc::default(),
+            pushes: Arc::default(),
+            push_sender: Arc::default(),
             media_usage: Arc::default(),
             legal: Arc::default(),
             shared_features: OnceLock::new(),
@@ -344,6 +353,25 @@ impl InMemory {
             Arc::new(self.audit_service()),
             self.clock(),
             self.site.locales.clone(),
+        )
+    }
+
+    /// Pushes over the user and device fakes, sending with
+    /// [`InMemoryPushSender`].
+    #[must_use]
+    pub fn push_service(&self) -> PushService {
+        PushService::new(
+            Arc::new(InMemoryPushRows {
+                pushes: self.pushes.clone(),
+                users: self.users.clone(),
+                devices: self.devices.clone(),
+            }),
+            self.push_sender.clone(),
+            Arc::new(self.jobs_service()),
+            Arc::new(self.audit_service()),
+            self.clock(),
+            self.site.locales.clone(),
+            &self.site.base_url,
         )
     }
 
@@ -1266,6 +1294,364 @@ impl FaqRepository for InMemoryFaqs {
     }
 }
 
+/// The `pushes` and `push_recipients` tables.
+#[derive(Debug, Default)]
+pub struct InMemoryPushes {
+    rows: Mutex<Vec<Push>>,
+    recipients: Mutex<Vec<FakeRecipient>>,
+}
+
+#[derive(Debug, Clone)]
+struct FakeRecipient {
+    id: Uuid,
+    push_id: Uuid,
+    device_id: Uuid,
+    installation_id: Uuid,
+    platform: crate::app_status::Platform,
+    locale: Option<String>,
+    token: String,
+    /// `None` until tried; then whether FCM took it.
+    sent: Option<bool>,
+    received: bool,
+    opened: bool,
+}
+
+impl InMemoryPushes {
+    fn with_stats(&self, mut push: Push) -> Push {
+        let recipients = self.recipients.lock().expect("lock");
+        let mut total = PushCounts::default();
+        let mut by_platform: Vec<(crate::app_status::Platform, PushCounts)> = Vec::new();
+        for recipient in recipients.iter().filter(|r| r.push_id == push.id) {
+            let add = |counts: &mut PushCounts| {
+                counts.targeted += 1;
+                counts.sent += u64::from(recipient.sent == Some(true));
+                counts.failed += u64::from(recipient.sent == Some(false));
+                counts.received += u64::from(recipient.received);
+                counts.opened += u64::from(recipient.opened);
+            };
+            add(&mut total);
+            if !by_platform.iter().any(|(p, _)| *p == recipient.platform) {
+                by_platform.push((recipient.platform, PushCounts::default()));
+            }
+            if let Some((_, counts)) = by_platform
+                .iter_mut()
+                .find(|(p, _)| *p == recipient.platform)
+            {
+                add(counts);
+            }
+        }
+        by_platform.sort_by_key(|(platform, _)| platform.as_str());
+        push.stats = PushStats { total, by_platform };
+        push
+    }
+}
+
+/// [`InMemoryPushes`] joined with the user and device fakes.
+struct InMemoryPushRows {
+    pushes: Arc<InMemoryPushes>,
+    users: Arc<InMemoryUsers>,
+    devices: Arc<InMemoryDevices>,
+}
+
+impl InMemoryPushRows {
+    fn reachable(&self, audience: &Audience) -> Vec<Device> {
+        self.devices
+            .all()
+            .into_iter()
+            .filter(|device| {
+                device.push_token.is_some()
+                    && audience.includes(device.platform, device.locale.as_deref(), device.user_id)
+            })
+            .collect()
+    }
+}
+
+#[async_trait]
+impl PushRepository for InMemoryPushRows {
+    async fn list(&self, filter: &PushFilter, page: &PageRequest) -> AppResult<Page<Push>> {
+        let rows: Vec<Push> = self
+            .pushes
+            .rows
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|push| filter.status.is_none_or(|status| push.status == status))
+            .cloned()
+            .collect();
+        let rows = rows
+            .into_iter()
+            .map(|push| self.pushes.with_stats(push))
+            .collect();
+        Ok(paginate(rows, page))
+    }
+
+    async fn get(&self, id: Uuid) -> AppResult<Option<Push>> {
+        let push = self
+            .pushes
+            .rows
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|push| push.id == id)
+            .cloned();
+        Ok(push.map(|push| self.pushes.with_stats(push)))
+    }
+
+    async fn insert(&self, push: &Push) -> AppResult<()> {
+        self.pushes.rows.lock().expect("lock").push(push.clone());
+        Ok(())
+    }
+
+    async fn update(&self, push: &Push) -> AppResult<bool> {
+        let mut rows = self.pushes.rows.lock().expect("lock");
+        let Some(row) = rows.iter_mut().find(|row| {
+            row.id == push.id && row.revision + 1 == push.revision && row.status.is_editable()
+        }) else {
+            return Ok(false);
+        };
+        *row = push.clone();
+        Ok(true)
+    }
+
+    async fn delete_draft(&self, id: Uuid) -> AppResult<bool> {
+        let mut rows = self.pushes.rows.lock().expect("lock");
+        let before = rows.len();
+        rows.retain(|row| !(row.id == id && row.status == PushStatus::Draft));
+        Ok(rows.len() < before)
+    }
+
+    async fn set_status(
+        &self,
+        id: Uuid,
+        from: &[PushStatus],
+        to: PushStatus,
+        at: DateTime<Utc>,
+    ) -> AppResult<bool> {
+        let mut rows = self.pushes.rows.lock().expect("lock");
+        let Some(row) = rows
+            .iter_mut()
+            .find(|row| row.id == id && from.contains(&row.status))
+        else {
+            return Ok(false);
+        };
+        row.status = to;
+        match to {
+            PushStatus::Sending => row.sent_at = row.sent_at.or(Some(at)),
+            PushStatus::Sent | PushStatus::Stopped => row.finished_at = Some(at),
+            PushStatus::Draft | PushStatus::Scheduled => {}
+        }
+        Ok(true)
+    }
+
+    async fn set_error(&self, id: Uuid, error: Option<&str>) -> AppResult<()> {
+        if let Some(row) = self
+            .pushes
+            .rows
+            .lock()
+            .expect("lock")
+            .iter_mut()
+            .find(|row| row.id == id)
+        {
+            row.last_error = error.map(str::to_owned);
+        }
+        Ok(())
+    }
+
+    async fn find_user(&self, email: &str) -> AppResult<Option<AudienceUser>> {
+        Ok(self
+            .users
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|user| user.email.eq_ignore_ascii_case(email))
+            .map(|user| AudienceUser {
+                id: user.id,
+                email: user.email.clone(),
+            }))
+    }
+
+    async fn count_audience(&self, audience: &Audience) -> AppResult<u64> {
+        Ok(self.reachable(audience).len() as u64)
+    }
+
+    async fn choose_recipients(&self, push: &Push, _now: DateTime<Utc>) -> AppResult<u64> {
+        let mut recipients = self.pushes.recipients.lock().expect("lock");
+        if recipients.iter().any(|r| r.push_id == push.id) {
+            return Ok(0);
+        }
+        let chosen: Vec<FakeRecipient> = self
+            .reachable(&push.audience)
+            .into_iter()
+            .map(|device| FakeRecipient {
+                id: Uuid::now_v7(),
+                push_id: push.id,
+                device_id: device.id,
+                installation_id: device.installation_id,
+                platform: device.platform,
+                locale: device.locale.clone(),
+                token: device.push_token.clone().unwrap_or_default(),
+                sent: None,
+                received: false,
+                opened: false,
+            })
+            .collect();
+        let count = chosen.len() as u64;
+        recipients.extend(chosen);
+        Ok(count)
+    }
+
+    async fn pending_recipients(&self, push_id: Uuid, limit: u32) -> AppResult<Vec<Recipient>> {
+        Ok(self
+            .pushes
+            .recipients
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|r| r.push_id == push_id && r.sent.is_none())
+            .take(limit as usize)
+            .map(|r| Recipient {
+                id: Some(r.id),
+                device_id: r.device_id,
+                platform: r.platform,
+                locale: r.locale.clone(),
+                token: r.token.clone(),
+            })
+            .collect())
+    }
+
+    async fn record_results(
+        &self,
+        results: &[(Recipient, SendResult)],
+        _now: DateTime<Utc>,
+    ) -> AppResult<()> {
+        let mut recipients = self.pushes.recipients.lock().expect("lock");
+        let mut devices = self.devices.rows.lock().expect("lock");
+        for (recipient, result) in results {
+            if let Some(row) = recipient
+                .id
+                .and_then(|id| recipients.iter_mut().find(|r| r.id == id))
+            {
+                row.sent = Some(*result == SendResult::Sent);
+            }
+            if *result == SendResult::InvalidToken
+                && let Some(device) = devices.iter_mut().find(|d| {
+                    d.id == recipient.device_id && d.push_token.as_deref() == Some(&recipient.token)
+                })
+            {
+                device.push_token = None;
+            }
+        }
+        Ok(())
+    }
+
+    async fn devices_of(&self, user_id: Uuid, limit: usize) -> AppResult<Vec<Recipient>> {
+        let audience = Audience {
+            user: Some(AudienceUser {
+                id: user_id,
+                email: String::new(),
+            }),
+            ..Audience::default()
+        };
+        Ok(self
+            .reachable(&audience)
+            .into_iter()
+            .take(limit)
+            .map(|device| Recipient {
+                id: None,
+                device_id: device.id,
+                platform: device.platform,
+                locale: device.locale,
+                token: device.push_token.unwrap_or_default(),
+            })
+            .collect())
+    }
+
+    async fn record_event(&self, installation_id: Uuid, event: &PushEvent) -> AppResult<bool> {
+        let mut recipients = self.pushes.recipients.lock().expect("lock");
+        let Some(row) = recipients.iter_mut().find(|r| {
+            r.push_id == event.push_id
+                && r.installation_id == installation_id
+                && r.sent == Some(true)
+        }) else {
+            return Ok(false);
+        };
+        match event.kind {
+            PushEventKind::Received => row.received = true,
+            PushEventKind::Opened | PushEventKind::ListOpened => row.opened = true,
+        }
+        Ok(true)
+    }
+}
+
+/// Records every message; tokens can be set to fail.
+#[derive(Debug)]
+pub struct InMemoryPushSender {
+    sent: Mutex<Vec<OutgoingPush>>,
+    mode: Mutex<SenderMode>,
+    invalid_tokens: Mutex<Vec<String>>,
+    /// While set, every send answers [`SendResult::Unavailable`].
+    down: Mutex<Option<String>>,
+}
+
+impl Default for InMemoryPushSender {
+    fn default() -> Self {
+        Self {
+            sent: Mutex::default(),
+            mode: Mutex::new(SenderMode::Live {
+                project_id: "test-project".into(),
+            }),
+            invalid_tokens: Mutex::default(),
+            down: Mutex::default(),
+        }
+    }
+}
+
+impl InMemoryPushSender {
+    #[must_use]
+    pub fn sent(&self) -> Vec<OutgoingPush> {
+        self.sent.lock().expect("lock").clone()
+    }
+
+    pub fn set_mode(&self, mode: SenderMode) {
+        *self.mode.lock().expect("lock") = mode;
+    }
+
+    pub fn expire_token(&self, token: &str) {
+        self.invalid_tokens
+            .lock()
+            .expect("lock")
+            .push(token.to_owned());
+    }
+
+    pub fn set_down(&self, reason: Option<&str>) {
+        *self.down.lock().expect("lock") = reason.map(str::to_owned);
+    }
+}
+
+#[async_trait]
+impl PushSender for InMemoryPushSender {
+    fn mode(&self) -> SenderMode {
+        self.mode.lock().expect("lock").clone()
+    }
+
+    async fn send(&self, message: &OutgoingPush) -> SendResult {
+        if let Some(reason) = self.down.lock().expect("lock").clone() {
+            return SendResult::Unavailable(reason);
+        }
+        if self
+            .invalid_tokens
+            .lock()
+            .expect("lock")
+            .contains(&message.token)
+        {
+            return SendResult::InvalidToken;
+        }
+        self.sent.lock().expect("lock").push(message.clone());
+        SendResult::Sent
+    }
+}
+
 /// The `media_items` table: title, alt text and revision per file id.
 #[derive(Debug, Default)]
 pub struct InMemoryMedia(Mutex<Vec<MediaItem>>);
@@ -1762,6 +2148,14 @@ impl FileRepository for InMemoryFiles {
 }
 
 /// The `jobs` and `job_schedules` tables.
+impl InMemoryJobs {
+    /// Every job, as stored.
+    #[must_use]
+    pub fn all(&self) -> Vec<Job> {
+        self.jobs.lock().expect("lock").clone()
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct InMemoryJobs {
     jobs: Mutex<Vec<Job>>,
@@ -2469,6 +2863,12 @@ pub struct InMemoryDevices {
 }
 
 impl InMemoryDevices {
+    /// Every device, as stored.
+    #[must_use]
+    pub fn all(&self) -> Vec<Device> {
+        self.rows.lock().expect("lock").clone()
+    }
+
     fn with_email(&self, mut device: Device) -> Device {
         device.user_email = device.user_id.and_then(|id| {
             self.users

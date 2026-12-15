@@ -108,6 +108,7 @@ impl TestApp {
             notices: Arc::new(fakes.notices_service()),
             banners: Arc::new(fakes.banners_service()),
             media: Arc::new(fakes.media_service()),
+            push: Arc::new(fakes.push_service()),
             files: Arc::new(fakes.files_service()),
             jobs: Arc::new(fakes.jobs_service()),
             two_factor: fakes.two_factor.clone(),

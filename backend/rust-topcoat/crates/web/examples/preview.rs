@@ -70,6 +70,7 @@ async fn main() {
         notices: Arc::new(fakes.notices_service()),
         banners: Arc::new(fakes.banners_service()),
         media: Arc::new(fakes.media_service()),
+        push: Arc::new(fakes.push_service()),
         files: Arc::new(fakes.files_service()),
         jobs: Arc::new(fakes.jobs_service()),
         two_factor: fakes.two_factor.clone(),
@@ -99,9 +100,186 @@ async fn main() {
 
     seed_jobs(&fakes).await;
     seed_media(&fakes).await;
+    seed_pushes(&fakes).await;
 
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
     topcoat::start(router(state)).await.expect("server");
+}
+
+/// A message in English and Bangla that opens the notification list.
+fn demo_push(title: (&str, &str), body: (&str, &str)) -> app_domain::push::PushInput {
+    use app_core::locale::Localized;
+
+    app_domain::push::PushInput {
+        title: Localized::new().with("en", title.0).with("bn", title.1),
+        body: Localized::new().with("en", body.0).with("bn", body.1),
+        action: "default".into(),
+        ..app_domain::push::PushInput::default()
+    }
+}
+
+/// A push scheduled for next week and a draft.
+async fn seed_planned_pushes(
+    service: &app_domain::push::PushService,
+    owner: &app_domain::shared::Actor,
+) {
+    use app_domain::push::PushInput;
+    use chrono::Duration;
+
+    // Next week, Bangla phones only.
+    let scheduled = service
+        .create(
+            owner,
+            PushInput {
+                action: "web_url".into(),
+                url: "https://example.com/blog/pohela-boishakh".into(),
+                locales: vec!["bn".into()],
+                scheduled_at: Some(service.now() + Duration::days(7)),
+                ..demo_push(
+                    ("Pohela Boishakh greetings", "শুভ নববর্ষ"),
+                    ("Read our new-year note.", "আমাদের নববর্ষের শুভেচ্ছা পড়ুন।"),
+                )
+            },
+        )
+        .await
+        .expect("in-memory");
+    service
+        .send(owner, scheduled.id, scheduled.revision)
+        .await
+        .expect("in-memory");
+
+    // A draft, waiting for a test send.
+    service
+        .create(
+            owner,
+            demo_push(
+                ("New: dark mode", "নতুন: ডার্ক মোড"),
+                (
+                    "Turn it on in Settings → Appearance.",
+                    "সেটিংস → অ্যাপিয়ারেন্স থেকে চালু করুন।",
+                ),
+            ),
+        )
+        .await
+        .expect("in-memory");
+}
+
+/// Received on every Android phone, opened on a third of all phones.
+async fn record_demo_opens(
+    service: &app_domain::push::PushService,
+    push_id: uuid::Uuid,
+    installs: &[(uuid::Uuid, app_domain::app_status::Platform)],
+) {
+    use app_domain::{
+        app_status::Platform,
+        push::{PushEvent, PushEventKind},
+    };
+
+    for (index, (installation, platform)) in installs.iter().enumerate() {
+        let mut events = Vec::new();
+        if *platform == Platform::Android {
+            events.push(PushEventKind::Received);
+        }
+        if index % 3 == 0 {
+            events.push(PushEventKind::Opened);
+        }
+        let events: Vec<PushEvent> = events
+            .into_iter()
+            .map(|kind| PushEvent {
+                push_id,
+                kind,
+                at: service.now(),
+            })
+            .collect();
+        service
+            .record_events(*installation, &events)
+            .await
+            .expect("in-memory");
+    }
+}
+
+/// One push in each state, with opens from some devices. The preview has
+/// no Firebase credentials, like a UAT server without them: pushes are
+/// "sent" to the log and the page says so.
+async fn seed_pushes(fakes: &InMemory) {
+    use app_domain::{
+        app_status::Platform,
+        push::{PushInput, SenderMode},
+        shared::Email,
+    };
+    use chrono::Duration;
+    use uuid::Uuid;
+
+    fakes.push_sender.set_mode(SenderMode::LogOnly);
+    let service = fakes.push_service();
+    let owner = fakes
+        .admins
+        .find_by_email(&Email::parse("owner@example.com").expect("email"))
+        .await
+        .expect("in-memory")
+        .expect("the seeded owner")
+        .actor();
+    let installs: Vec<(Uuid, Platform)> = fakes
+        .devices
+        .all()
+        .into_iter()
+        .filter(|device| device.push_token.is_some())
+        .map(|device| (device.installation_id, device.platform))
+        .collect();
+
+    // Sent to everyone, opened from a third of the phones.
+    let offer = service
+        .create(
+            &owner,
+            PushInput {
+                action: "deeplink".into(),
+                screen: "notice_details".into(),
+                param: "42".into(),
+                ..demo_push(
+                    ("Eid offer: half price on Pro", "ঈদ অফার: প্রো অর্ধেক দামে"),
+                    (
+                        "Today only. Tap to see what's included.",
+                        "শুধু আজ। কী কী আছে দেখতে ট্যাপ করুন।",
+                    ),
+                )
+            },
+        )
+        .await
+        .expect("in-memory");
+    service
+        .send(&owner, offer.id, offer.revision)
+        .await
+        .expect("in-memory");
+    service.run_send(offer.id).await.expect("in-memory");
+    record_demo_opens(&service, offer.id, &installs).await;
+    fakes.clock.advance(Duration::hours(3));
+
+    // Android users on an old version, stopped half-way by an admin.
+    let update = service
+        .create(
+            &owner,
+            PushInput {
+                action: "app_update".into(),
+                platforms: vec![Platform::Android],
+                ..demo_push(
+                    ("Update for faster sign-in", "দ্রুত সাইন-ইনের জন্য আপডেট করুন"),
+                    (
+                        "Version 1.2 is ready in Google Play.",
+                        "গুগল প্লেতে ১.২ সংস্করণ এসেছে।",
+                    ),
+                )
+            },
+        )
+        .await
+        .expect("in-memory");
+    service
+        .send(&owner, update.id, update.revision)
+        .await
+        .expect("in-memory");
+    service.stop(&owner, update.id).await.expect("in-memory");
+    fakes.clock.advance(Duration::hours(1));
+
+    seed_planned_pushes(&service, &owner).await;
 }
 
 /// Planned schedules and one job in each state, for `/admin/jobs`. The
@@ -137,6 +315,7 @@ async fn seed_jobs(fakes: &InMemory) {
         app_tokens: fakes.app_tokens.clone(),
         app_codes: fakes.app_codes.clone(),
         sign_ins: fakes.sign_ins.clone(),
+        push: Arc::new(fakes.push_service()),
         clock: fakes.clock(),
     }));
     runner.run_once(10).await.expect("in-memory");

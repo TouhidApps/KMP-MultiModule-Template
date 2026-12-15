@@ -56,6 +56,18 @@
   }
 }
 
+/* ------------------------------------------------------------ push actions
+ * The push form shows the fields of the chosen tap action only
+ * (app/admin/push.rs): the radio buttons choose, as the language tabs do.
+ */
+.push-action-fields > * {
+  display: none;
+}
+.push-action:has(input[name="action"][value="deeplink"]:checked) .push-deeplink,
+.push-action:has(input[name="action"][value="web_url"]:checked) .push-web-url {
+  display: grid;
+}
+
 /* ------------------------------------------------------------------ motion
  * Rules (see src/ui/mod.rs, "Motion"):
  * - Short and quiet: 150–250ms, small distances, ease-out. Motion explains

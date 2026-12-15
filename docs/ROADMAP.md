@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 2 in progress** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
+Status: **Phase 3 in progress** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5 and 3.1 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -108,7 +108,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 
 | # | Step | What | Status |
 |---|---|---|---|
-| 3.1 | Push notifications | Compose (translated), target all / platform / user / locale / topic, schedule, **test send to one device**, tap action (open screen, web link, store update), sent → delivered → opened stats (`kmp-push-notifications`) | ☐ |
+| 3.1 | Push notifications | Compose (translated), target all / platform / user / locale / topic, schedule, **test send to one device**, tap action (open screen, web link, store update), sent → delivered → opened stats (`kmp-push-notifications`). Topics deferred ([push](features/push.md)) | ☑ |
 | 3.2 | Push templates | Reusable message templates | ☐ |
 | 3.3 | Notification inbox API | Per-user list (latest 30), read / read-all, unread count for the badge | ☐ |
 | 3.4 | Email templates | Admin-editable transactional emails (sign-in code, reset, welcome) with preview | ☐ |

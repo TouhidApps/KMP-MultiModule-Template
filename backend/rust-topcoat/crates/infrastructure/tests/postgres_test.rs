@@ -1711,3 +1711,205 @@ async fn media_joins_files_finds_copies_and_uses(pool: PgPool) {
         "deleting the file removes the row"
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn pushes_choose_recipients_once_record_results_and_count_events(pool: PgPool) {
+    use app_core::locale::Localized;
+    use app_domain::{
+        devices::{DeviceCheckIn, DeviceRepository},
+        push::{
+            Audience, PushAction, PushEvent, PushEventKind, PushFilter, PushRepository, PushStats,
+            PushStatus, SendResult,
+        },
+        users::{AppUser, account::AccountRepository},
+    };
+    use app_infrastructure::postgres::{PgAccountRepository, PgDeviceRepository, PgPushRepository};
+
+    let pushes = PgPushRepository::new(pool.clone());
+    let devices = PgDeviceRepository::new(pool.clone());
+    let user = AppUser {
+        id: Uuid::now_v7(),
+        email: "ada@example.com".into(),
+        name: None,
+        status: UserStatus::Active,
+        created_at: now(),
+        last_sign_in_at: None,
+    };
+    PgAccountRepository::new(pool.clone())
+        .create(&user, None)
+        .await
+        .unwrap();
+    let check_in = |platform, locale: &str, token: &str| DeviceCheckIn {
+        installation_id: Uuid::now_v7(),
+        platform,
+        app_version: "1.0.0".into(),
+        build: 1,
+        os_version: None,
+        model: None,
+        locale: Some(locale.into()),
+        push_token: Some(token.into()),
+    };
+    let bangla = check_in(Platform::Android, "bn-BD", "t-bn");
+    devices
+        .check_in(&bangla, Some(user.id), now())
+        .await
+        .unwrap();
+    devices
+        .check_in(&check_in(Platform::Ios, "en_US", "t-en"), None, now())
+        .await
+        .unwrap();
+    devices
+        .check_in(&check_in(Platform::Web, "bn", "t-web"), None, now())
+        .await
+        .unwrap();
+    let push = app_domain::push::Push {
+        id: Uuid::now_v7(),
+        title: Localized::new().with("en", "Offer"),
+        body: Localized::new().with("en", "Half price"),
+        image_url: Some("/files/public/2026/12/0190a0a0-0000-7000-8000-000000000001.png".into()),
+        action: PushAction::Screen {
+            screen: app_domain::push::DeepLinkScreen::NoticeDetails,
+            param: Some("42".into()),
+        },
+        audience: Audience::default(),
+        status: PushStatus::Draft,
+        scheduled_at: None,
+        sent_at: None,
+        finished_at: None,
+        last_error: None,
+        stats: PushStats::default(),
+        revision: 1,
+        created_at: now(),
+        created_by: None,
+        updated_at: now(),
+        updated_by: None,
+    };
+    pushes.insert(&push).await.unwrap();
+    let bangla_only = Audience {
+        locales: vec!["bn".into()],
+        ..Audience::default()
+    };
+    let user_only = Audience {
+        user: pushes.find_user("ada@EXAMPLE.com").await.unwrap(),
+        ..Audience::default()
+    };
+
+    let everyone = pushes.count_audience(&Audience::default()).await.unwrap();
+    let in_bangla = pushes.count_audience(&bangla_only).await.unwrap();
+    let for_user = pushes.count_audience(&user_only).await.unwrap();
+    assert_eq!(
+        (everyone, in_bangla, for_user),
+        (2, 1, 1),
+        "web devices get no push"
+    );
+    assert_eq!(
+        pushes.get(push.id).await.unwrap().as_ref(),
+        Some(&push),
+        "round trip"
+    );
+
+    assert!(
+        pushes
+            .set_status(push.id, &[PushStatus::Draft], PushStatus::Sending, now())
+            .await
+            .unwrap()
+    );
+    assert!(
+        !pushes
+            .set_status(push.id, &[PushStatus::Draft], PushStatus::Sending, now())
+            .await
+            .unwrap()
+    );
+    assert_eq!(pushes.choose_recipients(&push, now()).await.unwrap(), 2);
+    assert_eq!(
+        pushes.choose_recipients(&push, now()).await.unwrap(),
+        0,
+        "chosen once"
+    );
+    let pending = pushes.pending_recipients(push.id, 10).await.unwrap();
+    let results: Vec<_> = pending
+        .into_iter()
+        .map(|recipient| {
+            let result = if recipient.token == "t-en" {
+                SendResult::InvalidToken
+            } else {
+                SendResult::Sent
+            };
+            (recipient, result)
+        })
+        .collect();
+    pushes.record_results(&results, now()).await.unwrap();
+    let opened = pushes
+        .record_event(
+            bangla.installation_id,
+            &PushEvent {
+                push_id: push.id,
+                kind: PushEventKind::Opened,
+                at: now(),
+            },
+        )
+        .await
+        .unwrap();
+    let again = pushes
+        .record_event(
+            bangla.installation_id,
+            &PushEvent {
+                push_id: push.id,
+                kind: PushEventKind::ListOpened,
+                at: now(),
+            },
+        )
+        .await
+        .unwrap();
+    let stranger = pushes
+        .record_event(
+            Uuid::now_v7(),
+            &PushEvent {
+                push_id: push.id,
+                kind: PushEventKind::Opened,
+                at: now(),
+            },
+        )
+        .await
+        .unwrap();
+
+    let stats = pushes.get(push.id).await.unwrap().unwrap().stats;
+    assert_eq!(pushes.pending_recipients(push.id, 10).await.unwrap(), []);
+    assert_eq!(
+        (
+            stats.total.targeted,
+            stats.total.sent,
+            stats.total.failed,
+            stats.total.opened
+        ),
+        (2, 1, 1, 1)
+    );
+    assert_eq!(stats.by_platform.len(), 2);
+    assert!(opened && again && !stranger);
+    assert_eq!(
+        pushes.count_audience(&Audience::default()).await.unwrap(),
+        1,
+        "the dead token is gone"
+    );
+    let tokens: Vec<Option<String>> = sqlx::query_scalar("SELECT token FROM push_recipients")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(tokens, [None, None], "tokens are dropped once tried");
+    assert!(
+        !pushes.delete_draft(push.id).await.unwrap(),
+        "sent pushes stay"
+    );
+    let listed = pushes
+        .list(
+            &PushFilter {
+                status: Some(PushStatus::Sending),
+            },
+            &app_core::pagination::PageRequest::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(listed.items.len(), 1);
+    assert_eq!(listed.items[0].stats.total.sent, 1);
+}

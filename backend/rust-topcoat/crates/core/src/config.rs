@@ -143,6 +143,10 @@ pub struct Config {
     /// runs them. The scheduler runs whenever workers do.
     pub job_workers: u32,
     pub sign_in: SignInProviders,
+    /// `FCM_CREDENTIALS_FILE`: the path of this environment's Firebase
+    /// service account key, for push notifications. Without it UAT writes
+    /// pushes to the log and PROD refuses to send them.
+    pub fcm_credentials_file: Option<String>,
     /// `TRUSTED_PROXIES`: addresses or CIDR networks of the reverse proxies
     /// in front of the app (`10.0.0.0/8, 127.0.0.1`). Only they may report the
     /// client's address in `X-Forwarded-For`. Empty: the direct connection.
@@ -221,6 +225,8 @@ impl Config {
             apple_client_ids: list(&lookup, "APPLE_CLIENT_IDS"),
         };
 
+        let fcm_credentials_file = non_empty(&lookup, "FCM_CREDENTIALS_FILE");
+
         let trusted_proxies = list(&lookup, "TRUSTED_PROXIES");
         if let Some(bad) = trusted_proxies
             .iter()
@@ -242,6 +248,7 @@ impl Config {
             files,
             job_workers,
             sign_in,
+            fcm_credentials_file,
             trusted_proxies,
         })
     }
@@ -654,6 +661,27 @@ mod tests {
             vec!["a.apps.googleusercontent.com", "b"]
         );
         assert_eq!(sign_in.apple_client_ids, vec!["bd.kmp.app"]);
+    }
+
+    #[test]
+    fn push_is_off_until_a_credentials_file_is_set() {
+        let mut pairs = BASE.to_vec();
+        assert_eq!(
+            Config::from_lookup(lookup(&pairs))
+                .unwrap()
+                .fcm_credentials_file,
+            None
+        );
+
+        pairs.push(("FCM_CREDENTIALS_FILE", " /run/secrets/fcm.json "));
+
+        assert_eq!(
+            Config::from_lookup(lookup(&pairs))
+                .unwrap()
+                .fcm_credentials_file
+                .as_deref(),
+            Some("/run/secrets/fcm.json")
+        );
     }
 
     #[test]

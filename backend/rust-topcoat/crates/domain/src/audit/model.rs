@@ -64,10 +64,18 @@ pub enum AuditAction {
     MediaUploaded,
     MediaUpdated,
     MediaDeleted,
+    PushCreated,
+    PushUpdated,
+    PushDeleted,
+    PushTested,
+    PushSent,
+    PushScheduled,
+    PushUnscheduled,
+    PushStopped,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 55] = [
+    pub const ALL: [Self; 63] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -123,6 +131,14 @@ impl AuditAction {
         Self::MediaUploaded,
         Self::MediaUpdated,
         Self::MediaDeleted,
+        Self::PushCreated,
+        Self::PushUpdated,
+        Self::PushDeleted,
+        Self::PushTested,
+        Self::PushSent,
+        Self::PushScheduled,
+        Self::PushUnscheduled,
+        Self::PushStopped,
     ];
 
     /// The value stored in the database and used in filters.
@@ -184,6 +200,14 @@ impl AuditAction {
             Self::MediaUploaded => "media.uploaded",
             Self::MediaUpdated => "media.updated",
             Self::MediaDeleted => "media.deleted",
+            Self::PushCreated => "push.created",
+            Self::PushUpdated => "push.updated",
+            Self::PushDeleted => "push.deleted",
+            Self::PushTested => "push.tested",
+            Self::PushSent => "push.sent",
+            Self::PushScheduled => "push.scheduled",
+            Self::PushUnscheduled => "push.unscheduled",
+            Self::PushStopped => "push.stopped",
         }
     }
 
@@ -245,6 +269,14 @@ impl AuditAction {
             Self::MediaUploaded => "Uploaded an image",
             Self::MediaUpdated => "Changed an image",
             Self::MediaDeleted => "Deleted an image",
+            Self::PushCreated => "Wrote a push",
+            Self::PushUpdated => "Changed a push",
+            Self::PushDeleted => "Deleted a push draft",
+            Self::PushTested => "Sent a test push",
+            Self::PushSent => "Sent a push",
+            Self::PushScheduled => "Scheduled a push",
+            Self::PushUnscheduled => "Unscheduled a push",
+            Self::PushStopped => "Stopped a push",
         }
     }
 }

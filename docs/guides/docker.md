@@ -86,6 +86,12 @@ The server runs migrations on start and creates the first admin from
 `SEED_ADMIN_*` when there is none. Background jobs run in the same process
 (`JOB_WORKERS`, `docs/features/jobs.md`).
 
+Push notifications need the environment's Firebase service account key.
+Mount it read-only (for example as a Compose secret at
+`/run/secrets/fcm.json`) and set `FCM_CREDENTIALS_FILE` to that path; never
+bake it into the image or commit it. Without it, UAT only logs pushes and
+PROD refuses to send (`docs/features/push.md`).
+
 ## Troubleshooting
 
 - **Port already in use:** another PostgreSQL (5432) or the preview (3000) is

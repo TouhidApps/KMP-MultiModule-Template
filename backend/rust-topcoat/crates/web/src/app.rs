@@ -9,6 +9,7 @@
 //! ├── api/v1/notices.rs      GET  /api/v1/notices         live notices for the app
 //! ├── api/v1/banners.rs      GET  /api/v1/banners         live banners for the app
 //! │   └── banner_id.rs        POST /api/v1/banners/{banner_id}/clicks
+//! ├── api/v1/push/events.rs  POST /api/v1/push/events     pushes received and opened
 //! ├── auth/login.rs           GET  /auth/login, POST /auth/login     password sign-in
 //! ├── auth/email_code.rs      GET  /auth/email-code, POST ./send, ./verify   code by email
 //! ├── auth/forgot_password.rs GET  /auth/forgot-password, POST       emails a reset link
@@ -49,6 +50,10 @@
 //!     │   ├── rows.rs         GET  /admin/media/rows        htmx fragment
 //!     │   ├── picker.rs       GET  /admin/media/picker, ./pick   image field picker
 //!     │   └── media_id.rs     GET  /admin/media/{media_id}, POST ./save, ./delete
+//!     ├── push.rs             GET  /admin/push?status=, POST ./preview, ./audience
+//!     │   ├── rows.rs         GET  /admin/push/rows         htmx fragment
+//!     │   ├── new.rs          GET  /admin/push/new, POST    a draft
+//!     │   └── push_id.rs      GET  /admin/push/{push_id}, POST ./save, ./test, ./send, ./unschedule, ./stop, ./duplicate, ./delete
 //!     ├── legal.rs            GET  /admin/legal, POST ./drafts, ./preview
 //!     │   └── version_id.rs   GET  /admin/legal/{version_id}, POST ./save, ./publish, ./delete
 //!     ├── audit_logs.rs       GET  /admin/audit-logs

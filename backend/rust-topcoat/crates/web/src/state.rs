@@ -27,6 +27,7 @@ use app_domain::{
     media::MediaService,
     notices::NoticesService,
     pages::PagesService,
+    push::PushService,
     registry::{feature_catalog, job_catalog, permission_catalog, settings_catalog},
     settings::SettingsService,
     users::{
@@ -36,6 +37,7 @@ use app_domain::{
 };
 use app_infrastructure::{
     db::{self, Pool},
+    fcm,
     id_tokens::JwksIdTokenVerifier,
     mail,
     password::Argon2Hasher,
@@ -44,8 +46,8 @@ use app_infrastructure::{
         PgAppTokenRepository, PgAuditRepository, PgBannerRepository, PgDeviceRepository,
         PgFaqRepository, PgFeatureRepository, PgFileRepository, PgJobRepository, PgLegalRepository,
         PgMediaRepository, PgMediaUsage, PgNoticeRepository, PgOneTimeTokenRepository,
-        PgPageRepository, PgRoleRepository, PgSessionRepository, PgSettingsRepository,
-        PgSignInHistoryRepository, PgTwoFactorRepository, PgUserRepository,
+        PgPageRepository, PgPushRepository, PgRoleRepository, PgSessionRepository,
+        PgSettingsRepository, PgSignInHistoryRepository, PgTwoFactorRepository, PgUserRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -91,6 +93,7 @@ pub struct AppState {
     pub notices: Arc<NoticesService>,
     pub banners: Arc<BannersService>,
     pub media: Arc<MediaService>,
+    pub push: Arc<PushService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -111,6 +114,7 @@ pub struct Features {
     pub notices: Arc<NoticesService>,
     pub banners: Arc<BannersService>,
     pub media: Arc<MediaService>,
+    pub push: Arc<PushService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
@@ -215,6 +219,7 @@ impl AppState {
             notices: features.notices,
             banners: features.banners,
             media: features.media,
+            push: features.push,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -254,6 +259,21 @@ impl AppState {
             clock.clone(),
         ));
         let content = ContentServices::postgres(pool, &audit, &clock, &config.site.locales, &files);
+        let jobs = Arc::new(JobsService::new(
+            Arc::new(PgJobRepository::new(pool.clone())),
+            audit.clone(),
+            Arc::new(job_catalog()),
+            clock.clone(),
+        ));
+        let push = Arc::new(PushService::new(
+            Arc::new(PgPushRepository::new(pool.clone())),
+            fcm::sender(config.env, config.fcm_credentials_file.as_deref())?,
+            jobs.clone(),
+            audit.clone(),
+            clock.clone(),
+            config.site.locales.clone(),
+            &config.site.base_url,
+        ));
         let features = Features {
             users: Arc::new(UsersService::new(
                 Arc::new(PgUserRepository::new(pool.clone())),
@@ -296,13 +316,9 @@ impl AppState {
             notices: content.notices,
             banners: content.banners,
             media: content.media,
+            push,
             files,
-            jobs: Arc::new(JobsService::new(
-                Arc::new(PgJobRepository::new(pool.clone())),
-                audit,
-                Arc::new(job_catalog()),
-                clock,
-            )),
+            jobs,
             two_factor: Arc::new(PgTwoFactorRepository::new(pool.clone())),
             health: Arc::new(pool.clone()),
         };

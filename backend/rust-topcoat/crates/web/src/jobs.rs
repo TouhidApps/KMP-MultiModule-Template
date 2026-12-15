@@ -20,6 +20,7 @@ use app_domain::{
         JOB_TIMEOUT_SECONDS, JobFailure, JobHandlers, JobRepository, JobRunner, Scheduler,
         builtin::{CLEANUP, CleanupJobs, CleanupSessions, SESSIONS_CLEANUP},
     },
+    push::{PushService, SEND_JOB, SendPushJob},
     users::account::{
         AppCodeRepository, AppTokenRepository, CleanupAppTokens, SignInHistoryRepository,
         TOKENS_CLEANUP,
@@ -43,6 +44,7 @@ pub struct HandlerDeps {
     pub app_tokens: Arc<dyn AppTokenRepository>,
     pub app_codes: Arc<dyn AppCodeRepository>,
     pub sign_ins: Arc<dyn SignInHistoryRepository>,
+    pub push: Arc<PushService>,
     pub clock: Arc<dyn Clock>,
 }
 
@@ -74,11 +76,15 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
                 clock: deps.clock,
             }),
         )
+        .with(SEND_JOB.kind, Arc::new(SendPushJob(deps.push)))
 }
 
 /// The runner and scheduler on PostgreSQL, for `main`.
 #[must_use]
-pub fn postgres(pool: &app_infrastructure::db::Pool) -> (Arc<JobRunner>, Arc<Scheduler>) {
+pub fn postgres(
+    pool: &app_infrastructure::db::Pool,
+    push: Arc<PushService>,
+) -> (Arc<JobRunner>, Arc<Scheduler>) {
     use app_infrastructure::postgres::{
         PgAppCodeRepository, PgAppTokenRepository, PgJobRepository, PgOneTimeTokenRepository,
         PgSessionRepository, PgSignInHistoryRepository,
@@ -93,6 +99,7 @@ pub fn postgres(pool: &app_infrastructure::db::Pool) -> (Arc<JobRunner>, Arc<Sch
         app_tokens: Arc::new(PgAppTokenRepository::new(pool.clone())),
         app_codes: Arc::new(PgAppCodeRepository::new(pool.clone())),
         sign_ins: Arc::new(PgSignInHistoryRepository::new(pool.clone())),
+        push,
         clock: clock.clone(),
     });
     (
@@ -188,6 +195,7 @@ mod tests {
             app_tokens: fakes.app_tokens.clone(),
             app_codes: fakes.app_codes.clone(),
             sign_ins: fakes.sign_ins.clone(),
+            push: std::sync::Arc::new(fakes.push_service()),
             clock: fakes.clock(),
         });
 

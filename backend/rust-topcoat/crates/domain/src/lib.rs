@@ -24,6 +24,7 @@ pub mod legal;
 pub mod media;
 pub mod notices;
 pub mod pages;
+pub mod push;
 pub mod registry;
 pub mod settings;
 pub mod shared;
