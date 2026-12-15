@@ -1,5 +1,6 @@
 pub mod app;
 pub mod auth;
+pub mod banners;
 pub mod devices;
 pub mod faqs;
 pub mod legal;

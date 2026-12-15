@@ -6,6 +6,7 @@ use app_core::{
     clock::{Clock, SystemClock},
     config::{AppEnv, Config, SiteConfig},
     error::AppResult,
+    locale::Locales,
 };
 use app_domain::{
     access::RolesService,
@@ -16,6 +17,7 @@ use app_domain::{
         AuthDeps, AuthService, EmailCodeService, PasswordResetService, ProfileService,
         RegistrationService, TwoFactorRepository, TwoFactorService,
     },
+    banners::BannersService,
     devices::DevicesService,
     faqs::FaqsService,
     features::FeatureSwitchService,
@@ -38,8 +40,8 @@ use app_infrastructure::{
     password::Argon2Hasher,
     postgres::{
         PgAccountRepository, PgAdminRepository, PgAppCodeRepository, PgAppStatusRepository,
-        PgAppTokenRepository, PgAuditRepository, PgDeviceRepository, PgFaqRepository,
-        PgFeatureRepository, PgFileRepository, PgJobRepository, PgLegalRepository,
+        PgAppTokenRepository, PgAuditRepository, PgBannerRepository, PgDeviceRepository,
+        PgFaqRepository, PgFeatureRepository, PgFileRepository, PgJobRepository, PgLegalRepository,
         PgNoticeRepository, PgOneTimeTokenRepository, PgPageRepository, PgRoleRepository,
         PgSessionRepository, PgSettingsRepository, PgSignInHistoryRepository,
         PgTwoFactorRepository, PgUserRepository,
@@ -86,6 +88,7 @@ pub struct AppState {
     pub legal: Arc<LegalService>,
     pub faqs: Arc<FaqsService>,
     pub notices: Arc<NoticesService>,
+    pub banners: Arc<BannersService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -104,11 +107,65 @@ pub struct Features {
     pub legal: Arc<LegalService>,
     pub faqs: Arc<FaqsService>,
     pub notices: Arc<NoticesService>,
+    pub banners: Arc<BannersService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
     pub two_factor: Arc<dyn TwoFactorRepository>,
     pub health: Arc<dyn HealthCheck>,
+}
+
+/// The services of the content modules (pages, legal, FAQs, notices,
+/// banners): each one a PostgreSQL repository, the audit log, the clock and
+/// the languages.
+struct ContentServices {
+    pages: Arc<PagesService>,
+    legal: Arc<LegalService>,
+    faqs: Arc<FaqsService>,
+    notices: Arc<NoticesService>,
+    banners: Arc<BannersService>,
+}
+
+impl ContentServices {
+    fn postgres(
+        pool: &Pool,
+        audit: &Arc<AuditService>,
+        clock: &Arc<dyn Clock>,
+        locales: &Locales,
+    ) -> Self {
+        Self {
+            pages: Arc::new(PagesService::new(
+                Arc::new(PgPageRepository::new(pool.clone())),
+                audit.clone(),
+                clock.clone(),
+                locales.clone(),
+            )),
+            legal: Arc::new(LegalService::new(
+                Arc::new(PgLegalRepository::new(pool.clone())),
+                audit.clone(),
+                clock.clone(),
+                locales.clone(),
+            )),
+            faqs: Arc::new(FaqsService::new(
+                Arc::new(PgFaqRepository::new(pool.clone())),
+                audit.clone(),
+                clock.clone(),
+                locales.clone(),
+            )),
+            notices: Arc::new(NoticesService::new(
+                Arc::new(PgNoticeRepository::new(pool.clone())),
+                audit.clone(),
+                clock.clone(),
+                locales.clone(),
+            )),
+            banners: Arc::new(BannersService::new(
+                Arc::new(PgBannerRepository::new(pool.clone())),
+                audit.clone(),
+                clock.clone(),
+                locales.clone(),
+            )),
+        }
+    }
 }
 
 impl AppState {
@@ -141,6 +198,7 @@ impl AppState {
             legal: features.legal,
             faqs: features.faqs,
             notices: features.notices,
+            banners: features.banners,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -173,6 +231,7 @@ impl AppState {
             Arc::new(feature_catalog()),
             clock.clone(),
         ));
+        let content = ContentServices::postgres(pool, &audit, &clock, &config.site.locales);
         let features = Features {
             users: Arc::new(UsersService::new(
                 Arc::new(PgUserRepository::new(pool.clone())),
@@ -209,30 +268,11 @@ impl AppState {
                 config.site.locales.clone(),
             )),
             features: switches,
-            pages: Arc::new(PagesService::new(
-                Arc::new(PgPageRepository::new(pool.clone())),
-                audit.clone(),
-                clock.clone(),
-                config.site.locales.clone(),
-            )),
-            legal: Arc::new(LegalService::new(
-                Arc::new(PgLegalRepository::new(pool.clone())),
-                audit.clone(),
-                clock.clone(),
-                config.site.locales.clone(),
-            )),
-            faqs: Arc::new(FaqsService::new(
-                Arc::new(PgFaqRepository::new(pool.clone())),
-                audit.clone(),
-                clock.clone(),
-                config.site.locales.clone(),
-            )),
-            notices: Arc::new(NoticesService::new(
-                Arc::new(PgNoticeRepository::new(pool.clone())),
-                audit.clone(),
-                clock.clone(),
-                config.site.locales.clone(),
-            )),
+            pages: content.pages,
+            legal: content.legal,
+            faqs: content.faqs,
+            notices: content.notices,
+            banners: content.banners,
             files: Arc::new(FilesService::new(
                 Arc::new(ObjectFileStorage::from_config(&config.files.storage)?),
                 Arc::new(PgFileRepository::new(pool.clone())),

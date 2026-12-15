@@ -1,10 +1,26 @@
 //! PostgreSQL repositories. Queries are checked at runtime (`sqlx::query_as`),
 //! so building the project never needs a live database.
 
+/// SQL for "this row has status `$1` as of `$2`" (`hidden`, `scheduled`,
+/// `live`, `ended`; `NULL`: any), for tables with `active`, `starts_at` and
+/// `ends_at`. Matches `app_domain::shared::ScheduleStatus::of`.
+macro_rules! schedule_status_matches {
+    () => {
+        "(CASE $1::text
+            WHEN 'hidden' THEN NOT active
+            WHEN 'scheduled' THEN active AND starts_at > $2
+            WHEN 'live' THEN active AND starts_at <= $2 AND (ends_at IS NULL OR ends_at > $2)
+            WHEN 'ended' THEN active AND ends_at <= $2
+            ELSE TRUE
+          END)"
+    };
+}
+
 mod accounts;
 mod admins;
 mod app_status;
 mod audit;
+mod banners;
 mod devices;
 mod faqs;
 mod features;
@@ -26,6 +42,7 @@ pub use accounts::{
 pub use admins::PgAdminRepository;
 pub use app_status::PgAppStatusRepository;
 pub use audit::PgAuditRepository;
+pub use banners::PgBannerRepository;
 pub use devices::PgDeviceRepository;
 pub use faqs::PgFaqRepository;
 pub use features::PgFeatureRepository;

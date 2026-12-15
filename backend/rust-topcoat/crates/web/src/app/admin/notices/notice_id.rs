@@ -15,12 +15,12 @@ use topcoat::{
 };
 use uuid::Uuid;
 
-use super::{FormNotice, NoticeValues, form_outcome, index, notice_form, shows, status_tone};
+use super::{NoticeValues, index, notice_form, shows};
 use crate::{
     auth::{can, signed_in},
     http::{ResultExt, fragment, navigate, to_http},
     state::state,
-    ui::{badge, notice_card, page_header},
+    ui::{FormNotice, badge, form_outcome, notice_card, page_header, schedule_tone},
 };
 
 module_param!(pub notice_id: Uuid else not_found);
@@ -47,7 +47,7 @@ pub async fn edit(cx: &Cx) -> Result<impl View> {
         <section class="mb-6 flex flex-wrap items-start gap-6">
             notice_card(severity: notice.severity, title: title.as_str(), body: body.as_str(), image_url: notice.image_url.as_deref(), lang: default.as_str())
             <div class="space-y-3">
-                <p>badge(label: status.label(), tone: status_tone(status))</p>
+                <p>badge(label: status.label(), tone: schedule_tone(status))</p>
                 if can_manage && status == NoticeStatus::Live {
                     end_now(notice: &notice)
                 }

@@ -55,6 +55,7 @@ async fn main() {
     seed_legal(&fakes).await;
     seed_faqs(&fakes).await;
     seed_notices(&fakes).await;
+    seed_banners(&fakes).await;
 
     let mut deps = fakes.auth_deps();
     deps.mailer = Arc::new(LogMailer);
@@ -67,6 +68,7 @@ async fn main() {
         legal: Arc::new(fakes.legal_service()),
         faqs: Arc::new(fakes.faqs_service()),
         notices: Arc::new(fakes.notices_service()),
+        banners: Arc::new(fakes.banners_service()),
         files: Arc::new(fakes.files_service()),
         jobs: Arc::new(fakes.jobs_service()),
         two_factor: fakes.two_factor.clone(),
@@ -490,4 +492,140 @@ async fn seed_notices(fakes: &InMemory) {
         };
         fakes.notices.insert(&notice).await.expect("in-memory");
     }
+}
+
+/// Banners in each placement and state. The images are placeholders from
+/// placehold.co, so they show only when the browser is online.
+async fn seed_banners(fakes: &InMemory) {
+    use app_core::locale::Localized;
+    use app_domain::banners::{Banner, BannerLink, BannerRepository};
+    use chrono::Duration;
+
+    let now = fakes.clock.now();
+    let rows = preview_banner_rows();
+    for (
+        index,
+        (title, title_bn, placement, priority, link, platforms, starts, ends, active, clicks),
+    ) in rows.into_iter().enumerate()
+    {
+        let created = now - Duration::hours(i64::try_from(index).unwrap_or(0) * 24);
+        let image = |lang: &str| {
+            format!(
+                "https://placehold.co/1200x500/4f46e5/ffffff/png?text={}",
+                title
+                    .chars()
+                    .map(|c| if c.is_ascii_alphanumeric() { c } else { '+' })
+                    .collect::<String>()
+                    + if lang == "bn" { "+bn" } else { "" }
+            )
+        };
+        let image_bn = if title_bn.is_empty() {
+            String::new()
+        } else {
+            image("bn")
+        };
+        let banner = Banner {
+            id: uuid::Uuid::now_v7(),
+            title: Localized::new().with("en", title).with("bn", title_bn),
+            image_url: Localized::new()
+                .with("en", &image("en"))
+                .with("bn", &image_bn),
+            link: link.map(|link| BannerLink::parse(link).expect("seed link")),
+            placement,
+            priority,
+            platforms,
+            starts_at: now + Duration::hours(starts),
+            ends_at: ends.map(|hours| now + Duration::hours(hours)),
+            active,
+            clicks,
+            revision: 1,
+            created_at: created,
+            updated_at: created,
+            updated_by: None,
+        };
+        fakes.banners.insert(&banner).await.expect("in-memory");
+    }
+}
+
+/// Alt text (en, bn), placement, priority, link, platforms, start and end
+/// in hours from now, shown, clicks.
+type PreviewBannerRow = (
+    &'static str,
+    &'static str,
+    app_domain::banners::Placement,
+    u8,
+    Option<&'static str>,
+    Vec<app_domain::app_status::Platform>,
+    i64,
+    Option<i64>,
+    bool,
+    u64,
+);
+
+/// The preview's banners: live, scheduled and ended, in every placement.
+fn preview_banner_rows() -> Vec<PreviewBannerRow> {
+    use app_domain::{app_status::Platform, banners::Placement};
+
+    vec![
+        (
+            "Pro plan: 20% off",
+            "প্রো প্ল্যানে ২০% ছাড়",
+            Placement::HomeTop,
+            80,
+            Some("app:plans/pro"),
+            vec![],
+            -24,
+            Some(72),
+            true,
+            128,
+        ),
+        (
+            "Invite friends",
+            "",
+            Placement::HomeTop,
+            40,
+            Some("https://example.com/invite"),
+            vec![],
+            -72,
+            None,
+            true,
+            42,
+        ),
+        (
+            "Rate us on the App Store",
+            "",
+            Placement::More,
+            10,
+            None,
+            vec![Platform::Ios],
+            -10,
+            None,
+            true,
+            7,
+        ),
+        (
+            "Eid offer",
+            "",
+            Placement::HomeFeed,
+            60,
+            Some("app:offers/eid"),
+            vec![],
+            48,
+            Some(120),
+            true,
+            0,
+        ),
+        (
+            "New year sale",
+            "",
+            Placement::HomeTop,
+            90,
+            None,
+            vec![],
+            -400,
+            Some(-200),
+            true,
+            311,
+        ),
+    ]
 }

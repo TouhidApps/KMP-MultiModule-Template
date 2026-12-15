@@ -1452,3 +1452,123 @@ async fn notices_filter_by_status_page_and_check_revisions(pool: PgPool) {
     assert!(notices.delete(live.id).await.unwrap());
     assert_eq!(notices.get(live.id).await.unwrap(), None);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn banners_filter_count_clicks_and_check_revisions(pool: PgPool) {
+    use app_core::{locale::Localized, pagination::PageRequest};
+    use app_domain::{
+        app_status::Platform,
+        banners::{Banner, BannerFilter, BannerLink, BannerRepository, BannerStatus, Placement},
+    };
+    use app_infrastructure::postgres::PgBannerRepository;
+    use chrono::Duration;
+
+    let banners = PgBannerRepository::new(pool.clone());
+    let at = now();
+    let banner =
+        |title: &str, placement, starts: i64, ends: Option<i64>, active: bool, created: i64| {
+            Banner {
+                id: Uuid::now_v7(),
+                title: Localized::new().with("en", title).with("bn", "অফার"),
+                image_url: Localized::new().with("en", "https://cdn.example.com/en.png"),
+                link: Some(BannerLink::Screen("plans/pro".into())),
+                placement,
+                priority: 70,
+                platforms: vec![Platform::Ios],
+                starts_at: at + Duration::hours(starts),
+                ends_at: ends.map(|hours| at + Duration::hours(hours)),
+                active,
+                clicks: 0,
+                revision: 1,
+                created_at: at + Duration::seconds(created),
+                updated_at: at,
+                updated_by: None,
+            }
+        };
+    let live = banner("Live top", Placement::HomeTop, -1, Some(1), true, 4);
+    for row in [
+        live.clone(),
+        banner("Live more", Placement::More, -1, None, true, 3),
+        banner("Ended top", Placement::HomeTop, -2, Some(-1), true, 2),
+        banner("Hidden", Placement::HomeFeed, -1, None, false, 1),
+    ] {
+        banners.insert(&row).await.unwrap();
+    }
+    let titles = |rows: &[Banner]| -> Vec<String> {
+        rows.iter()
+            .map(|b| b.title.exact("en").unwrap().to_owned())
+            .collect()
+    };
+    let list = |status, placement| {
+        let banners = &banners;
+        async move {
+            banners
+                .list(
+                    &BannerFilter { status, placement },
+                    at,
+                    &PageRequest::default(),
+                )
+                .await
+                .unwrap()
+                .items
+        }
+    };
+
+    let top = list(None, Some(Placement::HomeTop)).await;
+    let live_rows = list(Some(BannerStatus::Live), None).await;
+    let shown = banners.live(at).await.unwrap();
+    assert!(banners.add_click(live.id, at).await.unwrap());
+    assert!(banners.add_click(live.id, at).await.unwrap());
+    let ended_id = top[1].id;
+    let ended_click = banners.add_click(ended_id, at).await.unwrap();
+    let saved = banners
+        .update(&Banner {
+            priority: 5,
+            clicks: 0,
+            revision: 2,
+            ..live.clone()
+        })
+        .await
+        .unwrap();
+    let stale = banners
+        .update(&Banner {
+            revision: 2,
+            ..live.clone()
+        })
+        .await
+        .unwrap();
+    let after = banners.get(live.id).await.unwrap().unwrap();
+    let bad_link = banners
+        .insert(&Banner {
+            link: None,
+            ..banner("x", Placement::More, 0, None, true, 9)
+        })
+        .await;
+    let raw_bad_link = sqlx::query("UPDATE banners SET link = 'javascript:x' WHERE id = $1")
+        .bind(live.id)
+        .execute(&pool)
+        .await;
+
+    assert_eq!(titles(&top), ["Live top", "Ended top"]);
+    assert_eq!(titles(&live_rows), ["Live top", "Live more"]);
+    assert_eq!(shown.len(), 2);
+    assert_eq!(
+        shown[0], live,
+        "languages, link, platforms and dates round-trip"
+    );
+    assert!(!ended_click, "an ended banner counts no clicks");
+    assert!(saved);
+    assert!(!stale);
+    assert_eq!(
+        (after.priority, after.clicks),
+        (5, 2),
+        "a save never resets clicks"
+    );
+    assert!(bad_link.is_ok(), "no link is fine");
+    assert!(
+        raw_bad_link.is_err(),
+        "the table refuses other link schemes"
+    );
+    assert!(banners.delete(live.id).await.unwrap());
+}

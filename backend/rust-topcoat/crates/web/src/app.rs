@@ -7,6 +7,8 @@
 //! ├── files/key.rs            GET  /files/{*key}           uploaded files (signed URL when private)
 //! ├── api/v1/app/status.rs    GET  /api/v1/app/status      JSON for the KMP app
 //! ├── api/v1/notices.rs      GET  /api/v1/notices         live notices for the app
+//! ├── api/v1/banners.rs      GET  /api/v1/banners         live banners for the app
+//! │   └── banner_id.rs        POST /api/v1/banners/{banner_id}/clicks
 //! ├── auth/login.rs           GET  /auth/login, POST /auth/login     password sign-in
 //! ├── auth/email_code.rs      GET  /auth/email-code, POST ./send, ./verify   code by email
 //! ├── auth/forgot_password.rs GET  /auth/forgot-password, POST       emails a reset link
@@ -39,6 +41,10 @@
 //!     │   ├── rows.rs         GET  /admin/notices/rows      htmx fragment
 //!     │   ├── new.rs          GET  /admin/notices/new, POST
 //!     │   └── notice_id.rs    GET  /admin/notices/{notice_id}, POST ./save, ./end, ./delete
+//!     ├── banners.rs          GET  /admin/banners?status=&placement=, POST ./preview
+//!     │   ├── rows.rs         GET  /admin/banners/rows      htmx fragment
+//!     │   ├── new.rs          GET  /admin/banners/new, POST
+//!     │   └── banner_id.rs    GET  /admin/banners/{banner_id}, POST ./save, ./end, ./delete
 //!     ├── legal.rs            GET  /admin/legal, POST ./drafts, ./preview
 //!     │   └── version_id.rs   GET  /admin/legal/{version_id}, POST ./save, ./publish, ./delete
 //!     ├── audit_logs.rs       GET  /admin/audit-logs

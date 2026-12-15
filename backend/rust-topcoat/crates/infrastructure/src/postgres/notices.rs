@@ -103,13 +103,9 @@ impl NoticeRepository for PgNoticeRepository {
             "SELECT ",
             notice_columns!(),
             " FROM notices
-             WHERE (CASE $1::text
-                     WHEN 'hidden' THEN NOT active
-                     WHEN 'scheduled' THEN active AND starts_at > $2
-                     WHEN 'live' THEN active AND starts_at <= $2 AND (ends_at IS NULL OR ends_at > $2)
-                     WHEN 'ended' THEN active AND ends_at <= $2
-                     ELSE TRUE
-                   END)
+             WHERE ",
+            schedule_status_matches!(),
+            "
                AND ($3::timestamptz IS NULL OR (created_at, id) < ($3, $4))
              ORDER BY created_at DESC, id DESC
              LIMIT $5"

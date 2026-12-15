@@ -14,6 +14,7 @@ pub mod admins;
 pub mod app_status;
 pub mod audit;
 pub mod auth;
+pub mod banners;
 pub mod devices;
 pub mod faqs;
 pub mod features;

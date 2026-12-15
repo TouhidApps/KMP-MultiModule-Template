@@ -28,6 +28,7 @@ use crate::{
         EmailCodeService, OneTimeToken, OneTimeTokenRepository, PasswordHasher,
         PasswordResetService, RegistrationService, SessionKey, SessionRepository, TokenPurpose,
     },
+    banners::{Banner, BannerFilter, BannerRepository, BannerStatus, BannersService},
     devices::{Device, DeviceCheckIn, DeviceFilter, DeviceRepository, DeviceStats, DevicesService},
     faqs::{self, FaqRepository, FaqsService},
     features::{FeatureRepository, FeatureRule, FeatureSwitchService, StoredFeature},
@@ -73,6 +74,7 @@ pub struct InMemory {
     pub pages: Arc<InMemoryPages>,
     pub faqs: Arc<InMemoryFaqs>,
     pub notices: Arc<InMemoryNotices>,
+    pub banners: Arc<InMemoryBanners>,
     pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
     /// admin's change applies to sign-up at once.
@@ -131,6 +133,7 @@ impl InMemory {
             pages: Arc::default(),
             faqs: Arc::default(),
             notices: Arc::default(),
+            banners: Arc::default(),
             legal: Arc::default(),
             shared_features: OnceLock::new(),
             storage: Arc::default(),
@@ -308,6 +311,16 @@ impl InMemory {
     pub fn faqs_service(&self) -> FaqsService {
         FaqsService::new(
             self.faqs.clone(),
+            Arc::new(self.audit_service()),
+            self.clock(),
+            self.site.locales.clone(),
+        )
+    }
+
+    #[must_use]
+    pub fn banners_service(&self) -> BannersService {
+        BannersService::new(
+            self.banners.clone(),
             Arc::new(self.audit_service()),
             self.clock(),
             self.site.locales.clone(),
@@ -1230,6 +1243,101 @@ impl FaqRepository for InMemoryFaqs {
         }
         rows.extend_from_slice(faqs);
         Ok(())
+    }
+}
+
+/// Banners, like the SQL table (filters as of `now`, revision check,
+/// clicks kept apart from saves).
+#[derive(Debug, Default)]
+pub struct InMemoryBanners(Mutex<Vec<Banner>>);
+
+#[async_trait]
+impl BannerRepository for InMemoryBanners {
+    async fn list(
+        &self,
+        filter: &BannerFilter,
+        now: DateTime<Utc>,
+        page: &PageRequest,
+    ) -> AppResult<Page<Banner>> {
+        let rows: Vec<Banner> = self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|banner| {
+                filter
+                    .status
+                    .is_none_or(|status| banner.status(now) == status)
+            })
+            .filter(|banner| {
+                filter
+                    .placement
+                    .is_none_or(|placement| banner.placement == placement)
+            })
+            .cloned()
+            .collect();
+        Ok(paginate(rows, page))
+    }
+
+    async fn live(&self, now: DateTime<Utc>) -> AppResult<Vec<Banner>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|banner| banner.status(now) == BannerStatus::Live)
+            .cloned()
+            .collect())
+    }
+
+    async fn get(&self, id: Uuid) -> AppResult<Option<Banner>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|banner| banner.id == id)
+            .cloned())
+    }
+
+    async fn insert(&self, banner: &Banner) -> AppResult<()> {
+        self.0.lock().expect("lock").push(banner.clone());
+        Ok(())
+    }
+
+    async fn update(&self, banner: &Banner) -> AppResult<bool> {
+        let mut rows = self.0.lock().expect("lock");
+        let Some(row) = rows
+            .iter_mut()
+            .find(|row| row.id == banner.id && row.revision + 1 == banner.revision)
+        else {
+            return Ok(false);
+        };
+        let clicks = row.clicks;
+        *row = Banner {
+            clicks,
+            ..banner.clone()
+        };
+        Ok(true)
+    }
+
+    async fn delete(&self, id: Uuid) -> AppResult<bool> {
+        let mut rows = self.0.lock().expect("lock");
+        let before = rows.len();
+        rows.retain(|row| row.id != id);
+        Ok(rows.len() < before)
+    }
+
+    async fn add_click(&self, id: Uuid, now: DateTime<Utc>) -> AppResult<bool> {
+        let mut rows = self.0.lock().expect("lock");
+        let Some(row) = rows
+            .iter_mut()
+            .find(|row| row.id == id && row.status(now) == BannerStatus::Live)
+        else {
+            return Ok(false);
+        };
+        row.clicks += 1;
+        Ok(true)
     }
 }
 

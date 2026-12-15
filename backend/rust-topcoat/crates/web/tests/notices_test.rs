@@ -123,11 +123,7 @@ async fn an_admin_creates_previews_edits_ends_and_deletes() {
         .post_form(&format!("{url}/delete"), "", Some(&cookie), true)
         .await;
 
-    assert!(
-        refused
-            .body
-            .contains("Use an https:// address of an image.")
-    );
+    assert!(refused.body.contains("Use an https:// address."));
     assert!(
         refused
             .body

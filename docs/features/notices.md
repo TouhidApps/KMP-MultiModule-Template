@@ -138,6 +138,7 @@ KMP side, not built yet (roadmap phase 7):
 | Admin | `crates/web/src/app/admin/notices.rs`, `notices/rows.rs`, `notices/new.rs`, `notices/notice_id.rs` |
 | The card (admin preview) | `crates/web/src/ui/notice_view.rs` |
 | Date-and-time inputs (UTC) | `crates/web/src/http/datetime_local.rs` |
+| Shared with banners: statuses, dates, platforms, `https://` check | `crates/domain/src/shared/schedule.rs`, `crates/web/src/ui/schedule.rs`, `crates/web/src/ui/form_feedback.rs` |
 | API | `crates/web/src/app/api/v1/notices.rs` |
 
 ## Tests

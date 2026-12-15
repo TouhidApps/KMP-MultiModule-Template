@@ -10,12 +10,12 @@ use topcoat::{
     view::{View, view},
 };
 
-use super::{FormNotice, NoticeValues, form_outcome, notice_form, notice_id};
+use super::{NoticeValues, notice_form, notice_id};
 use crate::{
     auth::signed_in,
     http::{fragment, navigate},
     state::state,
-    ui::page_header,
+    ui::{FormNotice, form_outcome, page_header},
 };
 
 crate::auth::permission_layer!(MANAGE);

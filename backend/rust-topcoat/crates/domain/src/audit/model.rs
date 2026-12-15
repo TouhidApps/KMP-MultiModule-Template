@@ -57,10 +57,14 @@ pub enum AuditAction {
     NoticeUpdated,
     NoticeEnded,
     NoticeDeleted,
+    BannerCreated,
+    BannerUpdated,
+    BannerEnded,
+    BannerDeleted,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 52] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -109,6 +113,10 @@ impl AuditAction {
         Self::NoticeUpdated,
         Self::NoticeEnded,
         Self::NoticeDeleted,
+        Self::BannerCreated,
+        Self::BannerUpdated,
+        Self::BannerEnded,
+        Self::BannerDeleted,
     ];
 
     /// The value stored in the database and used in filters.
@@ -163,6 +171,10 @@ impl AuditAction {
             Self::NoticeUpdated => "notice.updated",
             Self::NoticeEnded => "notice.ended",
             Self::NoticeDeleted => "notice.deleted",
+            Self::BannerCreated => "banner.created",
+            Self::BannerUpdated => "banner.updated",
+            Self::BannerEnded => "banner.ended",
+            Self::BannerDeleted => "banner.deleted",
         }
     }
 
@@ -217,6 +229,10 @@ impl AuditAction {
             Self::NoticeUpdated => "Changed a notice",
             Self::NoticeEnded => "Ended a notice",
             Self::NoticeDeleted => "Deleted a notice",
+            Self::BannerCreated => "Created a banner",
+            Self::BannerUpdated => "Changed a banner",
+            Self::BannerEnded => "Ended a banner",
+            Self::BannerDeleted => "Deleted a banner",
         }
     }
 }

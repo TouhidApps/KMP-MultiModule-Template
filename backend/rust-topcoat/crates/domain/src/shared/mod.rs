@@ -6,6 +6,7 @@ mod email;
 mod localized_input;
 mod mail;
 mod markdown;
+mod schedule;
 mod secrets;
 
 pub use actor::{Actor, Permission, PermissionGroup, PermissionInfo, PermissionSet};
@@ -14,4 +15,8 @@ pub use email::Email;
 pub use localized_input::check_localized;
 pub use mail::{Mailer, OutgoingEmail};
 pub use markdown::{check_markdown, is_allowed_link, markdown_options};
+pub use schedule::{
+    ScheduleStatus, check_https_url, check_schedule, is_https_url, normalize_platforms,
+    platform_names, shows_on,
+};
 pub use secrets::{SecretGenerator, hashes_match, sha256};

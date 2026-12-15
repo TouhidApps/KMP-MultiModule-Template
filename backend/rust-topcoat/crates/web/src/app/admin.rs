@@ -8,6 +8,7 @@
 pub mod admins;
 pub mod app_status;
 pub mod audit_logs;
+pub mod banners;
 pub mod devices;
 pub mod faqs;
 pub mod features;

@@ -102,6 +102,9 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/api/v1/faqs?locale=bn` | The shown FAQs in order, Markdown and safe HTML, with `ETag` ([docs](../../docs/features/faqs.md)) |
 | GET | `/api/v1/notices?platform=android&locale=bn` | Live notices, critical first, with `dismissible`, Markdown and safe HTML, `ETag` ([docs](../../docs/features/notices.md)) |
 | GET | `/admin/notices?status=`, `./new`, `./{id}`; POST `./{id}/save`, `./{id}/end`, `./{id}/delete`, `./preview` | Notices: per-language title and text, image URL, severity, platforms, start and end, end now ([docs](../../docs/features/notices.md)) |
+| GET | `/api/v1/banners?platform=android&placement=home_top&locale=bn` | Live promo banners by placement and priority, with `linkType` and `link`, `ETag` ([docs](../../docs/features/banners.md)) |
+| POST | `/api/v1/banners/{id}/clicks` | Count a tap on a live banner (`204`, or `404` when not live) ([docs](../../docs/features/banners.md)) |
+| GET | `/admin/banners?status=&placement=`, `./new`, `./{id}`; POST `./{id}/save`, `./{id}/end`, `./{id}/delete`, `./preview` | Promo banners: image and alt text per language, link, placement, priority, platforms, start and end, click count ([docs](../../docs/features/banners.md)) |
 | GET | `/admin/faqs`, `./new`, `./{id}`, `./import`, `./export`; POST `./{id}/save`, `./{id}/up`, `./{id}/down`, `./{id}/delete`, `./import/preview`, `./preview` | FAQs: per-language question and answer, order, hide, CSV or pasted-cells import with a check first, export ([docs](../../docs/features/faqs.md)) |
 | GET | `/admin/devices` | App installs, search and platform filter ([docs](../../docs/features/devices.md)) |
 | GET | `/api/v1/me`; POST `./delete-code`, `./delete` | The signed-in app user; delete account ([docs](../../docs/features/app-auth.md)) |

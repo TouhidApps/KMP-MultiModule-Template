@@ -8,11 +8,11 @@ use topcoat::{
     view::{View, component, view},
 };
 
-use super::{HEADERS, NoticesQuery, notice_id, severity_tone, shows, status_tone};
+use super::{HEADERS, NoticesQuery, notice_id, severity_tone, shows};
 use crate::{
     http::{ResultExt, fragment},
     state::state,
-    ui::{PHONE_ONLY, SECONDARY_CELL, badge, load_more_row},
+    ui::{PHONE_ONLY, SECONDARY_CELL, badge, load_more_row, schedule_tone},
 };
 
 #[route(GET)]
@@ -62,11 +62,11 @@ pub async fn notice_rows(cx: &Cx, query: &NoticesQuery) -> Result<impl View> {
                     </a>
                     <div class="mt-1.5 flex flex-wrap gap-1.5">
                         badge(label: notice.severity.label(), tone: severity_tone(notice.severity))
-                        <span class=(PHONE_ONLY)>badge(label: status.label(), tone: status_tone(status))</span>
+                        <span class=(PHONE_ONLY)>badge(label: status.label(), tone: schedule_tone(status))</span>
                     </div>
                     <p class=(format!("mt-1 text-xs text-slate-500 {PHONE_ONLY}"))>(dates.as_str()) " · " (platforms.as_str())</p>
                 </td>
-                <td class=(format!("px-4 py-3 {SECONDARY_CELL}"))>badge(label: status.label(), tone: status_tone(status))</td>
+                <td class=(format!("px-4 py-3 {SECONDARY_CELL}"))>badge(label: status.label(), tone: schedule_tone(status))</td>
                 <td class=(format!("px-4 py-3 whitespace-nowrap text-slate-600 {SECONDARY_CELL}"))>(dates.as_str())</td>
                 <td class=(format!("px-4 py-3 text-slate-600 {SECONDARY_CELL}"))>(platforms.as_str())</td>
             </tr>

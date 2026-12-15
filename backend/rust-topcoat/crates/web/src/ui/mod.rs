@@ -32,30 +32,39 @@
 //!   (`tests/motion_test.rs` checks this stays true).
 
 mod auth_layout;
+mod banner_view;
 mod components;
 mod faq_view;
 mod form;
+mod form_feedback;
 mod format;
 mod layout;
 mod legal_view;
 mod markdown;
 mod notice_view;
+mod schedule;
 mod shell;
 mod site_layout;
 mod table;
 
 pub use auth_layout::{CARD, SignInMethod, TEXT_LINK, auth_page, sign_in_tabs, welcome};
+pub use banner_view::{banner_card, banner_link_text, banner_thumb};
 pub use components::{Tone, alert, badge, empty_state, page_header, stat_card};
 pub use faq_view::{faq_list, faq_page, faq_path, faq_translations, shown_faqs};
 pub use form::{
     checkbox_field, first_error, localized_field, select_field, submit_button, text_field,
     textarea_field,
 };
+pub use form_feedback::{FormNotice, form_outcome, form_status};
 pub use format::{date_time, relative_or_never};
 pub use layout::{Seo, document};
 pub use legal_view::{legal_document, legal_or_builtin, legal_path, legal_version_path};
 pub use markdown::{PROSE, markdown_html, prose};
 pub use notice_view::notice_card;
+pub use schedule::{
+    ScheduleValues, StatusTab, pill_tabs, schedule_dates, schedule_fields, schedule_tone,
+    status_tabs_for,
+};
 pub use shell::admin_shell;
 pub use site_layout::{CTA, SECONDARY_BUTTON, article, language_tabs, site_page};
 pub use table::{Column, PHONE_ONLY, SECONDARY_CELL, data_table, load_more_row};

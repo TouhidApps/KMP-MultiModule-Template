@@ -10,7 +10,10 @@ use uuid::Uuid;
 
 use crate::{
     app_status::Platform,
-    shared::{check_localized, check_markdown},
+    shared::{
+        ScheduleStatus, check_https_url, check_localized, check_markdown, check_schedule,
+        normalize_platforms, platform_names, shows_on,
+    },
 };
 
 pub const MAX_TITLE_CHARS: usize = 120;
@@ -76,51 +79,7 @@ impl fmt::Display for Severity {
 }
 
 /// Where a notice is in its life, as of a moment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NoticeStatus {
-    /// "Shown" is off.
-    Hidden,
-    /// Shown, but `starts_at` is still ahead.
-    Scheduled,
-    Live,
-    /// `ends_at` has passed.
-    Ended,
-}
-
-impl NoticeStatus {
-    pub const ALL: [Self; 4] = [Self::Live, Self::Scheduled, Self::Ended, Self::Hidden];
-
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Hidden => "hidden",
-            Self::Scheduled => "scheduled",
-            Self::Live => "live",
-            Self::Ended => "ended",
-        }
-    }
-
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Hidden => "Hidden",
-            Self::Scheduled => "Scheduled",
-            Self::Live => "Live",
-            Self::Ended => "Ended",
-        }
-    }
-}
-
-impl FromStr for NoticeStatus {
-    type Err = AppError;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        Self::ALL
-            .into_iter()
-            .find(|status| status.as_str() == value)
-            .ok_or_else(|| AppError::field("status", "Unknown status."))
-    }
-}
+pub type NoticeStatus = ScheduleStatus;
 
 /// One notice, with every language.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,36 +108,20 @@ pub struct Notice {
 impl Notice {
     #[must_use]
     pub fn status(&self, now: DateTime<Utc>) -> NoticeStatus {
-        if !self.active {
-            NoticeStatus::Hidden
-        } else if self.ends_at.is_some_and(|end| end <= now) {
-            NoticeStatus::Ended
-        } else if self.starts_at > now {
-            NoticeStatus::Scheduled
-        } else {
-            NoticeStatus::Live
-        }
+        ScheduleStatus::of(self.active, self.starts_at, self.ends_at, now)
     }
 
     /// Whether the app on `platform` shows it; `None` (platform unknown)
     /// gets only notices for every platform.
     #[must_use]
     pub fn shows_on(&self, platform: Option<Platform>) -> bool {
-        self.platforms.is_empty() || platform.is_some_and(|p| self.platforms.contains(&p))
+        shows_on(&self.platforms, platform)
     }
 
     /// "Android, iOS", or "All platforms".
     #[must_use]
     pub fn platform_names(&self) -> String {
-        if self.platforms.is_empty() {
-            "All platforms".to_owned()
-        } else {
-            self.platforms
-                .iter()
-                .map(|platform| platform.label())
-                .collect::<Vec<_>>()
-                .join(", ")
-        }
+        platform_names(&self.platforms)
     }
 }
 
@@ -256,47 +199,22 @@ impl NoticeInput {
                     .push(problem);
             }
         }
-        let image_url = self.image_url.trim().to_owned();
-        if !image_url.is_empty() {
-            let problem = if image_url.chars().count() > MAX_IMAGE_URL_CHARS {
-                Some(format!("Use at most {MAX_IMAGE_URL_CHARS} characters."))
-            } else if !image_url.starts_with("https://")
-                || image_url.len() <= "https://".len()
-                || image_url
-                    .chars()
-                    .any(|c| c.is_whitespace() || c.is_control())
-            {
-                Some("Use an https:// address of an image.".to_owned())
-            } else {
-                None
-            };
-            if let Some(problem) = problem {
-                errors.insert("image_url".into(), vec![problem]);
-            }
-        }
-        let starts_at = self.starts_at.unwrap_or(now);
-        if self.ends_at.is_some_and(|end| end <= starts_at) {
-            errors.insert(
-                "ends_at".into(),
-                vec!["End after the start, or leave it empty.".into()],
-            );
-        }
+        let image_url = check_https_url(
+            &mut errors,
+            "image_url",
+            &self.image_url,
+            MAX_IMAGE_URL_CHARS,
+        );
+        let starts_at = check_schedule(&mut errors, self.starts_at, self.ends_at, now);
         if !errors.is_empty() {
             return Err(AppError::Validation(errors));
-        }
-        let mut platforms: Vec<Platform> = Platform::ALL
-            .into_iter()
-            .filter(|platform| self.platforms.contains(platform))
-            .collect();
-        if platforms.len() == Platform::ALL.len() {
-            platforms.clear();
         }
         Ok(ValidNotice {
             title,
             body,
-            image_url: (!image_url.is_empty()).then_some(image_url),
+            image_url,
             severity: self.severity,
-            platforms,
+            platforms: normalize_platforms(&self.platforms),
             starts_at,
             ends_at: self.ends_at,
             active: self.active,

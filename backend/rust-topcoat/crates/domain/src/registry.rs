@@ -14,7 +14,7 @@
 
 use crate::{
     access::{self, PermissionCatalog},
-    admins, app_status, audit, devices, faqs,
+    admins, app_status, audit, banners, devices, faqs,
     features::{self, FeatureCatalog, FeatureDef},
     jobs::{self, JobCatalog, JobDef, ScheduleDef},
     legal, notices, pages,
@@ -53,6 +53,7 @@ pub fn modules() -> Vec<Module> {
         legal::MODULE,
         faqs::MODULE,
         notices::MODULE,
+        banners::MODULE,
         app_status::MODULE,
         features::MODULE,
         audit::MODULE,
