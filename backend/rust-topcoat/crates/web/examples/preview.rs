@@ -71,6 +71,7 @@ async fn main() {
         banners: Arc::new(fakes.banners_service()),
         media: Arc::new(fakes.media_service()),
         push: Arc::new(fakes.push_service()),
+        push_templates: Arc::new(fakes.push_template_service()),
         files: Arc::new(fakes.files_service()),
         jobs: Arc::new(fakes.jobs_service()),
         two_factor: fakes.two_factor.clone(),
@@ -101,9 +102,64 @@ async fn main() {
     seed_jobs(&fakes).await;
     seed_media(&fakes).await;
     seed_pushes(&fakes).await;
+    seed_push_templates(&fakes).await;
 
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
     topcoat::start(router(state)).await.expect("server");
+}
+
+/// Three push templates, one already used twice.
+async fn seed_push_templates(fakes: &InMemory) {
+    use app_core::locale::Localized;
+    use app_domain::{push::TemplateInput, shared::Email};
+
+    let owner = fakes
+        .admins
+        .find_by_email(&Email::parse("owner@example.com").expect("email"))
+        .await
+        .expect("in-memory")
+        .expect("the seeded owner")
+        .actor();
+    let service = fakes.push_template_service();
+    let message = |name: &str, title: (&str, &str), body: (&str, &str)| TemplateInput {
+        name: name.into(),
+        title: Localized::new().with("en", title.0).with("bn", title.1),
+        body: Localized::new().with("en", body.0).with("bn", body.1),
+        action: "default".into(),
+        ..TemplateInput::default()
+    };
+    let update = TemplateInput {
+        action: "app_update".into(),
+        ..message(
+            "App update",
+            ("A new version is out", "নতুন সংস্করণ এসেছে"),
+            (
+                "Update for the latest fixes.",
+                "সর্বশেষ সংশোধনের জন্য আপডেট করুন।",
+            ),
+        )
+    };
+    let maintenance = TemplateInput {
+        action: "deeplink".into(),
+        screen: "notices".into(),
+        ..message(
+            "Planned maintenance",
+            ("Planned maintenance tonight", "আজ রাতে রক্ষণাবেক্ষণ"),
+            ("The app pauses 1–2 AM.", "রাত ১টা–২টা অ্যাপ বন্ধ থাকবে।"),
+        )
+    };
+    let weekly = message(
+        "Weekly tips",
+        ("This week's tip", "এই সপ্তাহের টিপস"),
+        ("Open the app to read it.", "পড়তে অ্যাপ খুলুন।"),
+    );
+    for input in [update, maintenance, weekly] {
+        let template = service.create(&owner, input).await.expect("valid");
+        if template.name == "App update" {
+            service.mark_used(template.id).await.expect("in-memory");
+            service.mark_used(template.id).await.expect("in-memory");
+        }
+    }
 }
 
 /// A message in English and Bangla that opens the notification list.

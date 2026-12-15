@@ -84,6 +84,7 @@ pub struct InMemory {
     pub media: Arc<InMemoryMedia>,
     pub pushes: Arc<InMemoryPushes>,
     pub push_sender: Arc<InMemoryPushSender>,
+    pub push_templates: Arc<InMemoryPushTemplates>,
     pub media_usage: Arc<InMemoryMediaUsage>,
     pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
@@ -147,6 +148,7 @@ impl InMemory {
             media: Arc::default(),
             pushes: Arc::default(),
             push_sender: Arc::default(),
+            push_templates: Arc::default(),
             media_usage: Arc::default(),
             legal: Arc::default(),
             shared_features: OnceLock::new(),
@@ -376,6 +378,16 @@ impl InMemory {
             self.clock(),
             self.site.locales.clone(),
             &self.site.base_url,
+        )
+    }
+
+    #[must_use]
+    pub fn push_template_service(&self) -> crate::push::PushTemplateService {
+        crate::push::PushTemplateService::new(
+            self.push_templates.clone(),
+            Arc::new(self.audit_service()),
+            self.clock(),
+            self.site.locales.clone(),
         )
     }
 
@@ -3038,5 +3050,109 @@ impl DeviceRepository for InMemoryDevices {
         let device = device.clone();
         drop(rows);
         Ok(Some(self.with_email(device)))
+    }
+}
+
+/// Push templates; names are unique with case ignored, as in PostgreSQL.
+#[derive(Default)]
+pub struct InMemoryPushTemplates(Mutex<Vec<crate::push::PushTemplate>>);
+
+impl InMemoryPushTemplates {
+    fn name_taken(
+        rows: &[crate::push::PushTemplate],
+        template: &crate::push::PushTemplate,
+    ) -> bool {
+        rows.iter().any(|row| {
+            row.id != template.id && row.name.to_lowercase() == template.name.to_lowercase()
+        })
+    }
+}
+
+#[async_trait]
+impl crate::push::PushTemplateRepository for InMemoryPushTemplates {
+    async fn list(
+        &self,
+        search: Option<&str>,
+        limit: usize,
+    ) -> AppResult<Vec<crate::push::PushTemplate>> {
+        let search = search.map(str::to_lowercase);
+        let mut rows: Vec<_> = self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|row| {
+                search.as_deref().is_none_or(|text| {
+                    row.name.to_lowercase().contains(text)
+                        || row
+                            .title
+                            .iter()
+                            .any(|(_, title)| title.to_lowercase().contains(text))
+                })
+            })
+            .cloned()
+            .collect();
+        rows.sort_by_key(|row| row.name.to_lowercase());
+        rows.truncate(limit);
+        Ok(rows)
+    }
+
+    async fn get(&self, id: Uuid) -> AppResult<Option<crate::push::PushTemplate>> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|row| row.id == id)
+            .cloned())
+    }
+
+    async fn insert(&self, template: &crate::push::PushTemplate) -> AppResult<()> {
+        let mut rows = self.0.lock().expect("lock");
+        if Self::name_taken(&rows, template) {
+            return Err(AppError::Conflict("This record already exists.".into()));
+        }
+        rows.push(template.clone());
+        Ok(())
+    }
+
+    async fn update(&self, template: &crate::push::PushTemplate) -> AppResult<bool> {
+        let mut rows = self.0.lock().expect("lock");
+        if Self::name_taken(&rows, template) {
+            return Err(AppError::Conflict("This record already exists.".into()));
+        }
+        let Some(row) = rows
+            .iter_mut()
+            .find(|row| row.id == template.id && row.revision + 1 == template.revision)
+        else {
+            return Ok(false);
+        };
+        *row = crate::push::PushTemplate {
+            use_count: row.use_count,
+            last_used_at: row.last_used_at,
+            ..template.clone()
+        };
+        Ok(true)
+    }
+
+    async fn delete(&self, id: Uuid) -> AppResult<bool> {
+        let mut rows = self.0.lock().expect("lock");
+        let before = rows.len();
+        rows.retain(|row| row.id != id);
+        Ok(rows.len() < before)
+    }
+
+    async fn mark_used(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<()> {
+        if let Some(row) = self
+            .0
+            .lock()
+            .expect("lock")
+            .iter_mut()
+            .find(|row| row.id == id)
+        {
+            row.use_count += 1;
+            row.last_used_at = Some(at);
+        }
+        Ok(())
     }
 }

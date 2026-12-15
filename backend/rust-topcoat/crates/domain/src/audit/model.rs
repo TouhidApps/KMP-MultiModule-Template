@@ -74,10 +74,13 @@ pub enum AuditAction {
     PushStopped,
     DeviceTestMarked,
     DeviceTestUnmarked,
+    PushTemplateCreated,
+    PushTemplateUpdated,
+    PushTemplateDeleted,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 65] = [
+    pub const ALL: [Self; 68] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -143,6 +146,9 @@ impl AuditAction {
         Self::PushStopped,
         Self::DeviceTestMarked,
         Self::DeviceTestUnmarked,
+        Self::PushTemplateCreated,
+        Self::PushTemplateUpdated,
+        Self::PushTemplateDeleted,
     ];
 
     /// The value stored in the database and used in filters.
@@ -214,6 +220,9 @@ impl AuditAction {
             Self::PushStopped => "push.stopped",
             Self::DeviceTestMarked => "device.test_marked",
             Self::DeviceTestUnmarked => "device.test_unmarked",
+            Self::PushTemplateCreated => "push_template.created",
+            Self::PushTemplateUpdated => "push_template.updated",
+            Self::PushTemplateDeleted => "push_template.deleted",
         }
     }
 
@@ -285,6 +294,9 @@ impl AuditAction {
             Self::PushStopped => "Stopped a push",
             Self::DeviceTestMarked => "Marked a test device",
             Self::DeviceTestUnmarked => "Unmarked a test device",
+            Self::PushTemplateCreated => "Created a push template",
+            Self::PushTemplateUpdated => "Edited a push template",
+            Self::PushTemplateDeleted => "Deleted a push template",
         }
     }
 }

@@ -1,7 +1,8 @@
 //! `GET /push?status=sent`: every push, newest first, by status, with the
 //! sent and opened counts and infinite scroll (`push/rows.rs`).
 //!
-//! - `push/new.rs`: write one (a draft).
+//! - `push/new.rs`: write one (a draft), empty or from a template.
+//! - `push/templates.rs`: named messages to start pushes from.
 //! - `push/push_id.rs`: the push with its stats; edit, test send, send or
 //!   schedule, unschedule, stop, duplicate, delete.
 //! - `POST /push/preview`: the form, as the notification will look.
@@ -12,6 +13,7 @@
 pub mod new;
 pub mod push_id;
 pub mod rows;
+pub mod templates;
 
 use app_core::{
     error::{AppError, FieldErrors},
@@ -158,9 +160,12 @@ pub async fn index(cx: &Cx) -> Result<impl View> {
 
     Ok(view! {
         page_header(title: "Push notifications", subtitle: Some("Messages sent to the app's phones through Firebase, with how many arrived and were opened."),
-            if can_send {
-                <a href=(href!(new::page)) class=(BUTTON)>"New push"</a>
-            }
+            <div class="flex flex-wrap gap-3">
+                <a href=(href!(templates::index)) class=(SECONDARY)>"Templates"</a>
+                if can_send {
+                    <a href=(href!(new::page)) class=(BUTTON)>"New push"</a>
+                }
+            </div>
         )
         sender_banner()
         <div class="mb-4">pill_tabs(label: "Status", tabs: &tabs)</div>
@@ -206,6 +211,8 @@ pub struct PushValues {
     pub scheduled_at: String,
     /// The revision the admin started from (edit only).
     pub revision: u32,
+    /// The template a new push was started from, counted when it is saved.
+    pub template: Option<String>,
 }
 
 impl PushValues {
@@ -253,6 +260,7 @@ impl PushValues {
             signed_in_only: value("signed_in_only") == "true",
             scheduled_at: value("scheduled_at"),
             revision: value("revision").parse().unwrap_or_default(),
+            template: Some(value("template")).filter(|id| !id.is_empty()),
         }
     }
 
@@ -279,7 +287,17 @@ impl PushValues {
 
 impl From<&Push> for PushValues {
     fn from(push: &Push) -> Self {
-        let input = PushInput::from(push);
+        Self {
+            revision: push.revision,
+            ..Self::from(&PushInput::from(push))
+        }
+    }
+}
+
+/// The form filled with `input`, as a new push (revision 0).
+impl From<&PushInput> for PushValues {
+    fn from(input: &PushInput) -> Self {
+        let input = input.clone();
         Self {
             title: input.title,
             body: input.body,
@@ -293,7 +311,8 @@ impl From<&Push> for PushValues {
             user_email: input.user_email,
             signed_in_only: input.signed_in_only,
             scheduled_at: datetime_local_value(input.scheduled_at),
-            revision: push.revision,
+            revision: 0,
+            template: None,
         }
     }
 }
@@ -315,18 +334,46 @@ pub async fn push_form(
     submit_label: &str,
     #[default] read_only: bool,
 ) -> Result<impl View> {
+    Ok(view! {
+        <form method="post" action=(action) hx-post=(action) hx-swap="outerHTML" class="space-y-6">
+            <input type="hidden" name="revision" value=(values.revision.to_string())>
+            if let Some(template) = &values.template {
+                <input type="hidden" name="template" value=(template.as_str())>
+            }
+            form_status(notice: &notice, errors: errors)
+            <fieldset disabled=(read_only) class="space-y-6">
+                message_fields(values: values, errors: errors)
+                tap_action_fields(values: values, errors: errors)
+                audience_fields(values: values, errors: errors)
+                <div class="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+                    <div class="w-full sm:w-72">
+                        text_field(label: "Send at (UTC, optional)", name: "scheduled_at", value: values.scheduled_at.as_str(), input_type: "datetime-local", error: first_error(errors, "scheduled_at"), hint: Some("Empty: send when you press Send."))
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <a href=(href!(index)) class="px-3 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 sm:py-2">"Back to pushes"</a>
+                        submit_button(label: submit_label, disabled: read_only)
+                    </div>
+                </div>
+            </fieldset>
+        </form>
+    })
+}
+
+/// The message: title and text in each language, image, and a preview.
+/// Shared by pushes and push templates.
+#[component]
+pub(crate) async fn message_fields(
+    cx: &Cx,
+    values: &PushValues,
+    errors: &FieldErrors,
+) -> Result<impl View> {
     let locales = &state(cx).site.locales;
     let preview_url = href!(preview).resolve(cx);
     let title_hint = format!("Up to {MAX_TITLE_CHARS} characters; phones cut longer ones.");
     let body_hint = format!(
         "Plain text, up to {MAX_BODY_CHARS} characters. Languages left empty use the default one."
     );
-
     Ok(view! {
-        <form method="post" action=(action) hx-post=(action) hx-swap="outerHTML" class="space-y-6">
-            <input type="hidden" name="revision" value=(values.revision.to_string())>
-            form_status(notice: &notice, errors: errors)
-            <fieldset disabled=(read_only) class="space-y-6">
                 <div class="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
                     <h2 class="text-sm font-semibold text-slate-900">"Message"</h2>
                     localized_field(label: "Title", name: "title", locales: locales, value: &values.title, errors: errors, required: true, hint: Some(title_hint.as_str()))
@@ -345,25 +392,12 @@ pub async fn push_form(
                     </div>
                     <div id="push-preview" aria-live="polite"></div>
                 </div>
-                tap_action_fields(values: values, errors: errors)
-                audience_fields(values: values, errors: errors)
-                <div class="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-                    <div class="w-full sm:w-72">
-                        text_field(label: "Send at (UTC, optional)", name: "scheduled_at", value: values.scheduled_at.as_str(), input_type: "datetime-local", error: first_error(errors, "scheduled_at"), hint: Some("Empty: send when you press Send."))
-                    </div>
-                    <div class="flex flex-wrap items-center gap-3">
-                        <a href=(href!(index)) class="px-3 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 sm:py-2">"Back to pushes"</a>
-                        submit_button(label: submit_label, disabled: read_only)
-                    </div>
-                </div>
-            </fieldset>
-        </form>
     })
 }
 
 /// What a tap opens; only the chosen action's fields show (`app.css`).
 #[component]
-async fn tap_action_fields(
+pub(crate) async fn tap_action_fields(
     cx: &Cx,
     values: &PushValues,
     errors: &FieldErrors,

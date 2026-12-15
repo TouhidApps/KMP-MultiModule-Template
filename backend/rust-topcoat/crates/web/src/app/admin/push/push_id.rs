@@ -8,14 +8,16 @@
 //! | Sending | stop, duplicate |
 //! | Sent, Stopped | duplicate |
 //!
+//! Any push can be saved as a template (`POST ./template`).
+//!
 //! Every action but viewing needs `push.send`.
 
 use app_core::error::{AppError, FieldErrors};
 use app_domain::{
     app_status::Platform,
     push::{
-        MAX_TEST_DEVICES, Push, PushCounts, PushInput, PushStatus, SenderMode, TestTarget,
-        permissions::SEND,
+        MAX_TEST_DEVICES, Push, PushCounts, PushInput, PushStatus, SenderMode, TemplateInput,
+        TestTarget, permissions::SEND,
     },
 };
 use topcoat::{
@@ -28,6 +30,7 @@ use uuid::Uuid;
 
 use super::{
     BUTTON, PushValues, SECONDARY, index, notification_card, push_form, sender_banner, status_tone,
+    templates::{self, template_id},
 };
 use crate::{
     auth::{can, signed_in},
@@ -190,7 +193,27 @@ async fn actions(cx: &Cx, push: &Push, reach: Option<u64>) -> Result<impl View> 
             <form method="post" action=(duplicate_url.as_str())>
                 <button type="submit" hx-post=(duplicate_url.as_str()) class=(SECONDARY)>"Duplicate as a new draft"</button>
             </form>
+            save_as_template(push: push)
         </div>
+    })
+}
+
+/// Keeps this push's message (not its audience) as a template.
+#[component]
+async fn save_as_template(cx: &Cx, push: &Push) -> Result<impl View> {
+    let url = href!(template, push_id: push.id).resolve(cx);
+    let locales = &state(cx).site.locales;
+    let title = push.title.get(locales.default_locale(), locales).to_owned();
+    Ok(view! {
+        <details class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <summary class="cursor-pointer text-sm font-semibold text-slate-900">"Save as a template"</summary>
+            <form method="post" action=(url.as_str()) hx-post=(url.as_str()) hx-target="#template-result" hx-swap="innerHTML" class="mt-3 space-y-3">
+                <p class="text-xs text-slate-500">"Keeps the text in each language, the image and what a tap opens; not the audience."</p>
+                text_field(label: "Template name", name: "name", value: title.as_str(), required: true)
+                <button type="submit" class=(SECONDARY)>"Save template"</button>
+                <div id="template-result" aria-live="polite"></div>
+            </form>
+        </details>
     })
 }
 
@@ -422,6 +445,38 @@ pub async fn delete(cx: &Cx) -> Result<Response> {
         .await
         .or_http()?;
     navigate(cx, &href!(index).resolve(cx))
+}
+
+/// `POST ./template`: a new template from this push's message, named by
+/// the form; opens it, or says why not (for `#template-result`).
+#[route(POST "./template")]
+pub async fn template(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Result<Response> {
+    require_send(cx)?;
+    let name = pairs
+        .iter()
+        .find(|(key, _)| key == "name")
+        .map(|(_, value)| value.as_str())
+        .unwrap_or_default();
+    let push = state(cx).push.get(*push_id(cx)?).await.or_http()?;
+    let actor = signed_in(cx).actor();
+    match state(cx)
+        .push_templates
+        .create(&actor, TemplateInput::from_push(name, &push))
+        .await
+    {
+        Ok(created) => navigate(
+            cx,
+            &href!(template_id::show, template_id: created.id).resolve(cx),
+        ),
+        Err(error) => {
+            let message = templates::name_error(&error).ok_or_else(|| to_http(error))?;
+            fragment(
+                cx,
+                view! { <div class="mt-1">alert(message: message.as_str(), tone: Tone::Danger)</div> },
+            )
+            .await
+        }
+    }
 }
 
 /// Reads `test_target` (and `test_email`) from the test send form. No

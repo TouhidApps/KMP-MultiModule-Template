@@ -62,6 +62,37 @@ opened it, per platform.
 - **In the app**: the app reports what arrived and what was tapped with
   `POST /api/v1/push/events` (below).
 
+## Templates
+
+Roadmap 3.2. A template is a **named message**: the title and text in each
+language, the image and what a tap opens. The audience and the send time
+are chosen on each push, so one template serves any audience. (The source
+project's templates held the Bangla and English title and text, an image
+and a type; tap actions are added here.)
+
+- **Push templates** (`/admin/push/templates`, the "Templates" button on
+  the push list): by name, with search by name or title in any language,
+  what a tap opens, and how often each was used ("Used 3 times · last …").
+  Up to 200 are listed; the list is not paged.
+- **New template** / edit: a name (up to 80 characters, unique with case
+  ignored) and the push's message and tap action fields, checked by the
+  same rules as a push. Two admins editing at once: the older save is
+  refused (`revision`).
+- **Use it:** "Use for a new push" on the list or the template, or **Start
+  from a template** on the new push page, fills the form. Changing the push
+  never changes the template. Saving the push adds 1 to the template's use
+  count.
+- **Save as a template** on any push's page keeps its message (not its
+  audience) under a name, prefilled with its title.
+- Deleting a template leaves the pushes started from it as they are.
+- Rights: `push.view` sees templates (read-only), `push.send` writes, edits,
+  deletes and uses them. Audit log: `push_template.created`,
+  `push_template.updated`, `push_template.deleted`.
+- Table `push_templates` (migration 24): `name` (unique on `lower(name)`),
+  `title`, `body`, `image_url`, `action`, `target`, `target_param`, `url`
+  (with the same checks as `pushes`), `use_count`, `last_used_at`,
+  `revision`, `created_*`, `updated_*`.
+
 ## Test devices
 
 A push can be tried on real phones before anyone else gets it, as in the
@@ -258,6 +289,7 @@ rows. The stats are counted from these rows.
 | FCM HTTP v1 sender, log/off sender | `crates/infrastructure/src/fcm.rs` |
 | Tables and permissions | `migrations/20260101000022_create_pushes.sql` |
 | Test devices | `migrations/20260101000023_add_test_devices.sql`, `crates/domain/src/devices/` |
+| Templates | `crates/domain/src/push/template.rs`, `postgres/push_templates.rs`, `migrations/20260101000024_create_push_templates.sql`, `crates/web/src/app/admin/push/templates.rs` (+ `templates/new.rs`, `templates/template_id.rs`) |
 | Config | `FCM_CREDENTIALS_FILE` in `crates/core/src/config.rs`, `.env*.example` |
 | Admin | `crates/web/src/app/admin/push.rs`, `push/rows.rs`, `push/new.rs`, `push/push_id.rs` |
 | Action and test send CSS | `crates/web/styles/app.css` ("push actions") |
@@ -281,11 +313,16 @@ rows. The stats are counted from these rows.
   unschedule, duplicate, delete, the banners without Firebase, Viewer
   rights, bad event batches.
 - PostgreSQL: `pushes_choose_recipients_once_record_results_and_count_events`,
-  `test_devices_are_test_builds_or_marked_and_keep_their_mark`.
+  `test_devices_are_test_builds_or_marked_and_keep_their_mark`,
+  `push_templates_keep_unique_names_revisions_and_use_counts`.
+- Templates: `push/template.rs` unit tests (names, revisions, use counts,
+  push validation rules, rights) and `crates/web/tests/push_templates_test.rs`
+  (form errors, taken names, use for a new push and its count, edit, save
+  from a push, delete, Viewer rights).
 
 ## Next
 
 - **Topics** (FCM topics, e.g. "offers") are not built: the audience
   filters cover the template's needs. Add them with the app's topic
   subscriptions when a project needs them.
-- Push templates (3.2) and the per-user notification inbox API (3.3).
+- The per-user notification inbox API (3.3).

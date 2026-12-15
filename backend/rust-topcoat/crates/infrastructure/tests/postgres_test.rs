@@ -1987,3 +1987,83 @@ async fn test_devices_are_test_builds_or_marked_and_keep_their_mark(pool: PgPool
     assert_eq!(all[0].token, "qa", "most recently seen first");
     assert_eq!(all.len(), 2);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn push_templates_keep_unique_names_revisions_and_use_counts(pool: PgPool) {
+    use app_core::{error::AppError, locale::Localized};
+    use app_domain::push::{DeepLinkScreen, PushAction, PushTemplate, PushTemplateRepository};
+    use app_infrastructure::postgres::PgPushTemplateRepository;
+
+    let templates = PgPushTemplateRepository::new(pool);
+    let template = |name: &str, action| PushTemplate {
+        id: Uuid::now_v7(),
+        name: name.into(),
+        title: Localized::new()
+            .with("en", "Eid offer")
+            .with("bn", "ঈদ অফার"),
+        body: Localized::new().with("en", "Half price today."),
+        image_url: Some("/files/public/eid.png".into()),
+        action,
+        use_count: 0,
+        last_used_at: None,
+        revision: 1,
+        created_at: now(),
+        created_by: None,
+        updated_at: now(),
+        updated_by: None,
+    };
+    let eid = template(
+        "Eid offer",
+        PushAction::Screen {
+            screen: DeepLinkScreen::NoticeDetails,
+            param: Some("42".into()),
+        },
+    );
+    let update = template("App update", PushAction::AppUpdate);
+    templates.insert(&eid).await.unwrap();
+    templates.insert(&update).await.unwrap();
+
+    let taken = templates
+        .insert(&template("EID OFFER", PushAction::Inbox))
+        .await;
+    templates.mark_used(eid.id, now()).await.unwrap();
+    let saved = templates
+        .update(&PushTemplate {
+            name: "Eid sale".into(),
+            action: PushAction::WebUrl("https://example.com/eid".into()),
+            revision: 2,
+            ..eid.clone()
+        })
+        .await
+        .unwrap();
+    let stale = templates
+        .update(&PushTemplate {
+            revision: 2,
+            ..eid.clone()
+        })
+        .await
+        .unwrap();
+    let all = templates.list(None, 10).await.unwrap();
+    let by_title = templates.list(Some("ঈদ"), 10).await.unwrap();
+    let got = templates.get(eid.id).await.unwrap().unwrap();
+    let deleted = templates.delete(update.id).await.unwrap();
+
+    assert!(matches!(taken, Err(AppError::Conflict(_))));
+    assert!(saved);
+    assert!(!stale, "an old revision is refused");
+    assert_eq!(
+        all.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+        ["App update", "Eid sale"],
+        "by name"
+    );
+    assert_eq!(by_title.len(), 2, "both share the Bangla title");
+    assert_eq!(got.use_count, 1);
+    assert!(got.last_used_at.is_some());
+    assert_eq!(
+        got.action,
+        PushAction::WebUrl("https://example.com/eid".into())
+    );
+    assert_eq!(got.title.exact("bn"), Some("ঈদ অফার"));
+    assert!(deleted);
+}

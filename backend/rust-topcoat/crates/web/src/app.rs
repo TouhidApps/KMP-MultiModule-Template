@@ -52,8 +52,11 @@
 //!     │   └── media_id.rs     GET  /admin/media/{media_id}, POST ./save, ./delete
 //!     ├── push.rs             GET  /admin/push?status=, POST ./preview, ./audience
 //!     │   ├── rows.rs         GET  /admin/push/rows         htmx fragment
-//!     │   ├── new.rs          GET  /admin/push/new, POST    a draft
-//!     │   └── push_id.rs      GET  /admin/push/{push_id}, POST ./save, ./test, ./send, ./unschedule, ./stop, ./duplicate, ./delete
+//!     │   ├── new.rs          GET  /admin/push/new?template=, POST    a draft
+//!     │   ├── templates.rs    GET  /admin/push/templates?q=
+//!     │   │   ├── new.rs      GET  /admin/push/templates/new, POST
+//!     │   │   └── template_id.rs GET /admin/push/templates/{template_id}, POST ./save, ./delete
+//!     │   └── push_id.rs      GET  /admin/push/{push_id}, POST ./save, ./test, ./send, ./unschedule, ./stop, ./duplicate, ./delete, ./template
 //!     ├── legal.rs            GET  /admin/legal, POST ./drafts, ./preview
 //!     │   └── version_id.rs   GET  /admin/legal/{version_id}, POST ./save, ./publish, ./delete
 //!     ├── audit_logs.rs       GET  /admin/audit-logs

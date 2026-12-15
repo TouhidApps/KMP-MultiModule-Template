@@ -5,6 +5,7 @@
 //!
 //! - [`PushService`]: compose, test, send, schedule, stop, events.
 //! - [`SendPushJob`]: the `push.send` job that does the sending.
+//! - [`PushTemplateService`]: named messages to start pushes from (3.2).
 //! - [`PushSender`]: FCM (infrastructure), or the log in UAT.
 //!
 //! See `docs/features/push.md`.
@@ -13,6 +14,7 @@ mod model;
 pub mod permissions;
 mod repository;
 mod service;
+mod template;
 
 pub use model::{
     Audience, AudienceUser, DeepLinkScreen, MAX_BODY_CHARS, MAX_EVENTS_PER_CALL, MAX_TEST_DEVICES,
@@ -22,6 +24,10 @@ pub use model::{
 };
 pub use repository::{PushRepository, PushSender};
 pub use service::{BATCH_SIZE, EDITED_ELSEWHERE, MAX_PER_RUN, PushService, SEND_JOB, SendPushJob};
+pub use template::{
+    MAX_TEMPLATE_NAME_CHARS, MAX_TEMPLATES, PushTemplate, PushTemplateRepository,
+    PushTemplateService, TemplateInput,
+};
 
 pub const MODULE: crate::registry::Module = crate::registry::Module {
     key: "push",

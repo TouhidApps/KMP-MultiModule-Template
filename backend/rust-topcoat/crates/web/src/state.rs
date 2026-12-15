@@ -27,7 +27,7 @@ use app_domain::{
     media::MediaService,
     notices::NoticesService,
     pages::PagesService,
-    push::PushService,
+    push::{PushService, PushTemplateService},
     registry::{feature_catalog, job_catalog, permission_catalog, settings_catalog},
     settings::SettingsService,
     users::{
@@ -46,8 +46,9 @@ use app_infrastructure::{
         PgAppTokenRepository, PgAuditRepository, PgBannerRepository, PgDeviceRepository,
         PgFaqRepository, PgFeatureRepository, PgFileRepository, PgJobRepository, PgLegalRepository,
         PgMediaRepository, PgMediaUsage, PgNoticeRepository, PgOneTimeTokenRepository,
-        PgPageRepository, PgPushRepository, PgRoleRepository, PgSessionRepository,
-        PgSettingsRepository, PgSignInHistoryRepository, PgTwoFactorRepository, PgUserRepository,
+        PgPageRepository, PgPushRepository, PgPushTemplateRepository, PgRoleRepository,
+        PgSessionRepository, PgSettingsRepository, PgSignInHistoryRepository,
+        PgTwoFactorRepository, PgUserRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -94,6 +95,7 @@ pub struct AppState {
     pub banners: Arc<BannersService>,
     pub media: Arc<MediaService>,
     pub push: Arc<PushService>,
+    pub push_templates: Arc<PushTemplateService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -115,6 +117,7 @@ pub struct Features {
     pub banners: Arc<BannersService>,
     pub media: Arc<MediaService>,
     pub push: Arc<PushService>,
+    pub push_templates: Arc<PushTemplateService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
@@ -220,6 +223,7 @@ impl AppState {
             banners: features.banners,
             media: features.media,
             push: features.push,
+            push_templates: features.push_templates,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -265,15 +269,7 @@ impl AppState {
             Arc::new(job_catalog()),
             clock.clone(),
         ));
-        let push = Arc::new(PushService::new(
-            Arc::new(PgPushRepository::new(pool.clone())),
-            fcm::sender(config.env, config.fcm_credentials_file.as_deref())?,
-            jobs.clone(),
-            audit.clone(),
-            clock.clone(),
-            config.site.locales.clone(),
-            &config.site.base_url,
-        ));
+        let (push, push_templates) = push_services(config, pool, &jobs, &audit, &clock)?;
         let features = Features {
             users: Arc::new(UsersService::new(
                 Arc::new(PgUserRepository::new(pool.clone())),
@@ -318,6 +314,7 @@ impl AppState {
             banners: content.banners,
             media: content.media,
             push,
+            push_templates,
             files,
             jobs,
             two_factor: Arc::new(PgTwoFactorRepository::new(pool.clone())),
@@ -331,4 +328,30 @@ impl AppState {
 #[must_use]
 pub fn state(cx: &Cx) -> &AppState {
     context::<AppState>(cx)
+}
+
+/// Pushes (FCM, or the log in UAT without credentials) and their templates.
+fn push_services(
+    config: &Config,
+    pool: &Pool,
+    jobs: &Arc<JobsService>,
+    audit: &Arc<AuditService>,
+    clock: &Arc<dyn Clock>,
+) -> AppResult<(Arc<PushService>, Arc<PushTemplateService>)> {
+    let push = Arc::new(PushService::new(
+        Arc::new(PgPushRepository::new(pool.clone())),
+        fcm::sender(config.env, config.fcm_credentials_file.as_deref())?,
+        jobs.clone(),
+        audit.clone(),
+        clock.clone(),
+        config.site.locales.clone(),
+        &config.site.base_url,
+    ));
+    let templates = Arc::new(PushTemplateService::new(
+        Arc::new(PgPushTemplateRepository::new(pool.clone())),
+        audit.clone(),
+        clock.clone(),
+        config.site.locales.clone(),
+    ));
+    Ok((push, templates))
 }

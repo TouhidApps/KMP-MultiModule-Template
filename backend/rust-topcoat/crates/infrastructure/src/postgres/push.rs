@@ -81,23 +81,36 @@ struct PushRow {
     updated_by: Option<Uuid>,
 }
 
+/// The stored `action`, `target`, `target_param` and `url` columns (also
+/// used by push templates); the bad column's name when they don't fit.
+pub(super) fn read_action(
+    action: &str,
+    target: Option<&str>,
+    target_param: Option<String>,
+    url: Option<String>,
+) -> Result<PushAction, &'static str> {
+    Ok(match action {
+        "default" => PushAction::Inbox,
+        "app_update" => PushAction::AppUpdate,
+        "web_url" => PushAction::WebUrl(url.ok_or("url")?),
+        "deeplink" => PushAction::Screen {
+            screen: target.and_then(DeepLinkScreen::from_key).ok_or("target")?,
+            param: target_param,
+        },
+        _ => return Err("action"),
+    })
+}
+
 fn to_push(row: PushRow, stats: PushStats) -> AppResult<Push> {
     let id = row.id;
     let corrupt = |what: &str| AppError::internal(format!("push {id}: bad {what}"));
-    let action = match row.action.as_str() {
-        "default" => PushAction::Inbox,
-        "app_update" => PushAction::AppUpdate,
-        "web_url" => PushAction::WebUrl(row.url.ok_or_else(|| corrupt("url"))?),
-        "deeplink" => PushAction::Screen {
-            screen: row
-                .target
-                .as_deref()
-                .and_then(DeepLinkScreen::from_key)
-                .ok_or_else(|| corrupt("target"))?,
-            param: row.target_param,
-        },
-        _ => return Err(corrupt("action")),
-    };
+    let action = read_action(
+        &row.action,
+        row.target.as_deref(),
+        row.target_param,
+        row.url,
+    )
+    .map_err(corrupt)?;
     // A deleted user keeps the email and loses the id: nobody matches.
     let user = row.user_email.map(|email| AudienceUser {
         id: row.user_id.unwrap_or(Uuid::nil()),
@@ -162,7 +175,9 @@ fn audience_binds(audience: &Audience) -> AudienceBinds {
 }
 
 /// `(target, target_param, url)` columns of an action.
-fn action_columns(action: &PushAction) -> (Option<&'static str>, Option<String>, Option<String>) {
+pub(super) fn action_columns(
+    action: &PushAction,
+) -> (Option<&'static str>, Option<String>, Option<String>) {
     match action {
         PushAction::Inbox | PushAction::AppUpdate => (None, None, None),
         PushAction::Screen { screen, param } => (Some(screen.key()), param.clone(), None),
