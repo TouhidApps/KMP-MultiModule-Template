@@ -10,6 +10,7 @@ pub mod app_status;
 pub mod audit_logs;
 pub mod banners;
 pub mod devices;
+pub mod emails;
 pub mod faqs;
 pub mod features;
 pub mod jobs;

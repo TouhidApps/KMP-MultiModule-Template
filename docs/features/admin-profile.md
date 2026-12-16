@@ -67,7 +67,7 @@ Audit: `admin.two_factor_enabled`, `admin.two_factor_disabled`,
 ## Code
 
 - Domain: `ProfileService` in `crates/domain/src/auth/profile.rs`; emails in
-  `auth/emails.rs`; repository methods `AdminRepository::set_name`,
+  `auth/emails.rs` (text editable, see [emails](emails.md)); repository methods `AdminRepository::set_name`,
   `set_email` and `SessionRepository::delete_others`, `count_active`.
 - PostgreSQL: `postgres/admins.rs`, `postgres/sessions.rs`.
 - Two-step: `auth/totp.rs` (algorithm), `auth/two_factor.rs`

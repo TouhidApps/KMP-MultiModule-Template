@@ -58,7 +58,7 @@ async fn main() {
     seed_banners(&fakes).await;
 
     let mut deps = fakes.auth_deps();
-    deps.mailer = Arc::new(LogMailer);
+    deps.emails = Arc::new(fakes.email_service_with(Arc::new(LogMailer)));
     let features = Features {
         users: Arc::new(fakes.users_service()),
         app_status: Arc::new(fakes.app_status_service()),

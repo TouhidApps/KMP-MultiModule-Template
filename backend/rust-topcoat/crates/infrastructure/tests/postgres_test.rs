@@ -2197,3 +2197,40 @@ async fn the_push_inbox_follows_the_user_and_remembers_reads(pool: PgPool) {
     assert_eq!(after_all, 0);
     assert_eq!(stats.total.opened, 0, "reading is not a tap");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn email_texts_are_saved_by_revision_and_can_be_built_in(pool: PgPool) {
+    use app_core::locale::Localized;
+    use app_domain::emails::{EmailTemplateRepository, SavedEmail};
+    use app_infrastructure::postgres::PgEmailTemplateRepository;
+
+    let emails = PgEmailTemplateRepository::new(pool);
+    let first = SavedEmail {
+        key: "app.welcome".into(),
+        text: Some((
+            Localized::new().with("en", "Hi").with("bn", "স্বাগতম"),
+            Localized::new().with("en", "Text"),
+        )),
+        enabled: true,
+        revision: 1,
+        updated_at: now(),
+        updated_by: None,
+    };
+    let built_in = SavedEmail {
+        text: None,
+        enabled: false,
+        revision: 2,
+        ..first.clone()
+    };
+
+    assert!(emails.save(&first).await.unwrap());
+    let stored = emails.get("app.welcome").await.unwrap();
+    let stale = emails.save(&first).await.unwrap();
+    assert!(emails.save(&built_in).await.unwrap());
+
+    assert_eq!(stored, Some(first));
+    assert!(!stale, "revision 1 was already saved");
+    assert_eq!(emails.all().await.unwrap(), [built_in]);
+    assert_eq!(emails.get("app.nope").await.unwrap(), None);
+}

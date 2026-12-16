@@ -47,11 +47,8 @@ impl AdminsService {
             )
             .await?;
         self.deps
-            .mailer
-            .send(emails::account_approved(
-                &self.deps.site,
-                admin.email.as_str(),
-            ))
+            .emails
+            .send(&emails::ACCOUNT_APPROVED, admin.email.as_str(), "", &[])
             .await?;
         Ok(admin)
     }

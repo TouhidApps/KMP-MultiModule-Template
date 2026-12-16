@@ -95,6 +95,9 @@ pub struct SignInMeta {
     pub ip: Option<String>,
     /// The `User-Agent` header, cut to 300 characters.
     pub user_agent: Option<String>,
+    /// The `Accept-Language` header: the language of emails about this
+    /// sign-in. Not stored.
+    pub language: String,
 }
 
 impl SignInMeta {
@@ -108,7 +111,14 @@ impl SignInMeta {
         Self {
             ip: ip.filter(|ip| !ip.is_empty()),
             user_agent,
+            language: String::new(),
         }
+    }
+
+    #[must_use]
+    pub fn with_language(mut self, accept_language: &str) -> Self {
+        accept_language.clone_into(&mut self.language);
+        self
     }
 }
 

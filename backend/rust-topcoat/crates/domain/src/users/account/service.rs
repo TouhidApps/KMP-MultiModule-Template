@@ -23,8 +23,9 @@ use super::{
 use crate::{
     audit::{AuditAction, AuditService},
     auth::{LoginThrottle, PasswordHasher},
+    emails::EmailService,
     features::FeatureSwitchService,
-    shared::{Actor, Email, Mailer, SecretGenerator, hashes_match, sha256},
+    shared::{Actor, Email, SecretGenerator, hashes_match, sha256},
     users::{AppUser, UserStatus, features::SIGN_UP},
 };
 
@@ -37,7 +38,7 @@ pub struct AccountDeps {
     pub sign_ins: Arc<dyn SignInHistoryRepository>,
     pub audit: Arc<AuditService>,
     pub hasher: Arc<dyn PasswordHasher>,
-    pub mailer: Arc<dyn Mailer>,
+    pub emails: Arc<EmailService>,
     pub secrets: Arc<dyn SecretGenerator>,
     pub id_tokens: Arc<dyn IdTokenVerifier>,
     /// For the `users.sign_up` switch.
@@ -98,7 +99,21 @@ impl AccountService {
                 ),
                 other => other,
             })?;
+        self.welcome(&user, meta).await;
         self.sign_in_as(&user, SignInMethod::Register, meta).await
+    }
+
+    /// The welcome email, if an admin turned it on. A mail problem never
+    /// stops the sign-up.
+    async fn welcome(&self, user: &AppUser, meta: &SignInMeta) {
+        let sent = self
+            .deps
+            .emails
+            .send(&emails::WELCOME, &user.email, &meta.language, &[])
+            .await;
+        if let Err(error) = sent {
+            tracing::warn!(%error, user = %user.id, "the welcome email was not sent");
+        }
     }
 
     /// Email and password. Every failure looks the same, except a suspended
@@ -134,8 +149,9 @@ impl AccountService {
     }
 
     /// Emails a 6-digit code. Succeeds whether or not an account exists
-    /// (verifying the code creates one), so it reveals nothing.
-    pub async fn send_code(&self, raw_email: &str) -> AppResult<()> {
+    /// (verifying the code creates one), so it reveals nothing. `language`
+    /// is the app's `Accept-Language`.
+    pub async fn send_code(&self, raw_email: &str, language: &str) -> AppResult<()> {
         let email = Email::parse(raw_email)?;
         let now = self.deps.clock.now();
         if self.code_requests.is_locked(email.as_str(), now) {
@@ -155,8 +171,13 @@ impl AccountService {
             })
             .await?;
         self.deps
-            .mailer
-            .send(emails::sign_in_code(&self.deps.site, email.as_str(), &code))
+            .emails
+            .send(
+                &emails::SIGN_IN_CODE,
+                email.as_str(),
+                language,
+                &[("code", &code), ("minutes", &CODE_MINUTES.to_string())],
+            )
             .await
     }
 
@@ -184,6 +205,7 @@ impl AccountService {
                 last_sign_in_at: None,
             };
             self.deps.accounts.create(&user, None).await?;
+            self.welcome(&user, meta).await;
             user
         };
         if user.status != UserStatus::Active {
@@ -262,6 +284,7 @@ impl AccountService {
                     last_sign_in_at: None,
                 };
                 self.deps.accounts.create(&user, None).await?;
+                self.welcome(&user, meta).await;
                 user
             };
             self.deps
@@ -355,6 +378,7 @@ impl AccountService {
         user: &AppUser,
         password: Option<&str>,
         code: Option<&str>,
+        language: &str,
     ) -> AppResult<()> {
         let found = self
             .deps
@@ -378,8 +402,8 @@ impl AccountService {
         self.deps.accounts.delete(user.id).await?;
         tracing::info!(user = %user.id, "app account deleted by its owner");
         self.deps
-            .mailer
-            .send(emails::account_deleted(&self.deps.site, &found.user.email))
+            .emails
+            .send(&emails::ACCOUNT_DELETED, &found.user.email, language, &[])
             .await
     }
 
@@ -636,7 +660,7 @@ mod tests {
     async fn email_codes_sign_in_and_create_accounts() {
         let (fakes, service) = setup();
 
-        service.send_code("New@Example.com").await.unwrap();
+        service.send_code("New@Example.com", "").await.unwrap();
         let code = fakes.mailer.last_code().unwrap();
         let wrong = service
             .verify_code("new@example.com", "000000", &SignInMeta::default())
@@ -696,7 +720,7 @@ mod tests {
                 &SignInMeta::default(),
             )
             .await;
-        service.send_code("new@example.com").await.unwrap();
+        service.send_code("new@example.com", "").await.unwrap();
         let by_code = service
             .verify_code(
                 "new@example.com",
@@ -739,7 +763,7 @@ mod tests {
     #[tokio::test]
     async fn codes_expire_and_allow_five_guesses() {
         let (fakes, service) = setup();
-        service.send_code("ada@example.com").await.unwrap();
+        service.send_code("ada@example.com", "").await.unwrap();
         let code = fakes.mailer.last_code().unwrap();
         for _ in 0..5 {
             let _ = service
@@ -750,7 +774,7 @@ mod tests {
             .verify_code("ada@example.com", &code, &SignInMeta::default())
             .await;
 
-        service.send_code("ada@example.com").await.unwrap();
+        service.send_code("ada@example.com", "").await.unwrap();
         let fresh = fakes.mailer.last_code().unwrap();
         fakes.clock.advance(Duration::minutes(CODE_MINUTES));
         let expired = service
@@ -893,7 +917,7 @@ mod tests {
             .await
             .unwrap();
         let code_only = {
-            service.send_code("bob@example.com").await.unwrap();
+            service.send_code("bob@example.com", "").await.unwrap();
             let code = fakes.mailer.last_code().unwrap();
             service
                 .verify_code("bob@example.com", &code, &SignInMeta::default())
@@ -1082,7 +1106,7 @@ mod tests {
     async fn people_delete_their_own_account() {
         let (fakes, service) = setup();
         let with_password = register(&service, "ada@example.com").await;
-        service.send_code("code@example.com").await.unwrap();
+        service.send_code("code@example.com", "").await.unwrap();
         let code_only = service
             .verify_code(
                 "code@example.com",
@@ -1093,19 +1117,20 @@ mod tests {
             .unwrap();
 
         let wrong = service
-            .delete_account(&with_password.user, Some("nope"), None)
+            .delete_account(&with_password.user, Some("nope"), None, "")
             .await
             .unwrap_err();
         service
-            .delete_account(&with_password.user, Some("app password 1"), None)
+            .delete_account(&with_password.user, Some("app password 1"), None, "")
             .await
             .unwrap();
-        service.send_code("code@example.com").await.unwrap();
+        service.send_code("code@example.com", "").await.unwrap();
         service
             .delete_account(
                 &code_only.user,
                 None,
                 Some(&fakes.mailer.last_code().unwrap()),
+                "",
             )
             .await
             .unwrap();

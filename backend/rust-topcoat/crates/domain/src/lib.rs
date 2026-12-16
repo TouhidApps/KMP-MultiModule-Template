@@ -16,6 +16,7 @@ pub mod audit;
 pub mod auth;
 pub mod banners;
 pub mod devices;
+pub mod emails;
 pub mod faqs;
 pub mod features;
 pub mod files;

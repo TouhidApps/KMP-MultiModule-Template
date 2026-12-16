@@ -21,6 +21,7 @@ mod two_factor;
 
 pub use deps::AuthDeps;
 pub use email_code::{CODE_TTL_MINUTES, EmailCodeService};
+pub use emails::EMAILS;
 pub use model::{
     Admin, AdminCredentials, AdminSession, AdminStatus, MIN_PASSWORD_CHARS, NewPassword,
     OneTimeToken, Registration, SessionKey, TokenPurpose, TwoFactor,

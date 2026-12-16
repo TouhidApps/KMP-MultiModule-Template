@@ -58,6 +58,8 @@
 //!     │   │   ├── new.rs      GET  /admin/push/templates/new, POST
 //!     │   │   └── template_id.rs GET /admin/push/templates/{template_id}, POST ./save, ./delete
 //!     │   └── push_id.rs      GET  /admin/push/{push_id}, POST ./save, ./test, ./send, ./unschedule, ./stop, ./duplicate, ./delete, ./template
+//!     ├── emails.rs           GET  /admin/emails
+//!     │   └── email_key.rs    GET  /admin/emails/{email_key}, POST ./save, ./preview, ./test, ./reset
 //!     ├── legal.rs            GET  /admin/legal, POST ./drafts, ./preview
 //!     │   └── version_id.rs   GET  /admin/legal/{version_id}, POST ./save, ./publish, ./delete
 //!     ├── audit_logs.rs       GET  /admin/audit-logs

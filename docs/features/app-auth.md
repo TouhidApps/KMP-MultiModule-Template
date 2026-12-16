@@ -14,7 +14,7 @@ app). Every response that carries tokens or the user has `Cache-Control: no-stor
 |---|---|---|---|
 | POST | `/api/v1/auth/register` | `{email, password, name?}` | `201` tokens |
 | POST | `/api/v1/auth/sign-in` | `{email, password}` | tokens |
-| POST | `/api/v1/auth/code` | `{email}` | `{sent: true, expiresInMinutes: 10}` |
+| POST | `/api/v1/auth/code` | `{email}` | `{sent: true, expiresInMinutes: 10}`; the email is in the language of `Accept-Language` ([emails](emails.md)) |
 | POST | `/api/v1/auth/verify-code` | `{email, code}` | tokens; creates the account on first use |
 | POST | `/api/v1/auth/google` | `{idToken, nonce?}` | tokens |
 | POST | `/api/v1/auth/apple` | `{idToken, nonce?, name?}` | tokens |

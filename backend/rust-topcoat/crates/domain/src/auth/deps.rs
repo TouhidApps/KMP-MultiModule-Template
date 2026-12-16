@@ -7,9 +7,7 @@ use super::{
     repository::{AdminRepository, OneTimeTokenRepository, SessionRepository},
 };
 use crate::{
-    access::RoleRepository,
-    audit::AuditService,
-    shared::{Mailer, SecretGenerator},
+    access::RoleRepository, audit::AuditService, emails::EmailService, shared::SecretGenerator,
 };
 
 /// Everything the account services need, built once at startup.
@@ -22,7 +20,7 @@ pub struct AuthDeps {
     pub sessions: Arc<dyn SessionRepository>,
     pub tokens: Arc<dyn OneTimeTokenRepository>,
     pub hasher: Arc<dyn PasswordHasher>,
-    pub mailer: Arc<dyn Mailer>,
+    pub emails: Arc<EmailService>,
     pub secrets: Arc<dyn SecretGenerator>,
     pub audit: Arc<AuditService>,
     pub clock: Arc<dyn Clock>,

@@ -155,6 +155,15 @@ fn sign_in_meta(cx: &Cx) -> SignInMeta {
             .get(topcoat::router::header::USER_AGENT)
             .and_then(|value| value.to_str().ok()),
     )
+    .with_language(accept_language(cx))
+}
+
+/// The app's language, for emails: `Accept-Language`, or empty.
+pub(crate) fn accept_language(cx: &Cx) -> &str {
+    topcoat::router::request::headers(cx)
+        .get(topcoat::router::header::ACCEPT_LANGUAGE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
 }
 
 /// Sign-in failures with codes the app can act on.
@@ -235,15 +244,16 @@ pub async fn sign_in(cx: &Cx, body: String) -> Result<Response> {
     issued(cx, StatusCode::OK, result)
 }
 
-/// `POST /api/v1/auth/code` `{email}`: emails a 6-digit code. Same answer
-/// whether or not the account exists.
+/// `POST /api/v1/auth/code` `{email}`: emails a 6-digit code, in the
+/// language of `Accept-Language`. Same answer whether or not the account
+/// exists.
 #[route(POST "./code")]
 pub async fn send_code(cx: &Cx, body: String) -> Result<Response> {
     let result = async {
         let body: EmailBody = json_body(&body)?;
         state(cx)
             .accounts
-            .send_code(&body.email)
+            .send_code(&body.email, accept_language(cx))
             .await
             .map_err(api_error)
     }

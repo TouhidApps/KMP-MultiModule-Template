@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 3 in progress** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.3 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
+Status: **Phase 3 in progress** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -111,7 +111,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 | 3.1 | Push notifications | Compose (translated), target all / platform / user / locale / topic, schedule, **test send to test devices (UAT builds or marked phones, all / Android / iOS) or one user**, tap action (open screen, web link, store update), sent → delivered → opened stats (`kmp-push-notifications`). Topics deferred ([push](features/push.md)) | ☑ |
 | 3.2 | Push templates | Reusable message templates: named title and text per language, image and tap action; start a push from one, save a push as one, use counts ([push](features/push.md#templates)) | ☑ |
 | 3.3 | Notification inbox API | Per-user list (latest 30), read / read-all, unread count for the badge; works signed out per install ([push](features/push.md#inbox)) | ☑ |
-| 3.4 | Email templates | Admin-editable transactional emails (sign-in code, reset, welcome) with preview | ☐ |
+| 3.4 | Email templates | Admin-editable transactional emails (sign-in code, reset, welcome) with preview, test send, per-language texts and a built-in fallback; the welcome email is off until turned on ([emails](features/emails.md)) | ☑ |
 
 ### Phase 4: Support
 

@@ -76,12 +76,13 @@ impl ProfileService {
             )
             .await?;
         self.deps
-            .mailer
-            .send(emails::email_changed(
-                &self.deps.site,
+            .emails
+            .send(
+                &emails::EMAIL_CHANGED,
                 admin.email.as_str(),
-                email.as_str(),
-            ))
+                "",
+                &[("new_email", email.as_str())],
+            )
             .await?;
         self.reload(admin).await
     }
@@ -115,11 +116,8 @@ impl ProfileService {
             .record(&admin.actor(), AuditAction::PasswordChanged, None)
             .await?;
         self.deps
-            .mailer
-            .send(emails::password_changed(
-                &self.deps.site,
-                admin.email.as_str(),
-            ))
+            .emails
+            .send(&emails::PASSWORD_CHANGED, admin.email.as_str(), "", &[])
             .await
     }
 

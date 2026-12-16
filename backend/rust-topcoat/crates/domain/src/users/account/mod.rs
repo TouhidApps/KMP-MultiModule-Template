@@ -3,7 +3,7 @@
 //! deletion. Docs: `docs/features/app-auth.md`.
 
 mod cleanup;
-mod emails;
+pub(crate) mod emails;
 mod history;
 mod identity;
 mod model;
@@ -11,6 +11,7 @@ mod repository;
 mod service;
 
 pub use cleanup::{CleanupAppTokens, TOKENS_CLEANUP, TOKENS_CLEANUP_HOURLY};
+pub use emails::EMAILS;
 pub use history::{
     SIGN_IN_HISTORY_DAYS, SIGN_IN_HISTORY_SHOWN, SignInEvent, SignInHistoryRepository, SignInMeta,
     SignInMethod,

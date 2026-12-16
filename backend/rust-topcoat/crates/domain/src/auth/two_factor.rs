@@ -128,12 +128,8 @@ impl TwoFactorService {
             .record(&admin.actor(), AuditAction::TwoFactorEnabled, None)
             .await?;
         self.deps
-            .mailer
-            .send(emails::two_factor_changed(
-                &self.deps.site,
-                admin.email.as_str(),
-                true,
-            ))
+            .emails
+            .send(&emails::TWO_FACTOR_ON, admin.email.as_str(), "", &[])
             .await?;
         Ok(codes)
     }
@@ -172,12 +168,8 @@ impl TwoFactorService {
             .record(&admin.actor(), AuditAction::TwoFactorDisabled, None)
             .await?;
         self.deps
-            .mailer
-            .send(emails::two_factor_changed(
-                &self.deps.site,
-                admin.email.as_str(),
-                false,
-            ))
+            .emails
+            .send(&emails::TWO_FACTOR_OFF, admin.email.as_str(), "", &[])
             .await
     }
 

@@ -13,7 +13,7 @@ use topcoat::{
     },
 };
 
-use super::auth::{UserDto, no_store};
+use super::auth::{UserDto, accept_language, no_store};
 use crate::{
     http::{ApiError, api_error, api_error_with, bearer_token, json_body},
     state::state,
@@ -76,7 +76,7 @@ pub async fn delete_code(cx: &Cx) -> Result<Response> {
         let user = signed_in_user(cx).await?;
         state(cx)
             .accounts
-            .send_code(&user.email)
+            .send_code(&user.email, accept_language(cx))
             .await
             .map_err(api_error)
     }
@@ -100,7 +100,12 @@ pub async fn delete(cx: &Cx, body: String) -> Result<Response> {
         };
         state(cx)
             .accounts
-            .delete_account(&user, body.password.as_deref(), body.code.as_deref())
+            .delete_account(
+                &user,
+                body.password.as_deref(),
+                body.code.as_deref(),
+                accept_language(cx),
+            )
             .await
             .map_err(api_error)
     }

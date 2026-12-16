@@ -64,14 +64,18 @@ impl PasswordResetService {
                 failed_attempts: 0,
             })
             .await?;
+        let link = format!(
+            "{}/auth/reset-password?token={token}",
+            self.deps.site.base_url
+        );
         self.deps
-            .mailer
-            .send(emails::password_reset(
-                &self.deps.site,
+            .emails
+            .send(
+                &emails::PASSWORD_RESET,
                 email.as_str(),
-                &token,
-                LINK_TTL_MINUTES,
-            ))
+                "",
+                &[("link", &link), ("minutes", &LINK_TTL_MINUTES.to_string())],
+            )
             .await
     }
 

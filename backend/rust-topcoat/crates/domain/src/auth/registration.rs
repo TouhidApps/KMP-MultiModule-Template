@@ -52,8 +52,8 @@ impl RegistrationService {
         if self.deps.admins.find_by_email(&email).await?.is_some() {
             return self
                 .deps
-                .mailer
-                .send(emails::already_registered(&self.deps.site, email.as_str()))
+                .emails
+                .send(&emails::ALREADY_REGISTERED, email.as_str(), "", &[])
                 .await;
         }
 

@@ -30,6 +30,7 @@ use crate::{
     },
     banners::{Banner, BannerFilter, BannerRepository, BannerStatus, BannersService},
     devices::{Device, DeviceCheckIn, DeviceFilter, DeviceRepository, DeviceStats, DevicesService},
+    emails::{EmailService, EmailTemplateRepository, SavedEmail},
     faqs::{self, FaqRepository, FaqsService},
     features::{FeatureRepository, FeatureRule, FeatureSwitchService, StoredFeature},
     files::{FileRepository, FileStorage, FilesService, StoredFile, UrlSigner},
@@ -85,6 +86,7 @@ pub struct InMemory {
     pub pushes: Arc<InMemoryPushes>,
     pub push_sender: Arc<InMemoryPushSender>,
     pub push_templates: Arc<InMemoryPushTemplates>,
+    pub email_templates: Arc<InMemoryEmailTemplates>,
     pub media_usage: Arc<InMemoryMediaUsage>,
     pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
@@ -149,6 +151,7 @@ impl InMemory {
             pushes: Arc::default(),
             push_sender: Arc::default(),
             push_templates: Arc::default(),
+            email_templates: Arc::default(),
             media_usage: Arc::default(),
             legal: Arc::default(),
             shared_features: OnceLock::new(),
@@ -192,7 +195,7 @@ impl InMemory {
             sessions: self.sessions.clone(),
             tokens: self.tokens.clone(),
             hasher: self.hasher.clone(),
-            mailer: self.mailer.clone(),
+            emails: Arc::new(self.email_service()),
             secrets: self.secrets.clone(),
             audit: Arc::new(self.audit_service()),
             clock: self.clock(),
@@ -243,7 +246,7 @@ impl InMemory {
             sign_ins: self.sign_ins.clone(),
             audit: Arc::new(self.audit_service()),
             hasher: self.hasher.clone(),
-            mailer: self.mailer.clone(),
+            emails: Arc::new(self.email_service()),
             secrets: self.secrets.clone(),
             id_tokens: Arc::new(FakeIdTokens),
             features: self.shared_feature_service(),
@@ -378,6 +381,23 @@ impl InMemory {
             self.clock(),
             self.site.locales.clone(),
             &self.site.base_url,
+        )
+    }
+
+    /// Every email, sent to [`RecordingMailer`].
+    #[must_use]
+    pub fn email_service(&self) -> EmailService {
+        self.email_service_with(self.mailer.clone())
+    }
+
+    #[must_use]
+    pub fn email_service_with(&self, mailer: Arc<dyn Mailer>) -> EmailService {
+        EmailService::new(
+            self.email_templates.clone(),
+            mailer,
+            Arc::new(self.audit_service()),
+            self.clock(),
+            self.site.clone(),
         )
     }
 
@@ -3219,5 +3239,45 @@ impl crate::push::PushTemplateRepository for InMemoryPushTemplates {
             row.last_used_at = Some(at);
         }
         Ok(())
+    }
+}
+
+/// Saved email texts; [`Self::fail`] makes every read fail.
+#[derive(Default)]
+pub struct InMemoryEmailTemplates {
+    rows: Mutex<Vec<SavedEmail>>,
+    broken: std::sync::atomic::AtomicBool,
+}
+
+impl InMemoryEmailTemplates {
+    pub fn fail(&self) {
+        self.broken.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[async_trait]
+impl EmailTemplateRepository for InMemoryEmailTemplates {
+    async fn all(&self) -> AppResult<Vec<SavedEmail>> {
+        if self.broken.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(AppError::internal("the database is down"));
+        }
+        Ok(self.rows.lock().expect("lock").clone())
+    }
+
+    async fn get(&self, key: &str) -> AppResult<Option<SavedEmail>> {
+        Ok(self.all().await?.into_iter().find(|row| row.key == key))
+    }
+
+    async fn save(&self, email: &SavedEmail) -> AppResult<bool> {
+        let mut rows = self.rows.lock().expect("lock");
+        let Some(row) = rows.iter_mut().find(|row| row.key == email.key) else {
+            rows.push(email.clone());
+            return Ok(true);
+        };
+        if row.revision + 1 != email.revision {
+            return Ok(false);
+        }
+        *row = email.clone();
+        Ok(true)
     }
 }

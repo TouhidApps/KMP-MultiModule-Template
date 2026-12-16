@@ -72,13 +72,13 @@ impl EmailCodeService {
             })
             .await?;
         self.deps
-            .mailer
-            .send(emails::login_code(
-                &self.deps.site,
+            .emails
+            .send(
+                &emails::LOGIN_CODE,
                 email.as_str(),
-                &code,
-                CODE_TTL_MINUTES,
-            ))
+                "",
+                &[("code", &code), ("minutes", &CODE_TTL_MINUTES.to_string())],
+            )
             .await
     }
 
