@@ -25,14 +25,16 @@ use crate::{
     sign_in_log,
     state::state,
     ui::{
-        CARD, SignInMethod, TEXT_LINK, Tone, alert, auth_page, sign_in_tabs, submit_button,
-        text_field, welcome,
+        CARD, CaptchaInput, SignInMethod, TEXT_LINK, Tone, alert, auth_page, captcha_field,
+        sign_in_tabs, submit_button, text_field, welcome,
     },
 };
 
 const WRONG_CREDENTIALS: &str = "Email or password is incorrect.";
 const NOT_ACTIVE: &str = "Your account is waiting for approval or has been disabled. \
                           Contact an administrator.";
+/// `?failed=` after a wrong answer to the captcha.
+const WRONG_CAPTCHA: &str = "captcha";
 const PASSWORD_CHANGED: &str = "Password changed. Sign in with your new password.";
 const STEP_EXPIRED: &str = "Two-step sign-in timed out or had too many wrong codes. Sign in again.";
 
@@ -46,6 +48,8 @@ pub struct LoginQuery {
 pub struct LoginInput {
     email: String,
     password: String,
+    #[serde(flatten)]
+    captcha: CaptchaInput,
 }
 
 #[page]
@@ -54,10 +58,11 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
         return Err(see_other(href!(admin::dashboard).resolve(cx)).into());
     }
     let query = query_params::<LoginQuery>(cx)?;
+    let wrong_captcha = query.failed.as_deref() == Some(WRONG_CAPTCHA);
     let error = match query.failed.as_deref() {
+        Some(WRONG_CAPTCHA) | None => None,
         Some("expired") => Some(STEP_EXPIRED),
         Some(_) => Some(WRONG_CREDENTIALS),
-        None => None,
     };
     let notice = (query.notice.as_deref() == Some("password-changed")).then_some(PASSWORD_CHANGED);
     let app_name = state(cx).site.app_name.as_str();
@@ -65,7 +70,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
     Ok(view! {
         auth_page(title: "Sign in", heading: welcome(app_name), subheading: Some("Sign in to continue."),
             sign_in_tabs(active: SignInMethod::Password)
-            login_form(email: "", error: error, notice: notice)
+            login_form(email: "", error: error, notice: notice, wrong_captcha: wrong_captcha)
             register_prompt()
         )
     })
@@ -73,6 +78,10 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
 
 #[route(POST)]
 pub async fn submit(cx: &Cx, Form(input): Form<LoginInput>) -> Result<Response> {
+    if !input.captcha.is_solved(cx).await? {
+        sign_in_log::admin(cx, Method::Password, Outcome::WrongCaptcha, &input.email).await;
+        return Box::pin(wrong_captcha(cx, &input.email)).await;
+    }
     match state(cx).auth.sign_in(&input.email, &input.password).await {
         Ok(admin) => finish_sign_in(cx, &admin, Method::Password).await,
         Err(error) => {
@@ -81,6 +90,18 @@ pub async fn submit(cx: &Cx, Form(input): Form<LoginInput>) -> Result<Response> 
             Box::pin(failed(cx, &input.email, error)).await
         }
     }
+}
+
+async fn wrong_captcha(cx: &Cx, email: &str) -> Result<Response> {
+    if !hx_request(cx) {
+        let url = format!("{}?failed={WRONG_CAPTCHA}", href!(page).resolve(cx));
+        return navigate(cx, &url);
+    }
+    Box::pin(fragment(
+        cx,
+        view! { login_form(email: email, error: None, notice: None, wrong_captcha: true) },
+    ))
+    .await
 }
 
 async fn failed(cx: &Cx, email: &str, error: AppError) -> Result<Response> {
@@ -96,7 +117,7 @@ async fn failed(cx: &Cx, email: &str, error: AppError) -> Result<Response> {
     }
     Box::pin(fragment(
         cx,
-        view! { login_form(email: email, error: Some(message.as_str()), notice: None) },
+        view! { login_form(email: email, error: Some(message.as_str()), notice: None, wrong_captcha: false) },
     ))
     .await
 }
@@ -107,6 +128,7 @@ async fn login_form(
     email: &str,
     error: Option<&str>,
     notice: Option<&str>,
+    wrong_captcha: bool,
 ) -> Result<impl View> {
     Ok(view! {
         <form
@@ -127,6 +149,7 @@ async fn login_form(
             <div class="flex justify-end text-sm">
                 <a href=(href!(forgot_password::page)) class=(TEXT_LINK)>"Forgot password?"</a>
             </div>
+            captcha_field(wrong: wrong_captcha)
             submit_button(label: "Sign in", full_width: true)
         </form>
     })

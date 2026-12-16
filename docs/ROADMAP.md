@@ -118,7 +118,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 | # | Step | What | Status |
 |---|---|---|---|
 | 4.1 | Feedback | From the app (the website form is 4.2): category, message, optional private screenshot, device info, limits per sender; admin status workflow (new → in progress → resolved, or dismissed), private notes, search; deleted with the account ([feedback](features/feedback.md)) | ☑ |
-| 4.2 | Contact form | `/contact` and `/bn/contact` → feedback, no JavaScript, with limits per email and address and a honeypot (no CAPTCHA vendor by default); can be turned off in Settings ([feedback](features/feedback.md#contact-form)) | ☑ |
+| 4.2 | Contact form | `/contact` and `/bn/contact` → feedback, no JavaScript, with limits per email and address and a honeypot and [our own captcha](features/captcha.md) (no CAPTCHA vendor); can be turned off in Settings ([feedback](features/feedback.md#contact-form)) | ☑ |
 
 ### Phase 5: Observability and operations
 
@@ -130,6 +130,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 | 5.4 | App analytics | `POST /api/v1/app-events` (batched `screen_view`, `ui_click`, business events), kept as counts per day; dashboard: active installs, top screens, clicks and events, platform and version split; kill switch. See `docs/features/app-analytics.md` | ☑ |
 | 5.5 | Web analytics | Page views, visits, referrer and UTM sources, store button clicks; counted by the server without a script, cookie or visitor ID, so it needs no cookie choice. See `docs/features/web-analytics.md` | ☑ |
 | 5.6 | Login analytics | Admin and app-user sign-ins: success/fail, method, IP, device; funnel for sign-up. Emails are kept only as a hint and a fingerprint. See `docs/features/login-analytics.md` | ☑ |
+| 5.6b | Captcha | A small sum drawn as a picture (replaceable, for example with ALTCHA) on admin sign-in, registration, email code, forgotten password and contact. See `docs/features/captcha.md` | ☑ |
 | 5.7 | Rate limits | Per IP / device / user limits on the API, a page showing top callers and blocked requests | ☐ |
 | 5.8 | System health | DB size per table, connection pool, job queue depth, last backup, FCM and SMTP checks, app version | ☐ |
 | 5.9 | Backups | Scheduled `pg_dump` to file storage with retention, list and restore notes; download only for Owner | ☐ |

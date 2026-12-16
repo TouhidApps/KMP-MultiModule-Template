@@ -33,6 +33,8 @@
 
 mod auth_layout;
 mod banner_view;
+mod captcha;
+mod captcha_image;
 mod charts;
 mod components;
 mod contact_view;
@@ -53,6 +55,7 @@ mod table;
 
 pub use auth_layout::{CARD, SignInMethod, TEXT_LINK, auth_page, sign_in_tabs, welcome};
 pub use banner_view::{banner_card, banner_link_text, banner_thumb};
+pub use captcha::{CaptchaInput, CaptchaTexts, ENGLISH_CAPTCHA, captcha_field};
 pub use charts::{bar_percent, day_chart, share_list};
 pub use components::{Tone, alert, badge, empty_state, page_header, stat_card};
 pub use contact_view::{

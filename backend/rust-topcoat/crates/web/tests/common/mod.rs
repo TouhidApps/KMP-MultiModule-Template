@@ -117,6 +117,7 @@ impl TestApp {
             features: fakes.shared_feature_service(),
             pages: Arc::new(fakes.pages_service()),
             legal: Arc::new(fakes.legal_service()),
+            captcha: Arc::new(fakes.captcha_service()),
             faqs: Arc::new(fakes.faqs_service()),
             notices: Arc::new(fakes.notices_service()),
             banners: Arc::new(fakes.banners_service()),
@@ -237,8 +238,28 @@ impl TestApp {
         cookie: Option<&str>,
         htmx: bool,
     ) -> TestResponse {
-        self.send(request(Method::POST, uri, cookie, htmx, Some(form)))
+        let form = self.with_solved_sum(uri, form);
+        self.send(request(Method::POST, uri, cookie, htmx, Some(&form)))
             .await
+    }
+
+    /// Forms with a sum send the right answer, unless the test sends its own.
+    fn with_solved_sum(&self, uri: &str, form: &str) -> String {
+        const FORMS: [&str; 5] = [
+            "/auth/login",
+            "/auth/register",
+            "/auth/forgot-password",
+            "/auth/email-code/send",
+            "/contact",
+        ];
+        let path = uri.split('?').next().unwrap_or_default();
+        if !FORMS.contains(&path) || form.contains("captcha=") {
+            return form.to_owned();
+        }
+        let captcha = self.fakes.captcha_service();
+        let challenge = captcha.new_sum();
+        let (token, answer) = (challenge.token, challenge.sum.answer());
+        format!("{form}&captcha_token={token}&captcha={answer}")
     }
 
     /// A `multipart/form-data` POST with one file part per `(field, file

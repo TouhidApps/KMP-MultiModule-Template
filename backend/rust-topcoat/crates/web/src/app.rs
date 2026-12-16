@@ -17,6 +17,7 @@
 //! ├── _site.rs                GET  / and the other public pages (see there)
 //! │   └── go/store.rs         GET  /go/{store}             counted link to an app store
 //! ├── auth/login.rs           GET  /auth/login, POST /auth/login     password sign-in
+//! ├── auth/captcha.rs         GET  /auth/captcha   htmx fragment
 //! ├── auth/email_code.rs      GET  /auth/email-code, POST ./send, ./verify   code by email
 //! ├── auth/forgot_password.rs GET  /auth/forgot-password, POST       emails a reset link
 //! ├── auth/reset_password.rs  GET  /auth/reset-password?token=, POST

@@ -74,6 +74,7 @@ async fn main() {
         features: fakes.shared_feature_service(),
         pages: Arc::new(fakes.pages_service()),
         legal: Arc::new(fakes.legal_service()),
+        captcha: Arc::new(fakes.captcha_service()),
         faqs: Arc::new(fakes.faqs_service()),
         notices: Arc::new(fakes.notices_service()),
         banners: Arc::new(fakes.banners_service()),

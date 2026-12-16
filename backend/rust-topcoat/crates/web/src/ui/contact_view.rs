@@ -14,7 +14,8 @@ use topcoat::{
 };
 
 use super::{
-    CTA, Seo, Tone, alert, language_tabs, select_field, site_page, text_field, textarea_field,
+    CTA, CaptchaTexts, ENGLISH_CAPTCHA, Seo, Tone, alert, captcha_field, language_tabs,
+    select_field, site_page, text_field, textarea_field,
 };
 use crate::{app::_site, http::ResultExt, state::state};
 
@@ -30,6 +31,8 @@ pub struct ContactForm {
     pub errors: FieldErrors,
     /// Too many messages from here.
     pub limited: bool,
+    /// The sum was not solved.
+    pub wrong_captcha: bool,
     pub sent: bool,
 }
 
@@ -51,6 +54,7 @@ struct Texts {
     email_error: &'static str,
     message_error: &'static str,
     limited: &'static str,
+    captcha: CaptchaTexts,
     sent_title: &'static str,
     sent: &'static str,
     another: &'static str,
@@ -79,6 +83,7 @@ const ENGLISH: Texts = Texts {
     email_error: "Enter a valid email address.",
     message_error: "Write between 5 and 5000 characters.",
     limited: "Too many messages were sent from here. Please try again in an hour.",
+    captcha: ENGLISH_CAPTCHA,
     sent_title: "Thank you!",
     sent: "We got your message and will answer by email if needed.",
     another: "Send another message",
@@ -100,6 +105,11 @@ const BANGLA: Texts = Texts {
     email_error: "সঠিক ইমেইল ঠিকানা দিন।",
     message_error: "৫ থেকে ৫০০০ অক্ষরের মধ্যে লিখুন।",
     limited: "এখান থেকে অনেক বার্তা পাঠানো হয়েছে। এক ঘণ্টা পরে আবার চেষ্টা করুন।",
+    captcha: CaptchaTexts {
+        label: "উত্তর কত?",
+        alt: "একটি ছোট অঙ্কের ছবি",
+        error: "উত্তর ঠিক হয়নি, বা সময় শেষ। নতুন অঙ্কটির উত্তর দিন।",
+    },
     sent_title: "ধন্যবাদ!",
     sent: "আমরা আপনার বার্তা পেয়েছি। প্রয়োজন হলে ইমেইলে উত্তর দেব।",
     another: "আরেকটি বার্তা পাঠান",
@@ -228,6 +238,7 @@ async fn contact_fields(
             select_field(label: texts.topic, name: "category", options: &options, value: form.category.as_str(), error: error("category", texts.topic_error), required: true)
             text_field(label: texts.email, name: "email", value: form.email.as_str(), input_type: "email", required: true, autocomplete: Some("email"), error: error("email", texts.email_error), hint: Some(texts.email_hint))
             textarea_field(label: texts.message, name: "message", value: form.message.as_str(), error: error("message", texts.message_error), rows: 7, required: true, min_chars: Some(MIN_MESSAGE_CHARS), max_chars: Some(MAX_MESSAGE_CHARS))
+            captcha_field(texts: &texts.captcha, wrong: form.wrong_captcha, refresh: false)
             <button type="submit" class=(format!("w-full sm:w-auto {CTA}"))>(texts.send)</button>
         </form>
     })

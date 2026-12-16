@@ -2954,3 +2954,29 @@ async fn sign_in_tries_are_listed_counted_and_forgotten(pool: PgPool) {
     let later = start + Duration::days(1);
     assert_eq!(repository.delete_before(later).await.unwrap(), 2);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn a_captcha_is_used_once_and_forgotten_when_it_expired(pool: PgPool) {
+    use app_domain::captcha::UsedCaptchas;
+    use app_infrastructure::postgres::PgUsedCaptchas;
+    use chrono::Duration;
+
+    let used = PgUsedCaptchas::new(pool.clone());
+    let start = now();
+    let expires = start + Duration::minutes(20);
+    let id = Uuid::new_v4();
+
+    assert!(used.use_once(id, expires, start).await.unwrap());
+    assert!(!used.use_once(id, expires, start).await.unwrap());
+
+    let later = expires + Duration::minutes(1);
+    let next = Uuid::new_v4();
+    let next_expires = later + Duration::minutes(20);
+    assert!(used.use_once(next, next_expires, later).await.unwrap());
+    let left: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM used_captchas")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, [next]);
+}

@@ -5,14 +5,14 @@
 //! - `POST /contact`: stores the message and redirects to `?sent=1`, so a
 //!   reload can't send it twice. Mistakes show the form again as typed.
 //!
-//! No JavaScript and no CAPTCHA vendor. Against spam: the limits of
-//! [`app_domain::feedback`] per address and email, and a trap field that
-//! people don't see. A message with the trap filled gets the same thanks and
+//! No JavaScript and no CAPTCHA vendor. Against spam: a small sum to solve
+//! ([`app_domain::captcha`]), the limits of [`app_domain::feedback`] per
+//! address and email, and a trap field that people don't see. A message with the trap filled gets the same thanks and
 //! is thrown away, so a bot learns nothing.
 //!
 //! The setting `feedback.contact_form` turns it off (`404`).
 
-use app_core::error::AppError;
+use app_core::{error::AppError, locale::Locale};
 use app_domain::feedback::{FeedbackDevice, FeedbackInput, FeedbackSource, Sender};
 use topcoat::{
     Result,
@@ -28,7 +28,7 @@ use super::lang_or_slug::in_app_view;
 use crate::{
     http::{fragment, navigate, to_http},
     state::state,
-    ui::{ContactForm, TRAP_FIELD, contact_page, contact_path},
+    ui::{CaptchaInput, ContactForm, TRAP_FIELD, contact_page, contact_path},
 };
 
 /// 5000 characters of any language, form-encoded, with room to spare so a
@@ -98,6 +98,14 @@ pub async fn send(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Result<R
         message: input.message.clone(),
         ..ContactForm::default()
     };
+    let captcha = CaptchaInput {
+        captcha_token: value("captcha_token"),
+        captcha: value("captcha"),
+    };
+    if !captcha.is_solved(cx).await? {
+        form.wrong_captcha = true;
+        return show(cx, locale, form, bare, StatusCode::UNPROCESSABLE_ENTITY).await;
+    }
     let sender = Sender {
         address: client_ip(cx).map(|ip| ip.to_string()),
         ..Sender::default()
@@ -118,6 +126,17 @@ pub async fn send(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Result<R
         }
         Err(error) => return Err(to_http(error)),
     };
+    show(cx, locale, form, bare, status).await
+}
+
+/// The form again, as typed.
+async fn show(
+    cx: &Cx,
+    locale: Locale,
+    form: ContactForm,
+    bare: bool,
+    status: StatusCode,
+) -> Result<Response> {
     let mut response = Box::pin(fragment(
         cx,
         view! { contact_page(locale: locale, form: form, bare: bare) },

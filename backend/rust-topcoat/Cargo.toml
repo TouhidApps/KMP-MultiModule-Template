@@ -69,6 +69,8 @@ croner = "5"
 sha1 = "0.10"
 # QR codes for authenticator apps, drawn as SVG.
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+# The sum on the sign-in forms, drawn as a picture.
+png = "0.18"
 http = "1"
 # Reads `utm_*` from addresses.
 form_urlencoded = "1"

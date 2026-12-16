@@ -39,8 +39,8 @@ from the site's header and footer, and in the sitemap.
 - **The email is required** here: without one there is no way to answer.
 - **Spam:** the limits below, and a trap field (`website`) that people don't
   see. A message with the trap filled gets the same thanks and is thrown away.
-  There is no CAPTCHA. Bots that skip the trap still get through, up to the
-  limits; if that becomes a problem, add a CAPTCHA in `contact.rs`.
+  A small sum must be solved first ([captcha](captcha.md)). Bots that solve it
+  and skip the trap still get through, up to the limits.
 - **Turn it off** in **Settings → Feedback** (`feedback.contact_form`, on by
   default): the page answers `404` and its links disappear.
 - `?view=app` hides the site's header and footer, for the app's browser.

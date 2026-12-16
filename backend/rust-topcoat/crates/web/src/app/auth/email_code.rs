@@ -2,6 +2,7 @@
 //!
 //! - `GET  /auth/email-code`         step 1: ask for the email
 //! - `POST /auth/email-code/send`    emails a code, shows step 2
+//! - `POST /auth/email-code/again`   step 1 again, for a new code
 //! - `POST /auth/email-code/verify`  checks the code and signs in
 //!
 //! Step 2 looks the same whether or not the email has an account.
@@ -28,8 +29,8 @@ use crate::{
     sign_in_log,
     state::state,
     ui::{
-        CARD, SignInMethod, TEXT_LINK, Tone, alert, auth_page, sign_in_tabs, submit_button,
-        text_field, welcome,
+        CARD, CaptchaInput, SignInMethod, TEXT_LINK, Tone, alert, auth_page, captcha_field,
+        sign_in_tabs, submit_button, text_field, welcome,
     },
 };
 
@@ -38,6 +39,13 @@ const WRONG_CODE: &str =
 
 #[derive(Debug, Deserialize)]
 pub struct SendInput {
+    email: String,
+    #[serde(flatten)]
+    captcha: CaptchaInput,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AgainInput {
     email: String,
 }
 
@@ -53,6 +61,7 @@ enum Step<'a> {
     Email {
         email: &'a str,
         error: Option<&'a str>,
+        wrong_captcha: bool,
     },
     Code {
         email: &'a str,
@@ -67,13 +76,22 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
         return Err(see_other(href!(admin::dashboard).resolve(cx)).into());
     }
     Ok(view! {
-        screen(step: &Step::Email { email: "", error: None })
+        screen(step: &Step::Email { email: "", error: None, wrong_captcha: false })
     })
 }
 
 #[route(POST "./send")]
 pub async fn send(cx: &Cx, Form(input): Form<SendInput>) -> Result<Response> {
     let email = input.email.trim();
+    if !input.captcha.is_solved(cx).await? {
+        sign_in_log::admin(cx, Method::EmailCode, Outcome::WrongCaptcha, email).await;
+        let step = Step::Email {
+            email,
+            error: None,
+            wrong_captcha: true,
+        };
+        return respond(cx, &step).await;
+    }
     let sent = state(cx).email_codes.send_code(email).await;
     let outcome = sent
         .as_ref()
@@ -94,7 +112,15 @@ pub async fn send(cx: &Cx, Form(input): Form<SendInput>) -> Result<Response> {
         }
         Err(AppError::Validation(_)) => {
             let error = Some("Enter a valid email address.");
-            respond(cx, &Step::Email { email, error }).await
+            respond(
+                cx,
+                &Step::Email {
+                    email,
+                    error,
+                    wrong_captcha: false,
+                },
+            )
+            .await
         }
         Err(AppError::RateLimited) => {
             let message =
@@ -108,6 +134,22 @@ pub async fn send(cx: &Cx, Form(input): Form<SendInput>) -> Result<Response> {
         }
         Err(error) => Err(to_http(error)),
     }
+}
+
+/// A new code needs a new sum, so it starts at step 1, with the email filled
+/// in.
+#[route(POST "./again")]
+pub async fn again(cx: &Cx, Form(input): Form<AgainInput>) -> Result<Response> {
+    let email = input.email.trim();
+    respond(
+        cx,
+        &Step::Email {
+            email,
+            error: None,
+            wrong_captcha: false,
+        },
+    )
+    .await
 }
 
 #[route(POST "./verify")]
@@ -155,8 +197,8 @@ async fn respond(cx: &Cx, step: &Step<'_>) -> Result<Response> {
 async fn step_view(cx: &Cx, step: &Step<'_>) -> Result<impl View> {
     Ok(view! {
         match step {
-            Step::Email { email, error } => {
-                email_step(email: email, error: *error)
+            Step::Email { email, error, wrong_captcha } => {
+                email_step(email: email, error: *error, wrong_captcha: *wrong_captcha)
             }
             Step::Code { email, notice, error } => {
                 code_step(email: email, notice: *notice, error: *error)
@@ -181,7 +223,12 @@ async fn screen(cx: &Cx, step: &Step<'_>) -> Result<impl View> {
 }
 
 #[component]
-async fn email_step(cx: &Cx, email: &str, error: Option<&str>) -> Result<impl View> {
+async fn email_step(
+    cx: &Cx,
+    email: &str,
+    error: Option<&str>,
+    wrong_captcha: bool,
+) -> Result<impl View> {
     Ok(view! {
         <form
             method="post"
@@ -202,6 +249,7 @@ async fn email_step(cx: &Cx, email: &str, error: Option<&str>) -> Result<impl Vi
                 autocomplete: Some("username"),
                 hint: Some("We'll email you a 6-digit code."),
             )
+            captcha_field(wrong: wrong_captcha)
             submit_button(label: "Email me a code", full_width: true)
         </form>
     })
@@ -255,9 +303,9 @@ async fn code_step(
             submit_button(label: "Sign in", full_width: true)
             <button
                 type="submit"
-                formaction=(href!(send))
+                formaction=(href!(again))
                 formnovalidate=""
-                hx-post=(href!(send))
+                hx-post=(href!(again))
                 hx-target="closest form"
                 hx-swap="outerHTML"
                 class="w-full text-center text-sm font-medium text-slate-500 hover:text-slate-900"

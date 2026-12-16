@@ -37,6 +37,7 @@ use crate::{
         PasswordResetService, RegistrationService, SessionKey, SessionRepository, TokenPurpose,
     },
     banners::{Banner, BannerFilter, BannerRepository, BannerStatus, BannersService},
+    captcha::{SumCaptcha, UsedCaptchas},
     devices::{Device, DeviceCheckIn, DeviceFilter, DeviceRepository, DeviceStats, DevicesService},
     emails::{EmailService, EmailTemplateRepository, SavedEmail},
     faqs::{self, FaqRepository, FaqsService},
@@ -115,6 +116,7 @@ pub struct InMemory {
     pub app_analytics: Arc<InMemoryAppAnalytics>,
     pub web_analytics: Arc<InMemoryWebAnalytics>,
     pub login_analytics: Arc<InMemoryLoginAnalytics>,
+    pub used_captchas: Arc<InMemoryUsedCaptchas>,
     pub app_errors: Arc<InMemoryAppErrors>,
     pub server_errors: Arc<InMemoryServerErrors>,
     /// What the adapters would fill.
@@ -196,6 +198,7 @@ impl InMemory {
                 users: users.clone(),
                 rows: Mutex::default(),
             }),
+            used_captchas: Arc::default(),
             app_errors: Arc::default(),
             server_errors: Arc::default(),
             calls: Arc::default(),
@@ -491,6 +494,15 @@ impl InMemory {
             self.calls.clone(),
             self.outgoing_calls.clone(),
             settings,
+            self.clock(),
+        )
+    }
+
+    #[must_use]
+    pub fn captcha_service(&self) -> SumCaptcha {
+        SumCaptcha::new(
+            b"test captcha key, never used outside tests",
+            self.used_captchas.clone(),
             self.clock(),
         )
     }
@@ -4521,5 +4533,22 @@ impl LoginAnalyticsRepository for InMemoryLoginAnalytics {
         let before = rows.len();
         rows.retain(|row| row.at >= cutoff);
         Ok((before - rows.len()) as u64)
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryUsedCaptchas(Mutex<HashMap<Uuid, DateTime<Utc>>>);
+
+#[async_trait]
+impl UsedCaptchas for InMemoryUsedCaptchas {
+    async fn use_once(
+        &self,
+        id: Uuid,
+        expires_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> AppResult<bool> {
+        let mut used = self.0.lock().expect("lock");
+        used.retain(|_, expires_at| *expires_at >= now);
+        Ok(used.insert(id, expires_at).is_none())
     }
 }

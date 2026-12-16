@@ -30,6 +30,7 @@ admin account are not tries.
 | `account_created` | success | the first sign-in of a new app account |
 | `code_sent` | not finished | a code was asked for, also when the email has no account |
 | `needs_two_step` | not finished | an admin's password or emailed code was right |
+| `wrong_captcha` | failed | the [captcha](captcha.md) on the form was not solved; admins only |
 | `wrong_details` | failed | wrong password or code, unknown email, refused Google or Apple token |
 | `not_accepted` | failed | a field was not valid, or the email has an account already |
 | `blocked` | failed | right details of a suspended, disabled or unapproved account |

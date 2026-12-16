@@ -18,7 +18,10 @@ use super::login;
 use crate::{
     http::{fragment, to_http},
     state::state,
-    ui::{CARD, TEXT_LINK, Tone, alert, auth_page, first_error, submit_button, text_field},
+    ui::{
+        CARD, CaptchaInput, TEXT_LINK, Tone, alert, auth_page, captcha_field, first_error,
+        submit_button, text_field,
+    },
 };
 
 #[derive(Debug, Default, Deserialize)]
@@ -27,6 +30,8 @@ pub struct RegisterInput {
     email: String,
     password: String,
     password_confirmation: String,
+    #[serde(flatten)]
+    captcha: CaptchaInput,
 }
 
 /// What the form area shows.
@@ -35,6 +40,7 @@ enum Body<'a> {
         input: &'a RegisterInput,
         fields: &'a FieldErrors,
         error: Option<&'a str>,
+        wrong_captcha: bool,
     },
     Received {
         email: &'a str,
@@ -54,12 +60,23 @@ pub async fn page(cx: &Cx) -> Result<Response> {
         input: &empty,
         fields: &fields,
         error: None,
+        wrong_captcha: false,
     };
     fragment(cx, view! { screen(body: &body) }).await
 }
 
 #[route(POST)]
 pub async fn submit(cx: &Cx, Form(input): Form<RegisterInput>) -> Result<Response> {
+    // Off: the service answers `404`.
+    if state(cx).registration.is_enabled() && !input.captcha.is_solved(cx).await? {
+        let body = Body::Form {
+            input: &input,
+            fields: &FieldErrors::new(),
+            error: None,
+            wrong_captcha: true,
+        };
+        return respond(cx, &body).await;
+    }
     let registration = Registration {
         name: &input.name,
         email: &input.email,
@@ -78,6 +95,7 @@ pub async fn submit(cx: &Cx, Form(input): Form<RegisterInput>) -> Result<Respons
                 input: &input,
                 fields: &fields,
                 error: None,
+                wrong_captcha: false,
             };
             respond(cx, &body).await
         }
@@ -88,6 +106,7 @@ pub async fn submit(cx: &Cx, Form(input): Form<RegisterInput>) -> Result<Respons
                 input: &input,
                 fields: &fields,
                 error: Some(&message),
+                wrong_captcha: false,
             };
             respond(cx, &body).await
         }
@@ -110,8 +129,8 @@ async fn respond(cx: &Cx, body: &Body<'_>) -> Result<Response> {
 async fn body_view(cx: &Cx, body: &Body<'_>) -> Result<impl View> {
     Ok(view! {
         match body {
-            Body::Form { input, fields, error } => {
-                register_form(input: input, fields: fields, error: *error)
+            Body::Form { input, fields, error, wrong_captcha } => {
+                register_form(input: input, fields: fields, error: *error, wrong_captcha: *wrong_captcha)
             }
             Body::Received { email } => {
                 request_received(email: email)
@@ -144,6 +163,7 @@ async fn register_form(
     input: &RegisterInput,
     fields: &FieldErrors,
     error: Option<&str>,
+    wrong_captcha: bool,
 ) -> Result<impl View> {
     let hint = format!("At least {MIN_PASSWORD_CHARS} characters. A short sentence works well.");
     Ok(view! {
@@ -176,6 +196,7 @@ async fn register_form(
                 autocomplete: Some("new-password"),
                 error: first_error(fields, "password_confirmation"),
             )
+            captcha_field(wrong: wrong_captcha)
             submit_button(label: "Request access", full_width: true)
         </form>
     })

@@ -116,6 +116,8 @@ pub enum Outcome {
     CodeSent,
     /// The password or emailed code was right; a two-step code must follow.
     NeedsTwoStep,
+    /// The captcha on the form was not solved, so nothing else was checked.
+    WrongCaptcha,
     /// A wrong password or code, an unknown email, or a refused token.
     WrongDetails,
     /// The form was not filled in right, or the email has an account already.
@@ -130,11 +132,12 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::SignedIn,
         Self::AccountCreated,
         Self::CodeSent,
         Self::NeedsTwoStep,
+        Self::WrongCaptcha,
         Self::WrongDetails,
         Self::NotAccepted,
         Self::Blocked,
@@ -164,6 +167,7 @@ impl Outcome {
             Self::AccountCreated => "account_created",
             Self::CodeSent => "code_sent",
             Self::NeedsTwoStep => "needs_two_step",
+            Self::WrongCaptcha => "wrong_captcha",
             Self::WrongDetails => "wrong_details",
             Self::NotAccepted => "not_accepted",
             Self::Blocked => "blocked",
@@ -180,6 +184,7 @@ impl Outcome {
             Self::AccountCreated => "Account created",
             Self::CodeSent => "Code sent",
             Self::NeedsTwoStep => "Two-step code asked",
+            Self::WrongCaptcha => "Captcha not solved",
             Self::WrongDetails => "Wrong details",
             Self::NotAccepted => "Form not accepted",
             Self::Blocked => "Account blocked",
@@ -504,7 +509,7 @@ mod tests {
             ["signed_in", "account_created"]
         );
         let failed = names(ResultFilter::Failed);
-        assert_eq!(failed.len(), 6);
+        assert_eq!(failed.len(), 7);
         assert!(!failed.contains(&"code_sent") && !failed.contains(&"needs_two_step"));
         assert_eq!(names(ResultFilter::All).len(), Outcome::ALL.len());
     }
