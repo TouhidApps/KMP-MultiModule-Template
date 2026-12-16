@@ -8,6 +8,7 @@ use std::time::SystemTime;
 
 use app_domain::{
     auth::{Admin, SessionKey},
+    login_analytics::{Method, Outcome},
     shared::Permission,
 };
 use chrono::{DateTime, Utc};
@@ -22,6 +23,7 @@ use topcoat::{
 use crate::{
     app::{admin, auth::two_factor},
     http::{ResultExt, navigate},
+    sign_in_log,
     state::state,
 };
 
@@ -30,7 +32,7 @@ const SECOND_STEP_COOKIE: &str = "second_step";
 
 /// After a correct password or email code: a session and the dashboard, or,
 /// with two-step sign-in on, the code page first.
-pub async fn finish_sign_in(cx: &Cx, admin: &Admin) -> Result<Response> {
+pub async fn finish_sign_in(cx: &Cx, admin: &Admin, method: Method) -> Result<Response> {
     let app = state(cx);
     if app.two_factor.is_required(admin).await.or_http()? {
         let token = app.two_factor.start_second_step(admin).await.or_http()?;
@@ -40,9 +42,10 @@ pub async fn finish_sign_in(cx: &Cx, admin: &Admin) -> Result<Response> {
                 .max_age(time::Duration::minutes(minutes))
                 .build(),
         );
+        sign_in_log::admin(cx, method, Outcome::NeedsTwoStep, admin.email.as_str()).await;
         return navigate(cx, &href!(two_factor::page).resolve(cx));
     }
-    start_session(cx, admin).await?;
+    start_session(cx, admin, method).await?;
     navigate(cx, &href!(admin::dashboard).resolve(cx))
 }
 
@@ -69,7 +72,7 @@ fn hardened_cookies(cx: &Cx) -> impl Cookies {
 }
 
 /// Starts a browser session for `admin` after any successful sign-in.
-pub async fn start_session(cx: &Cx, admin: &Admin) -> Result<()> {
+pub async fn start_session(cx: &Cx, admin: &Admin, method: Method) -> Result<()> {
     let session = session::start(cx).await?;
     state(cx)
         .auth
@@ -79,7 +82,9 @@ pub async fn start_session(cx: &Cx, admin: &Admin) -> Result<()> {
             to_utc(session.expires_at),
         )
         .await
-        .or_http()
+        .or_http()?;
+    sign_in_log::admin(cx, method, Outcome::SignedIn, admin.email.as_str()).await;
+    Ok(())
 }
 
 /// The admin of the current request, added by the `admin` layer.

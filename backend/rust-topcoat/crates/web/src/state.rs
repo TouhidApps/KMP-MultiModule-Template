@@ -28,6 +28,7 @@ use app_domain::{
     files::{FilesService, UrlSigner},
     jobs::JobsService,
     legal::LegalService,
+    login_analytics::LoginAnalyticsService,
     media::MediaService,
     notices::NoticesService,
     outgoing_calls::{CallRecorder, OutgoingCallsService},
@@ -53,11 +54,11 @@ use app_infrastructure::{
         PgAppErrorRepository, PgAppStatusRepository, PgAppTokenRepository, PgAuditRepository,
         PgBannerRepository, PgDeviceRepository, PgEmailTemplateRepository, PgFaqRepository,
         PgFeatureRepository, PgFeedbackRepository, PgFileRepository, PgJobRepository,
-        PgLegalRepository, PgMediaRepository, PgMediaUsage, PgNoticeRepository,
-        PgOneTimeTokenRepository, PgOutgoingCallRepository, PgPageRepository, PgPushRepository,
-        PgPushTemplateRepository, PgRoleRepository, PgServerErrorRepository, PgSessionRepository,
-        PgSettingsRepository, PgSignInHistoryRepository, PgTwoFactorRepository, PgUserRepository,
-        PgWebAnalyticsRepository,
+        PgLegalRepository, PgLoginAnalyticsRepository, PgMediaRepository, PgMediaUsage,
+        PgNoticeRepository, PgOneTimeTokenRepository, PgOutgoingCallRepository, PgPageRepository,
+        PgPushRepository, PgPushTemplateRepository, PgRoleRepository, PgServerErrorRepository,
+        PgSessionRepository, PgSettingsRepository, PgSignInHistoryRepository,
+        PgTwoFactorRepository, PgUserRepository, PgWebAnalyticsRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -110,6 +111,7 @@ pub struct AppState {
     pub feedback: Arc<FeedbackService>,
     pub app_analytics: Arc<AppAnalyticsService>,
     pub web_analytics: Arc<WebAnalyticsService>,
+    pub login_analytics: Arc<LoginAnalyticsService>,
     pub app_errors: Arc<AppErrorsService>,
     pub server_errors: Arc<ServerErrorsService>,
     pub outgoing_calls: Arc<OutgoingCallsService>,
@@ -138,6 +140,7 @@ pub struct Features {
     pub feedback: Arc<FeedbackService>,
     pub app_analytics: Arc<AppAnalyticsService>,
     pub web_analytics: Arc<WebAnalyticsService>,
+    pub login_analytics: Arc<LoginAnalyticsService>,
     pub app_errors: Arc<AppErrorsService>,
     pub server_errors: Arc<ServerErrorsService>,
     pub outgoing_calls: Arc<OutgoingCallsService>,
@@ -251,6 +254,7 @@ impl AppState {
             feedback: features.feedback,
             app_analytics: features.app_analytics,
             web_analytics: features.web_analytics,
+            login_analytics: features.login_analytics,
             app_errors: features.app_errors,
             server_errors: features.server_errors,
             outgoing_calls: features.outgoing_calls,
@@ -336,6 +340,7 @@ impl AppState {
             )),
             app_analytics: app_analytics_service(pool, &settings, &clock),
             web_analytics: web_analytics_service(pool, &settings, &clock),
+            login_analytics: login_analytics_service(pool, &settings, &clock),
             app_errors: app_errors_service(config, pool, &settings, &emails, &audit, &clock),
             server_errors: server_errors_service(pool, &settings, &audit, &clock),
             outgoing_calls: Arc::new(OutgoingCallsService::new(
@@ -413,6 +418,18 @@ fn web_analytics_service(
 ) -> Arc<WebAnalyticsService> {
     Arc::new(WebAnalyticsService::new(
         Arc::new(PgWebAnalyticsRepository::new(pool.clone())),
+        settings.clone(),
+        clock.clone(),
+    ))
+}
+
+fn login_analytics_service(
+    pool: &Pool,
+    settings: &Arc<SettingsService>,
+    clock: &Arc<dyn Clock>,
+) -> Arc<LoginAnalyticsService> {
+    Arc::new(LoginAnalyticsService::new(
+        Arc::new(PgLoginAnalyticsRepository::new(pool.clone())),
         settings.clone(),
         clock.clone(),
     ))

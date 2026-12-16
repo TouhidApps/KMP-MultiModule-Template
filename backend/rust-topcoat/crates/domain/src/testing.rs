@@ -52,6 +52,10 @@ use crate::{
     legal::{
         AcceptanceCount, LegalAcceptance, LegalDocType, LegalRepository, LegalService, LegalVersion,
     },
+    login_analytics::{
+        Attempt, AttemptFilter, AttemptTally, Audience as LoginAudience, Funnel,
+        LoginAnalyticsRepository, LoginAnalyticsService, Method as LoginMethod, Outcome,
+    },
     media::{MediaFilter, MediaItem, MediaRepository, MediaService, MediaUsage, MediaUse},
     notices::{Notice, NoticeFilter, NoticeRepository, NoticeStatus, NoticesService},
     outgoing_calls::{
@@ -110,6 +114,7 @@ pub struct InMemory {
     pub feedback: Arc<InMemoryFeedback>,
     pub app_analytics: Arc<InMemoryAppAnalytics>,
     pub web_analytics: Arc<InMemoryWebAnalytics>,
+    pub login_analytics: Arc<InMemoryLoginAnalytics>,
     pub app_errors: Arc<InMemoryAppErrors>,
     pub server_errors: Arc<InMemoryServerErrors>,
     /// What the adapters would fill.
@@ -187,6 +192,10 @@ impl InMemory {
             }),
             app_analytics: Arc::default(),
             web_analytics: Arc::default(),
+            login_analytics: Arc::new(InMemoryLoginAnalytics {
+                users: users.clone(),
+                rows: Mutex::default(),
+            }),
             app_errors: Arc::default(),
             server_errors: Arc::default(),
             calls: Arc::default(),
@@ -443,6 +452,12 @@ impl InMemory {
     #[must_use]
     pub fn web_analytics_service(&self, settings: Arc<SettingsService>) -> WebAnalyticsService {
         WebAnalyticsService::new(self.web_analytics.clone(), settings, self.clock())
+    }
+
+    /// Pass the settings service the test changes: each one has its own cache.
+    #[must_use]
+    pub fn login_analytics_service(&self, settings: Arc<SettingsService>) -> LoginAnalyticsService {
+        LoginAnalyticsService::new(self.login_analytics.clone(), settings, self.clock())
     }
 
     /// Pass the settings service the test changes: each one has its own cache.
@@ -4365,5 +4380,146 @@ impl WebAnalyticsRepository for InMemoryWebAnalytics {
         let before = rows.0.len();
         rows.0.retain(|(on, ..), _| *on >= day);
         Ok((before - rows.0.len()) as u64)
+    }
+}
+
+pub struct InMemoryLoginAnalytics {
+    users: Arc<InMemoryUsers>,
+    rows: Mutex<Vec<Attempt>>,
+}
+
+impl InMemoryLoginAnalytics {
+    /// Every row, oldest first.
+    #[must_use]
+    pub fn all(&self) -> Vec<Attempt> {
+        self.rows.lock().expect("lock").clone()
+    }
+
+    fn since(&self, audience: LoginAudience, since: DateTime<Utc>) -> Vec<Attempt> {
+        let mut rows = self.all();
+        rows.retain(|row| row.audience == audience && row.at >= since);
+        rows
+    }
+}
+
+#[async_trait]
+impl LoginAnalyticsRepository for InMemoryLoginAnalytics {
+    async fn insert(&self, attempt: &Attempt, email: Option<&Email>) -> AppResult<()> {
+        let users = self.users.0.lock().expect("lock");
+        let user_id = users
+            .iter()
+            .find(|user| email.is_some_and(|email| email.as_str() == user.email))
+            .filter(|_| attempt.audience == LoginAudience::App)
+            .map(|user| user.id);
+        self.rows.lock().expect("lock").push(Attempt {
+            user_id,
+            ..attempt.clone()
+        });
+        Ok(())
+    }
+
+    async fn list(&self, filter: &AttemptFilter, page: &PageRequest) -> AppResult<Page<Attempt>> {
+        let mut rows = self.all();
+        rows.retain(|row| {
+            row.audience == filter.audience
+                && filter.result.shows(row.outcome)
+                && (filter.email_hash.is_none() || row.email_hash == filter.email_hash)
+                && (filter.ip.is_none() || row.ip == filter.ip)
+                && page
+                    .after
+                    .is_none_or(|after| (row.at, row.id) < (after.created_at, after.id))
+        });
+        rows.sort_by_key(|row| std::cmp::Reverse((row.at, row.id)));
+        Ok(Page::from_rows(rows, page))
+    }
+
+    async fn sign_ins_per_day(
+        &self,
+        audience: LoginAudience,
+        since: DateTime<Utc>,
+    ) -> AppResult<Vec<(NaiveDate, u64)>> {
+        let mut days = std::collections::BTreeMap::new();
+        for row in self.since(audience, since) {
+            if row.outcome.is_success() {
+                *days.entry(row.at.date_naive()).or_default() += 1;
+            }
+        }
+        Ok(days.into_iter().collect())
+    }
+
+    async fn tallies(
+        &self,
+        audience: LoginAudience,
+        since: DateTime<Utc>,
+    ) -> AppResult<Vec<AttemptTally>> {
+        let mut tallies = Vec::<AttemptTally>::new();
+        for row in self.since(audience, since) {
+            let key = (row.method, row.outcome, row.device);
+            match tallies
+                .iter_mut()
+                .find(|tally| (tally.method, tally.outcome, tally.device) == key)
+            {
+                Some(tally) => tally.count += 1,
+                None => tallies.push(AttemptTally {
+                    method: row.method,
+                    outcome: row.outcome,
+                    device: row.device,
+                    count: 1,
+                }),
+            }
+        }
+        Ok(tallies)
+    }
+
+    async fn failing_addresses(
+        &self,
+        audience: LoginAudience,
+        since: DateTime<Utc>,
+        limit: u32,
+    ) -> AppResult<Vec<(String, u64)>> {
+        let mut addresses = std::collections::BTreeMap::<String, u64>::new();
+        for row in self.since(audience, since) {
+            if let (true, Some(ip)) = (row.outcome.is_failure(), row.ip) {
+                *addresses.entry(ip).or_default() += 1;
+            }
+        }
+        let mut addresses: Vec<_> = addresses.into_iter().collect();
+        addresses.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        addresses.truncate(limit as usize);
+        Ok(addresses)
+    }
+
+    async fn funnel(&self, since: DateTime<Utc>) -> AppResult<Funnel> {
+        let mut rows = self.since(LoginAudience::App, since);
+        rows.retain(|row| {
+            row.method != LoginMethod::Password
+                && (row.user_id.is_none() || row.outcome == Outcome::AccountCreated)
+        });
+        let people = |counts: &dyn Fn(Outcome) -> bool| {
+            rows.iter()
+                .filter(|row| counts(row.outcome))
+                .filter_map(|row| row.email_hash)
+                .collect::<std::collections::HashSet<_>>()
+                .len() as u64
+        };
+        Ok(Funnel {
+            started: people(&|_| true),
+            entered: people(&|outcome| outcome != Outcome::CodeSent),
+            created: people(&|outcome| outcome == Outcome::AccountCreated),
+        })
+    }
+
+    async fn delete_app_email(&self, fingerprint: &[u8; 32]) -> AppResult<()> {
+        self.rows.lock().expect("lock").retain(|row| {
+            row.audience != LoginAudience::App || row.email_hash != Some(*fingerprint)
+        });
+        Ok(())
+    }
+
+    async fn delete_before(&self, cutoff: DateTime<Utc>) -> AppResult<u64> {
+        let mut rows = self.rows.lock().expect("lock");
+        let before = rows.len();
+        rows.retain(|row| row.at >= cutoff);
+        Ok((before - rows.len()) as u64)
     }
 }

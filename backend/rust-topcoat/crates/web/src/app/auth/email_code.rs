@@ -7,7 +7,10 @@
 //! Step 2 looks the same whether or not the email has an account.
 
 use app_core::error::AppError;
-use app_domain::auth::CODE_TTL_MINUTES;
+use app_domain::{
+    auth::CODE_TTL_MINUTES,
+    login_analytics::{Method, Outcome},
+};
 use serde::Deserialize;
 use topcoat::{
     Result,
@@ -22,6 +25,7 @@ use crate::{
     app::admin,
     auth::{current_admin, finish_sign_in},
     http::{fragment, to_http},
+    sign_in_log,
     state::state,
     ui::{
         CARD, SignInMethod, TEXT_LINK, Tone, alert, auth_page, sign_in_tabs, submit_button,
@@ -70,7 +74,12 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
 #[route(POST "./send")]
 pub async fn send(cx: &Cx, Form(input): Form<SendInput>) -> Result<Response> {
     let email = input.email.trim();
-    match state(cx).email_codes.send_code(email).await {
+    let sent = state(cx).email_codes.send_code(email).await;
+    let outcome = sent
+        .as_ref()
+        .map_or_else(Outcome::of_error, |()| Outcome::CodeSent);
+    sign_in_log::admin(cx, Method::EmailCode, outcome, email).await;
+    match sent {
         Ok(()) => {
             let notice = format!(
                 "If {email} has an account, we emailed it a code. \
@@ -104,8 +113,13 @@ pub async fn send(cx: &Cx, Form(input): Form<SendInput>) -> Result<Response> {
 #[route(POST "./verify")]
 pub async fn verify(cx: &Cx, Form(input): Form<VerifyInput>) -> Result<Response> {
     let email = input.email.trim();
-    match state(cx).email_codes.verify_code(email, &input.code).await {
-        Ok(admin) => finish_sign_in(cx, &admin).await,
+    let checked = state(cx).email_codes.verify_code(email, &input.code).await;
+    if let Err(error) = &checked {
+        let outcome = Outcome::of_error(error);
+        sign_in_log::admin(cx, Method::EmailCode, outcome, email).await;
+    }
+    match checked {
+        Ok(admin) => finish_sign_in(cx, &admin, Method::EmailCode).await,
         Err(AppError::Unauthorized | AppError::Validation(_)) => {
             let step = Step::Code {
                 email,

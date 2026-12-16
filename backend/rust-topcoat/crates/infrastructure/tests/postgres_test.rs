@@ -2810,3 +2810,147 @@ async fn web_counts_add_up_and_made_up_names_are_stopped(pool: PgPool) {
 
     assert_eq!(repository.delete_before(today).await.unwrap(), 5);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn sign_in_tries_are_listed_counted_and_forgotten(pool: PgPool) {
+    use app_domain::{
+        login_analytics::{
+            Attempt, AttemptFilter, Audience, Device, Funnel, LoginAnalyticsRepository, Method,
+            Outcome, ResultFilter, email_fingerprint,
+        },
+        shared::Email,
+    };
+    use app_infrastructure::postgres::PgLoginAnalyticsRepository;
+    use chrono::Duration;
+
+    let repository = PgLoginAnalyticsRepository::new(pool.clone());
+    let start = now();
+    let old_user = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO app_users (id, email, status) VALUES ($1, 'old@example.com', 'active')",
+    )
+    .bind(old_user)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let tries = [
+        (
+            Audience::App,
+            Method::EmailCode,
+            Outcome::CodeSent,
+            "new@example.com",
+        ),
+        (
+            Audience::App,
+            Method::EmailCode,
+            Outcome::CodeSent,
+            "new@example.com",
+        ),
+        (
+            Audience::App,
+            Method::EmailCode,
+            Outcome::WrongDetails,
+            "new@example.com",
+        ),
+        (
+            Audience::App,
+            Method::Google,
+            Outcome::AccountCreated,
+            "g@example.com",
+        ),
+        (
+            Audience::App,
+            Method::EmailCode,
+            Outcome::CodeSent,
+            "old@example.com",
+        ),
+        (
+            Audience::App,
+            Method::Password,
+            Outcome::SignedIn,
+            "old@example.com",
+        ),
+        (
+            Audience::Admin,
+            Method::Password,
+            Outcome::SignedIn,
+            "old@example.com",
+        ),
+    ];
+    for (minute, (audience, method, outcome, email)) in (0..).zip(tries) {
+        let email = Email::parse(email).unwrap();
+        let attempt = Attempt {
+            id: Uuid::now_v7(),
+            at: start + Duration::minutes(minute),
+            audience,
+            method,
+            outcome,
+            email_hash: Some(email_fingerprint(&email)),
+            email_hint: Some("x***@example.com".into()),
+            user_id: None,
+            ip: Some("203.0.113.7".into()),
+            user_agent: Some("KMP/1.2.0".into()),
+            device: Device::Android,
+        };
+        repository.insert(&attempt, Some(&email)).await.unwrap();
+    }
+
+    // Pages, then each filter.
+    let page = PageRequest::from_query(Some(4), None).unwrap();
+    let all = AttemptFilter::default;
+    let first = repository.list(&all(), &page).await.unwrap();
+    assert_eq!(first.items.len(), 4);
+    assert_eq!(first.items[0].user_id, Some(old_user));
+    assert_eq!(first.items[0].device, Device::Android);
+    let next = PageRequest::from_query(Some(4), first.next_cursor.as_deref()).unwrap();
+    let second = repository.list(&all(), &next).await.unwrap();
+    assert_eq!((second.items.len(), second.next_cursor), (2, None));
+    let admins = AttemptFilter {
+        audience: Audience::Admin,
+        ..all()
+    };
+    let of = |result| AttemptFilter { result, ..all() };
+    let many = PageRequest::default();
+    let admin_rows = repository.list(&admins, &many).await.unwrap().items;
+    assert_eq!(admin_rows[0].user_id, None, "only app users are linked");
+    for (filter, found) in [
+        (admins, 1),
+        (of(ResultFilter::SignedIn), 2),
+        (of(ResultFilter::Failed), 1),
+        (all().searching("OLD@example.com"), 2),
+        (all().searching("203.0.113.7"), 6),
+        (all().searching("203.0.113"), 0),
+    ] {
+        let rows = repository.list(&filter, &many).await.unwrap().items;
+        assert_eq!(rows.len(), found, "{filter:?}");
+    }
+
+    let app = Audience::App;
+    let days = repository.sign_ins_per_day(app, start).await.unwrap();
+    assert_eq!(days.iter().map(|(_, count)| count).sum::<u64>(), 2);
+    let tallies = repository.tallies(app, start).await.unwrap();
+    assert_eq!(tallies.iter().map(|tally| tally.count).sum::<u64>(), 6);
+    assert_eq!(tallies.len(), 4);
+    let addresses = repository.failing_addresses(app, start, 5).await.unwrap();
+    assert_eq!(addresses, [("203.0.113.7".to_owned(), 1)]);
+    let expected = Funnel {
+        started: 2,
+        entered: 2,
+        created: 1,
+    };
+    assert_eq!(repository.funnel(start).await.unwrap(), expected);
+
+    // A deleted account takes its tries along, also those before it existed.
+    sqlx::query("DELETE FROM app_users WHERE id = $1")
+        .bind(old_user)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let new = email_fingerprint(&Email::parse("new@example.com").unwrap());
+    repository.delete_app_email(&new).await.unwrap();
+    assert_eq!(repository.list(&all(), &many).await.unwrap().items.len(), 1);
+    let later = start + Duration::days(1);
+    assert_eq!(repository.delete_before(later).await.unwrap(), 2);
+}

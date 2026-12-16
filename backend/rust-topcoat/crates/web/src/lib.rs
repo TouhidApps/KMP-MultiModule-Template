@@ -19,6 +19,7 @@ pub mod auth;
 pub mod http;
 pub mod jobs;
 pub mod modules;
+mod sign_in_log;
 pub mod state;
 pub mod static_files;
 pub mod ui;

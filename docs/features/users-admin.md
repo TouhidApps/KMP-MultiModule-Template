@@ -26,7 +26,8 @@ Status: **done** (roadmap step 1.4). Backend: `backend/rust-topcoat`.
 - **Devices:** the user's app installs ([devices](devices.md)).
 - **Sign-in history:** the latest 20 sign-ins, newest first: when, how (created
   the account, password, emailed code, Google, Apple), IP address and the app's
-  `User-Agent`. Token refreshes are not sign-ins and are not listed.
+  `User-Agent`. Token refreshes are not sign-ins and are not listed. Failed tries
+  are in [login analytics](login-analytics.md).
 
 ## Rules
 

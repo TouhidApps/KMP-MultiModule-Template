@@ -67,6 +67,7 @@ async fn main() {
         settings: settings.clone(),
         app_analytics: Arc::new(fakes.app_analytics_service(settings.clone())),
         web_analytics: Arc::new(fakes.web_analytics_service(settings.clone())),
+        login_analytics: Arc::new(fakes.login_analytics_service(settings.clone())),
         app_errors: Arc::new(fakes.app_errors_service(settings.clone())),
         server_errors: Arc::new(fakes.server_errors_service(settings.clone())),
         outgoing_calls: Arc::new(fakes.outgoing_calls_service(settings)),
@@ -115,6 +116,7 @@ async fn main() {
     seed_app_analytics(&fakes).await;
     seed_web_analytics(&fakes).await;
     tokio::spawn(app_web::jobs::save_web_counts(state.web_analytics.clone()));
+    seed_login_analytics(&fakes).await;
     seed_app_errors(&fakes).await;
     seed_server_errors(&fakes).await;
     seed_outgoing_calls(&fakes).await;
@@ -157,6 +159,92 @@ async fn seed_web_analytics(fakes: &InMemory) {
         .save(&counts, u32::MAX)
         .await
         .expect("in-memory");
+}
+
+/// Who, method, outcomes, email name (empty: a new person) and device.
+const DEMO_SIGN_INS: [(&str, &str, &str, &str, &str); 12] = [
+    ("app", "password", "signed_in", "ada", "Android 15"),
+    (
+        "app",
+        "email_code",
+        "code_sent account_created",
+        "",
+        "iPhone",
+    ),
+    ("app", "email_code", "code_sent", "", "Android 15"),
+    ("app", "google", "signed_in", "grace", "Android 14"),
+    (
+        "app",
+        "password",
+        "wrong_details signed_in",
+        "linus",
+        "iPhone",
+    ),
+    ("app", "password", "signed_in", "ada", "Android 15"),
+    (
+        "app",
+        "register",
+        "not_accepted account_created",
+        "",
+        "Android 16",
+    ),
+    ("app", "email_code", "code_sent wrong_details", "", "iPhone"),
+    ("app", "apple", "signed_in", "alan", "iPhone"),
+    ("admin", "password", "needs_two_step", "owner", "Mac OS X"),
+    (
+        "admin",
+        "two_step",
+        "wrong_details signed_in",
+        "owner",
+        "Mac OS X",
+    ),
+    (
+        "admin",
+        "password",
+        "wrong_details too_many_tries",
+        "root",
+        "script",
+    ),
+];
+
+/// 30 days of sign-ins and sign-ups, and a script guessing a password.
+async fn seed_login_analytics(fakes: &InMemory) {
+    use app_domain::{
+        login_analytics::{Attempt, Device, LoginAnalyticsRepository, email_fingerprint},
+        shared::Email,
+    };
+
+    for hours_ago in 1..720_i64 {
+        let row = usize::try_from(hours_ago % 12).expect("small");
+        let (audience, method, outcomes, name, device) = DEMO_SIGN_INS[row];
+        let name = match name {
+            "" => format!("p{hours_ago}"),
+            known => known.to_owned(),
+        };
+        let email = Email::parse(&format!("{name}@example.com")).expect("an email");
+        let ip = match audience {
+            "admin" => format!("203.0.113.{}", device.len()),
+            _ => format!("198.51.100.{}", hours_ago % 60),
+        };
+        for (step, outcome) in (0..).zip(outcomes.split(' ')) {
+            let minutes_ago = hours_ago * 60 - step;
+            let attempt = Attempt {
+                id: uuid::Uuid::now_v7(),
+                at: fakes.clock.now() - chrono::Duration::minutes(minutes_ago),
+                audience: audience.parse().expect("a name"),
+                method: method.parse().expect("a name"),
+                outcome: outcome.parse().expect("a name"),
+                email_hash: Some(email_fingerprint(&email)),
+                email_hint: Some(format!("{}***@example.com", &name[..1])),
+                user_id: None,
+                ip: Some(ip.clone()),
+                user_agent: Some(format!("KMP/1.2.0 ({device})")),
+                device: Device::of(device),
+            };
+            let saved = fakes.login_analytics.insert(&attempt, Some(&email)).await;
+            saved.expect("in-memory");
+        }
+    }
 }
 
 /// A growing app: 90 days, more phones each week, most on the new version.
@@ -784,6 +872,9 @@ async fn seed_jobs(fakes: &InMemory) {
         feedback: Arc::new(fakes.feedback_service()),
         app_analytics: Arc::new(fakes.app_analytics_service(Arc::new(fakes.settings_service()))),
         web_analytics: Arc::new(fakes.web_analytics_service(Arc::new(fakes.settings_service()))),
+        login_analytics: Arc::new(
+            fakes.login_analytics_service(Arc::new(fakes.settings_service())),
+        ),
         app_errors: Arc::new(fakes.app_errors_service(Arc::new(fakes.settings_service()))),
         server_errors: Arc::new(fakes.server_errors_service(Arc::new(fakes.settings_service()))),
         outgoing_calls: Arc::new(fakes.outgoing_calls_service(Arc::new(fakes.settings_service()))),

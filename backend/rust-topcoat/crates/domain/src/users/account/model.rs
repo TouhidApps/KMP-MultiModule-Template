@@ -82,6 +82,8 @@ pub struct IssuedTokens {
     pub refresh_token: String,
     pub access_expires_at: DateTime<Utc>,
     pub user: AppUser,
+    /// This is the first sign-in of a new account.
+    pub new_account: bool,
 }
 
 impl fmt::Debug for IssuedTokens {

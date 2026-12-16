@@ -109,6 +109,7 @@ impl TestApp {
             app_status: Arc::new(fakes.app_status_service()),
             settings: settings.clone(),
             web_analytics: web_analytics.clone(),
+            login_analytics: Arc::new(fakes.login_analytics_service(settings.clone())),
             app_analytics: Arc::new(fakes.app_analytics_service(settings.clone())),
             app_errors: Arc::new(fakes.app_errors_service(settings.clone())),
             server_errors: Arc::new(fakes.server_errors_service(settings.clone())),

@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 4 done, Phase 5 in progress (next: 5.6)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.5 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
+Status: **Phase 4 done, Phase 5 in progress (next: 5.7)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.6 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -129,7 +129,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 | 5.3 | Third-party call log | Every outgoing call (FCM, email, Google and Apple sign-in, S3) with provider, duration, status and error. See `docs/features/outgoing-calls.md` | ☑ |
 | 5.4 | App analytics | `POST /api/v1/app-events` (batched `screen_view`, `ui_click`, business events), kept as counts per day; dashboard: active installs, top screens, clicks and events, platform and version split; kill switch. See `docs/features/app-analytics.md` | ☑ |
 | 5.5 | Web analytics | Page views, visits, referrer and UTM sources, store button clicks; counted by the server without a script, cookie or visitor ID, so it needs no cookie choice. See `docs/features/web-analytics.md` | ☑ |
-| 5.6 | Login analytics | Admin and app-user sign-ins: success/fail, method, IP, device; funnel for sign-up | ☐ |
+| 5.6 | Login analytics | Admin and app-user sign-ins: success/fail, method, IP, device; funnel for sign-up. Emails are kept only as a hint and a fingerprint. See `docs/features/login-analytics.md` | ☑ |
 | 5.7 | Rate limits | Per IP / device / user limits on the API, a page showing top callers and blocked requests | ☐ |
 | 5.8 | System health | DB size per table, connection pool, job queue depth, last backup, FCM and SMTP checks, app version | ☐ |
 | 5.9 | Backups | Scheduled `pg_dump` to file storage with retention, list and restore notes; download only for Owner | ☐ |

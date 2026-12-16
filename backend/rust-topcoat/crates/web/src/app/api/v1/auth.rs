@@ -6,11 +6,14 @@
 //! `docs/features/app-auth.md`.
 
 use app_core::error::AppError;
-use app_domain::users::{
-    AppUser,
-    account::{
-        ACCESS_TOKEN_MINUTES, CODE_MINUTES, IdentityProvider, IssuedTokens, SIGN_UP_CLOSED_MESSAGE,
-        SUSPENDED_MESSAGE, SignInMeta, SignUp,
+use app_domain::{
+    login_analytics::Method,
+    users::{
+        AppUser,
+        account::{
+            ACCESS_TOKEN_MINUTES, CODE_MINUTES, IdentityProvider, IssuedTokens,
+            SIGN_UP_CLOSED_MESSAGE, SUSPENDED_MESSAGE, SignInMeta, SignUp,
+        },
     },
 };
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -28,6 +31,7 @@ use topcoat::{
 
 use crate::{
     http::{ApiError, Envelope, api_error, api_error_with, bearer_token, json_body},
+    sign_in_log,
     state::state,
 };
 
@@ -146,16 +150,9 @@ fn tokens_dto(tokens: &IssuedTokens) -> TokensDto {
 }
 
 /// The client's address and app, recorded in the user's sign-in history.
-/// The address comes from `client_ip`, which reads `X-Forwarded-For` only
-/// from proxies listed in `TRUSTED_PROXIES`.
 fn sign_in_meta(cx: &Cx) -> SignInMeta {
-    SignInMeta::new(
-        topcoat::router::request::client_ip(cx).map(|ip| ip.to_string()),
-        topcoat::router::request::headers(cx)
-            .get(topcoat::router::header::USER_AGENT)
-            .and_then(|value| value.to_str().ok()),
-    )
-    .with_language(accept_language(cx))
+    SignInMeta::new(sign_in_log::address(cx), sign_in_log::user_agent(cx))
+        .with_language(accept_language(cx))
 }
 
 /// The app's language, for emails: `Accept-Language`, or empty.
@@ -212,7 +209,7 @@ const WRONG_CODE: (&str, &str) = (
 pub async fn register(cx: &Cx, body: String) -> Result<Response> {
     let result = async {
         let body: RegisterBody = json_body(&body)?;
-        state(cx)
+        let result = state(cx)
             .accounts
             .register(
                 &SignUp {
@@ -222,8 +219,9 @@ pub async fn register(cx: &Cx, body: String) -> Result<Response> {
                 },
                 &sign_in_meta(cx),
             )
-            .await
-            .map_err(account_error)
+            .await;
+        sign_in_log::app(cx, Method::Register, &body.email, &result).await;
+        result.map_err(account_error)
     }
     .await;
     issued(cx, StatusCode::CREATED, result)
@@ -234,11 +232,12 @@ pub async fn register(cx: &Cx, body: String) -> Result<Response> {
 pub async fn sign_in(cx: &Cx, body: String) -> Result<Response> {
     let result = async {
         let body: SignInBody = json_body(&body)?;
-        state(cx)
+        let result = state(cx)
             .accounts
             .sign_in(&body.email, &body.password, &sign_in_meta(cx))
-            .await
-            .map_err(|error| sign_in_error(error, WRONG_PASSWORD))
+            .await;
+        sign_in_log::app(cx, Method::Password, &body.email, &result).await;
+        result.map_err(|error| sign_in_error(error, WRONG_PASSWORD))
     }
     .await;
     issued(cx, StatusCode::OK, result)
@@ -251,11 +250,12 @@ pub async fn sign_in(cx: &Cx, body: String) -> Result<Response> {
 pub async fn send_code(cx: &Cx, body: String) -> Result<Response> {
     let result = async {
         let body: EmailBody = json_body(&body)?;
-        state(cx)
+        let result = state(cx)
             .accounts
             .send_code(&body.email, accept_language(cx))
-            .await
-            .map_err(api_error)
+            .await;
+        sign_in_log::app_code_sent(cx, &body.email, &result).await;
+        result.map_err(api_error)
     }
     .await;
     match result {
@@ -277,11 +277,12 @@ pub async fn send_code(cx: &Cx, body: String) -> Result<Response> {
 pub async fn verify_code(cx: &Cx, body: String) -> Result<Response> {
     let result = async {
         let body: VerifyCodeBody = json_body(&body)?;
-        state(cx)
+        let result = state(cx)
             .accounts
             .verify_code(&body.email, &body.code, &sign_in_meta(cx))
-            .await
-            .map_err(|error| sign_in_error(error, WRONG_CODE))
+            .await;
+        sign_in_log::app(cx, Method::EmailCode, &body.email, &result).await;
+        result.map_err(|error| sign_in_error(error, WRONG_CODE))
     }
     .await;
     issued(cx, StatusCode::OK, result)
@@ -299,7 +300,11 @@ async fn with_provider(cx: &Cx, provider: IdentityProvider, body: &str) -> Resul
     }
     let result = async {
         let body: ProviderBody = json_body(body)?;
-        accounts
+        let method = match provider {
+            IdentityProvider::Google => Method::Google,
+            IdentityProvider::Apple => Method::Apple,
+        };
+        let result = accounts
             .sign_in_with(
                 provider,
                 &body.id_token,
@@ -307,16 +312,17 @@ async fn with_provider(cx: &Cx, provider: IdentityProvider, body: &str) -> Resul
                 body.name.as_deref(),
                 &sign_in_meta(cx),
             )
-            .await
-            .map_err(|error| {
-                sign_in_error(
-                    error,
-                    (
-                        "invalid_id_token",
-                        "The sign-in with this provider could not be checked. Try again.",
-                    ),
-                )
-            })
+            .await;
+        sign_in_log::app(cx, method, "", &result).await;
+        result.map_err(|error| {
+            sign_in_error(
+                error,
+                (
+                    "invalid_id_token",
+                    "The sign-in with this provider could not be checked. Try again.",
+                ),
+            )
+        })
     }
     .await;
     issued(cx, StatusCode::OK, result)

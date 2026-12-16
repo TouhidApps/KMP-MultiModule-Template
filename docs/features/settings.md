@@ -31,6 +31,7 @@ Settings that every project needs come with the template, under **General**:
 | `app_analytics.keep_days` | number (90 to 730) | no | how long app analytics are kept |
 | `web_analytics.collecting` | on/off | no | count visits of the website ([web analytics](web-analytics.md)) |
 | `web_analytics.keep_days` | number (90 to 730) | no | how long web analytics are kept |
+| `login_analytics.keep_days` | number (7 to 365) | no | how long [sign-in tries](login-analytics.md) are kept |
 | `outgoing_calls.keep_days` | number (2 to 90) | no | how long [outgoing calls](outgoing-calls.md) are kept |
 
 They replace the `TODO` constants in the app's `core/common/.../Const.kt` once

@@ -18,6 +18,7 @@ pub mod features;
 pub mod feedback;
 pub mod jobs;
 pub mod legal;
+pub mod login_analytics;
 pub mod media;
 pub mod notices;
 pub mod outgoing_calls;

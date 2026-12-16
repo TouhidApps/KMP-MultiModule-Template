@@ -107,7 +107,9 @@ pub async fn delete(cx: &Cx, body: String) -> Result<Response> {
                 accept_language(cx),
             )
             .await
-            .map_err(api_error)
+            .map_err(api_error)?;
+        state(cx).login_analytics.forget_app_user(&user.email).await;
+        Ok::<_, ApiError>(())
     }
     .await;
     match result {

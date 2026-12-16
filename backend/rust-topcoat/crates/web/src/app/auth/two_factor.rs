@@ -6,6 +6,7 @@
 //! five wrong codes; after that the admin starts again from the password.
 
 use app_core::error::AppError;
+use app_domain::login_analytics::{Method, Outcome};
 use serde::Deserialize;
 use topcoat::{
     Result,
@@ -19,6 +20,7 @@ use crate::{
     app::admin,
     auth::{clear_second_step, second_step_token, start_session},
     http::{ResultExt, fragment, navigate, to_http},
+    sign_in_log,
     state::state,
     ui::{CARD, TEXT_LINK, Tone, alert, auth_page, submit_button, text_field},
 };
@@ -59,14 +61,21 @@ pub async fn submit(cx: &Cx, Form(input): Form<CodeInput>) -> Result<Response> {
     let Some(token) = second_step_token(cx) else {
         return start_over(cx);
     };
-    match state(cx)
-        .two_factor
-        .finish_second_step(&token, &input.code)
-        .await
-    {
+    let two_factor = &state(cx).two_factor;
+    // Asked first: the fifth wrong code ends the step.
+    let whose = two_factor.second_step_admin(&token).await.or_http()?;
+    let finished = two_factor.finish_second_step(&token, &input.code).await;
+    if let (Err(error), Some(admin)) = (&finished, whose) {
+        let outcome = match error {
+            AppError::Validation(_) => Outcome::WrongDetails,
+            other => Outcome::of_error(other),
+        };
+        sign_in_log::admin(cx, Method::TwoStep, outcome, admin.email.as_str()).await;
+    }
+    match finished {
         Ok(admin) => {
             clear_second_step(cx);
-            start_session(cx, &admin).await?;
+            start_session(cx, &admin, Method::TwoStep).await?;
             navigate(cx, &href!(admin::dashboard).resolve(cx))
         }
         Err(AppError::Validation(fields)) => {

@@ -68,6 +68,8 @@
 //!     │   └── email_key.rs    GET  /admin/emails/{email_key}, POST ./save, ./preview, ./test, ./reset
 //!     ├── app_analytics.rs    GET  /admin/app-analytics?days=&platform=
 //!     ├── web_analytics.rs    GET  /admin/web-analytics?days=
+//!     ├── login_analytics.rs  GET  /admin/login-analytics?who=&days=&result=&q=
+//!     │   └── rows.rs         GET  /admin/login-analytics/rows   htmx fragment
 //!     ├── app_errors.rs       GET  /admin/app-errors?status=&platform=&q=
 //!     │   ├── rows.rs         GET  /admin/app-errors/rows   htmx fragment
 //!     │   └── error_id.rs     GET  /admin/app-errors/{error_id}, POST ./status, ./delete

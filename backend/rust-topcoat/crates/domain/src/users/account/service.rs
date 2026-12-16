@@ -506,6 +506,7 @@ impl AccountService {
                 last_sign_in_at: Some(now),
                 ..issued.user.clone()
             },
+            new_account: user.last_sign_in_at.is_none(),
             ..issued
         })
     }
@@ -532,6 +533,7 @@ impl AccountService {
             refresh_token,
             access_expires_at: pair.access_expires_at,
             user: user.clone(),
+            new_account: false,
         })
     }
 }

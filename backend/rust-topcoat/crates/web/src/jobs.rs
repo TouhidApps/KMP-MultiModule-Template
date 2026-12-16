@@ -26,6 +26,7 @@ use app_domain::{
         JOB_TIMEOUT_SECONDS, Job, JobFailure, JobHandlers, JobRepository, JobRunner, Scheduler,
         builtin::{CLEANUP, CleanupJobs, CleanupSessions, SESSIONS_CLEANUP},
     },
+    login_analytics::{CleanupLoginAnalytics, LOGIN_ANALYTICS_CLEANUP, LoginAnalyticsService},
     outgoing_calls::{CleanupOutgoingCalls, OUTGOING_CALLS_CLEANUP, OutgoingCallsService},
     push::{PushService, SEND_JOB, SendPushJob},
     server_errors::{CleanupServerErrors, SERVER_ERRORS_CLEANUP, ServerErrorsService},
@@ -61,6 +62,7 @@ pub struct HandlerDeps {
     pub feedback: Arc<FeedbackService>,
     pub app_analytics: Arc<AppAnalyticsService>,
     pub web_analytics: Arc<WebAnalyticsService>,
+    pub login_analytics: Arc<LoginAnalyticsService>,
     pub app_errors: Arc<AppErrorsService>,
     pub server_errors: Arc<ServerErrorsService>,
     pub outgoing_calls: Arc<OutgoingCallsService>,
@@ -109,6 +111,10 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
             Arc::new(CleanupWebAnalytics(deps.web_analytics)),
         )
         .with(
+            LOGIN_ANALYTICS_CLEANUP.kind,
+            Arc::new(CleanupLoginAnalytics(deps.login_analytics)),
+        )
+        .with(
             APP_ERRORS_SPIKES.kind,
             Arc::new(CheckSpikes(deps.app_errors.clone())),
         )
@@ -154,6 +160,7 @@ pub fn postgres(
         feedback: state.feedback.clone(),
         app_analytics: state.app_analytics.clone(),
         web_analytics: state.web_analytics.clone(),
+        login_analytics: state.login_analytics.clone(),
         app_errors: state.app_errors.clone(),
         server_errors: state.server_errors.clone(),
         outgoing_calls: state.outgoing_calls.clone(),
@@ -301,6 +308,9 @@ mod tests {
             ),
             web_analytics: Arc::new(
                 fakes.web_analytics_service(Arc::new(fakes.settings_service())),
+            ),
+            login_analytics: Arc::new(
+                fakes.login_analytics_service(Arc::new(fakes.settings_service())),
             ),
             app_errors: std::sync::Arc::new(
                 fakes.app_errors_service(std::sync::Arc::new(fakes.settings_service())),

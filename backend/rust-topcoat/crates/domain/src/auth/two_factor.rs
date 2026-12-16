@@ -210,19 +210,9 @@ impl TwoFactorService {
     /// (start again with the password); a field error for a wrong code.
     pub async fn finish_second_step(&self, token: &str, code: &str) -> AppResult<Admin> {
         let now = self.deps.clock.now();
-        let pending = self
-            .deps
-            .tokens
-            .find_active_by_hash(TokenPurpose::SecondStep, &step_hash(token), now)
+        let (pending, admin) = self
+            .pending_step(token)
             .await?
-            .filter(|found| found.failed_attempts < MAX_ATTEMPTS)
-            .ok_or(AppError::Unauthorized)?;
-        let admin = self
-            .deps
-            .admins
-            .find(pending.admin_id)
-            .await?
-            .filter(Admin::is_active)
             .ok_or(AppError::Unauthorized)?;
         let two_factor = self
             .enabled(admin.id)
@@ -240,6 +230,27 @@ impl TwoFactorService {
             return Err(AppError::Unauthorized);
         }
         Ok(admin)
+    }
+
+    /// Who `token` is a live second step of.
+    pub async fn second_step_admin(&self, token: &str) -> AppResult<Option<Admin>> {
+        let pending = self.pending_step(token).await?;
+        Ok(pending.map(|(_, admin)| admin))
+    }
+
+    async fn pending_step(&self, token: &str) -> AppResult<Option<(OneTimeToken, Admin)>> {
+        let now = self.deps.clock.now();
+        let Some(pending) = self
+            .deps
+            .tokens
+            .find_active_by_hash(TokenPurpose::SecondStep, &step_hash(token), now)
+            .await?
+            .filter(|found| found.failed_attempts < MAX_ATTEMPTS)
+        else {
+            return Ok(None);
+        };
+        let admin = self.deps.admins.find(pending.admin_id).await?;
+        Ok(admin.filter(Admin::is_active).map(|admin| (pending, admin)))
     }
 
     async fn enabled(&self, admin_id: Uuid) -> AppResult<Option<TwoFactor>> {
@@ -428,6 +439,12 @@ mod tests {
         fakes.clock.advance(Duration::seconds(totp::STEP_SECONDS));
 
         let token = service.start_second_step(&admin).await.unwrap();
+        let whose = service.second_step_admin(&token).await.unwrap();
+        assert_eq!(whose.map(|admin| admin.id), Some(admin.id));
+        assert_eq!(
+            service.second_step_admin("not a token").await.unwrap(),
+            None
+        );
         let wrong = service
             .finish_second_step(&token, "000000")
             .await

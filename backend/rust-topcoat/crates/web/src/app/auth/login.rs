@@ -5,6 +5,7 @@
 //! JavaScript it falls back to a normal POST and a redirect.
 
 use app_core::error::AppError;
+use app_domain::login_analytics::{Method, Outcome};
 use serde::Deserialize;
 use topcoat::{
     Result,
@@ -21,6 +22,7 @@ use crate::{
     app::admin,
     auth::{current_admin, finish_sign_in},
     http::{fragment, navigate, to_http},
+    sign_in_log,
     state::state,
     ui::{
         CARD, SignInMethod, TEXT_LINK, Tone, alert, auth_page, sign_in_tabs, submit_button,
@@ -72,8 +74,12 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
 #[route(POST)]
 pub async fn submit(cx: &Cx, Form(input): Form<LoginInput>) -> Result<Response> {
     match state(cx).auth.sign_in(&input.email, &input.password).await {
-        Ok(admin) => finish_sign_in(cx, &admin).await,
-        Err(error) => Box::pin(failed(cx, &input.email, error)).await,
+        Ok(admin) => finish_sign_in(cx, &admin, Method::Password).await,
+        Err(error) => {
+            let outcome = Outcome::of_error(&error);
+            sign_in_log::admin(cx, Method::Password, outcome, &input.email).await;
+            Box::pin(failed(cx, &input.email, error)).await
+        }
     }
 }
 
