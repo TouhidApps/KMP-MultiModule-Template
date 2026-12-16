@@ -20,7 +20,7 @@ pub const MAX_BODY_CHARS: usize = 100_000;
 /// Language codes (`en`, `bn`) are refused too, as `/bn/about` is Bangla.
 pub const RESERVED_SLUGS: &[&str] = &[
     "admin", "api", "auth", "files", "health", "static", "privacy", "terms", "legal", "faq",
-    "sitemap", "robots", "uat", "prod", "www", "index", "home",
+    "contact", "sitemap", "robots", "uat", "prod", "www", "index", "home",
 ];
 
 /// One page, with every language.

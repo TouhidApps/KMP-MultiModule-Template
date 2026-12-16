@@ -1,8 +1,8 @@
 # Feedback
 
-Roadmap 4.1. People write to you from the app, signed in or not, with an
-optional screenshot. Admins work through it on **Support → Feedback**. The
-website's contact form (4.2) will use the same list. The backend is done; the
+Roadmap 4.1 and 4.2. People write to you from the app, signed in or not, with
+an optional screenshot, or from the website's [contact form](#contact-form).
+Admins work through both on **Support → Feedback**. The backend is done; the
 app screen is not built yet (see [In the app](#in-the-app)).
 
 ## Sending: `POST /api/v1/feedback`
@@ -29,9 +29,30 @@ Headers: `X-Installation-Id` (the install's UUID, as sent to
 | `422` `validation_error` | `fields` names every problem |
 | `429` `too_many_requests` | over the limit |
 
+## Contact form
+
+`/contact`, or `/bn/contact` in Bangla: a topic, an email and a message. Linked
+from the site's header and footer, and in the sitemap.
+
+- **No JavaScript.** A sent message redirects to `?sent=1`, so a reload can't
+  send it twice. After a mistake the form comes back as typed.
+- **The email is required** here: without one there is no way to answer.
+- **Spam:** the limits below, and a trap field (`website`) that people don't
+  see. A message with the trap filled gets the same thanks and is thrown away.
+  There is no CAPTCHA. Bots that skip the trap still get through, up to the
+  limits; if that becomes a problem, add a CAPTCHA in `contact.rs`.
+- **Turn it off** in **Settings → Feedback** (`feedback.contact_form`, on by
+  default): the page answers `404` and its links disappear.
+- `?view=app` hides the site's header and footer, for the app's browser.
+- **Texts** are in `crates/web/src/ui/contact_view.rs`, in English and Bangla.
+  Another language in `LOCALES` needs its own `Texts`; until then its page
+  shows the English form.
+- `contact` can't be used as the address of a page under Content → Pages. A
+  page that already has it is hidden by the form.
+
 ## Rules
 
-- **Limits:** 5 an hour from one account or install and 20 an hour from one
+- **Limits:** 5 an hour from one account or install (else from one email) and 20 an hour from one
   address. A form with mistakes does not count. The counts are kept in memory,
   so each server counts for itself. Behind a proxy, set `TRUSTED_PROXIES`, or
   everyone shares the proxy's address.
@@ -74,6 +95,8 @@ use a custom role, if viewers should not read it.
 | Upload policy `SCREENSHOT` | `crates/domain/src/files/model.rs` |
 | Tables `feedback`, `feedback_notes` | `migrations/20260101000027_create_feedback.sql`, `crates/infrastructure/src/postgres/feedback.rs` |
 | App API | `crates/web/src/app/api/v1/feedback.rs` |
+| Contact form | `crates/web/src/app/_site/contact.rs`, `crates/web/src/ui/contact_view.rs` |
+| Setting `feedback.contact_form` | `crates/domain/src/feedback/settings.rs` |
 | Admin pages | `crates/web/src/app/admin/feedback.rs`, `feedback/rows.rs`, `feedback/feedback_id.rs` |
 
 To add a category, add it to `FeedbackCategory` and to the table's `CHECK` in
@@ -83,7 +106,7 @@ a new migration.
 
 - Domain (`feedback/service.rs`): cleaning, every problem at once, both limits,
   statuses, notes, permissions, deletion, deleted accounts.
-- HTTP: `crates/web/tests/feedback_test.rs`.
+- HTTP: `crates/web/tests/feedback_test.rs`, `crates/web/tests/contact_test.rs`.
 - PostgreSQL: `feedback_round_trips_filters_notes_and_finds_orphans`.
 
 ## In the app

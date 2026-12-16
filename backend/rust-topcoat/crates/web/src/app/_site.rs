@@ -4,6 +4,7 @@
 //! - `GET /privacy`      privacy policy
 //! - `GET /terms`        terms of service
 //! - `GET /faq`          questions and answers (`faq.rs`)
+//! - `GET /contact`      the contact form, `POST` sends it (`contact.rs`)
 //! - `GET /{slug}`, `GET /{language}/{slug}`  published pages (`lang_or_slug.rs`)
 //! - `GET /robots.txt`   lets crawlers in, keeps them out of `/admin` and `/auth`
 //! - `GET /sitemap.xml`  the public pages
@@ -11,6 +12,7 @@
 //! Everything here is designed for phones first (see `ui/mod.rs`), uses no
 //! JavaScript and is indexable. Edit the copy in this file to fit your app.
 
+pub mod contact;
 pub mod faq;
 pub mod lang_or_slug;
 pub mod privacy;
@@ -29,7 +31,10 @@ use topcoat::{
 use crate::{
     http::ResultExt,
     state::state,
-    ui::{CTA, SECONDARY_BUTTON, Seo, faq_list, faq_translations, shown_faqs, site_page},
+    ui::{
+        CTA, SECONDARY_BUTTON, Seo, contact_form_on, contact_translations, faq_list,
+        faq_translations, shown_faqs, site_page,
+    },
 };
 
 const FEATURES: [(&str, &str, &str); 6] = [
@@ -282,6 +287,11 @@ pub async fn sitemap(cx: &Cx) -> Result<TextFile> {
     let faqs = app.faqs.active().await.or_http()?;
     if !faqs.is_empty() {
         for (_, path) in faq_translations(cx, &faqs) {
+            let _ = writeln!(urls, "  <url><loc>{base}{path}</loc></url>");
+        }
+    }
+    if contact_form_on(cx).await? {
+        for (_, path) in contact_translations(cx) {
             let _ = writeln!(urls, "  <url><loc>{base}{path}</loc></url>");
         }
     }

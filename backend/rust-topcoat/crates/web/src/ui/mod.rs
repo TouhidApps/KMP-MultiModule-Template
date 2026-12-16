@@ -34,6 +34,7 @@
 mod auth_layout;
 mod banner_view;
 mod components;
+mod contact_view;
 mod faq_view;
 mod form;
 mod form_feedback;
@@ -51,6 +52,9 @@ mod table;
 pub use auth_layout::{CARD, SignInMethod, TEXT_LINK, auth_page, sign_in_tabs, welcome};
 pub use banner_view::{banner_card, banner_link_text, banner_thumb};
 pub use components::{Tone, alert, badge, empty_state, page_header, stat_card};
+pub use contact_view::{
+    ContactForm, TRAP_FIELD, contact_form_on, contact_page, contact_path, contact_translations,
+};
 pub use faq_view::{faq_list, faq_page, faq_path, faq_translations, shown_faqs};
 pub use form::{
     checkbox_field, first_error, localized_field, select_field, submit_button, text_field,

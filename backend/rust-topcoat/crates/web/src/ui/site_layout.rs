@@ -13,7 +13,10 @@ use topcoat::{
     view::{Child, View, component, view},
 };
 
-use super::layout::{Seo, document};
+use super::{
+    contact_form_on,
+    layout::{Seo, document},
+};
 use crate::{app, state::state, static_files::LOGO_URL};
 
 /// Classes for the primary call-to-action button (44px tall on phones).
@@ -37,11 +40,19 @@ pub async fn site_page(
 ) -> Result<impl View> {
     let app_name = state(cx).site.app_name.as_str();
     let home = href!(app::_site::home).resolve(cx);
-    let sections = [
+    let contact = if bare || !contact_form_on(cx).await? {
+        None
+    } else {
+        Some(href!(app::_site::contact::page).resolve(cx))
+    };
+    let mut sections = vec![
         ("Features", format!("{home}#features")),
         ("Download", format!("{home}#download")),
         ("FAQ", href!(app::_site::faq::page).resolve(cx)),
     ];
+    if let Some(url) = &contact {
+        sections.push(("Contact", url.clone()));
+    }
 
     Ok(view! {
         document(title: title, seo: Some(seo), lang: lang,
@@ -72,7 +83,10 @@ pub async fn site_page(
                                 <img src=(LOGO_URL) alt="" class="size-7">
                                 <span class="text-sm font-semibold">(app_name)</span>
                             </div>
-                            <nav class="flex flex-wrap gap-x-6 text-sm text-slate-600" aria-label="Legal">
+                            <nav class="flex flex-wrap gap-x-6 text-sm text-slate-600" aria-label="More">
+                                if let Some(url) = &contact {
+                                    <a href=(url.as_str()) class="inline-flex min-h-11 items-center hover:text-slate-900">"Contact us"</a>
+                                }
                                 <a href=(href!(app::_site::privacy::page)) class="inline-flex min-h-11 items-center hover:text-slate-900">"Privacy policy"</a>
                                 <a href=(href!(app::_site::terms::page)) class="inline-flex min-h-11 items-center hover:text-slate-900">"Terms of service"</a>
                             </nav>

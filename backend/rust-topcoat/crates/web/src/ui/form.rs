@@ -72,16 +72,31 @@ pub async fn textarea_field(
     #[default] value: &str,
     #[default] error: Option<&str>,
     #[default] hint: Option<&str>,
+    /// Lines shown.
+    #[default(3)]
+    rows: u32,
+    #[default] required: bool,
+    /// Checked by the browser; the service checks again.
+    #[default]
+    min_chars: Option<usize>,
+    #[default] max_chars: Option<usize>,
 ) -> Result<impl View> {
     let id = element_id(cx);
     let has_error = error.is_some();
+    let rows = rows.to_string();
+    let min_chars = min_chars.map(|count| count.to_string());
+    let max_chars = max_chars.map(|count| count.to_string());
     Ok(view! {
         <div>
             <label for=(&id) class="mb-1 block text-sm font-medium text-slate-700">(label)</label>
             <textarea
                 id=(&id)
                 name=(name)
-                rows="3"
+                rows=(rows.as_str())
+                required=(required)
+                minlength=(min_chars.as_deref())
+                maxlength=(max_chars.as_deref())
+                aria-invalid=(if has_error { "true" } else { "false" })
                 class=(class!(INPUT, "ring-rose-400" if has_error else "ring-slate-300"))
             >(value)</textarea>
             if let Some(error) = error {
@@ -253,6 +268,7 @@ pub async fn select_field(
     #[default] value: &str,
     #[default] error: Option<&str>,
     #[default] hint: Option<&str>,
+    #[default] required: bool,
 ) -> Result<impl View> {
     let id = element_id(cx);
     let has_error = error.is_some();
@@ -262,6 +278,7 @@ pub async fn select_field(
             <select
                 id=(&id)
                 name=(name)
+                required=(required)
                 aria-invalid=(if has_error { "true" } else { "false" })
                 class=(class!(INPUT, "pr-8", "ring-rose-400" if has_error else "ring-slate-300"))
             >

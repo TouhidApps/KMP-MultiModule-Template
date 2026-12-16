@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 4 in progress** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4 and 4.1 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
+Status: **Phase 4 done, Phase 5 next** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1 and 4.2 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -118,7 +118,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 | # | Step | What | Status |
 |---|---|---|---|
 | 4.1 | Feedback | From the app (the website form is 4.2): category, message, optional private screenshot, device info, limits per sender; admin status workflow (new → in progress → resolved, or dismissed), private notes, search; deleted with the account ([feedback](features/feedback.md)) | ☑ |
-| 4.2 | Contact form | Landing page form → feedback, with rate limit and honeypot (no CAPTCHA vendor by default) | ☐ |
+| 4.2 | Contact form | `/contact` and `/bn/contact` → feedback, no JavaScript, with limits per email and address and a honeypot (no CAPTCHA vendor by default); can be turned off in Settings ([feedback](features/feedback.md#contact-form)) | ☑ |
 
 ### Phase 5: Observability and operations
 

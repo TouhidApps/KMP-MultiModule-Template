@@ -23,7 +23,7 @@ use crate::{
     shared::Actor,
 };
 
-/// Per hour from one account or install.
+/// Per hour from one account, install or email address.
 const MAX_PER_SENDER: usize = 5;
 /// Per hour from one network address, which many people may share.
 const MAX_PER_ADDRESS: usize = 20;
@@ -75,13 +75,13 @@ impl FeedbackService {
         input: FeedbackInput,
         screenshot: Option<Screenshot>,
     ) -> AppResult<Feedback> {
-        let valid = input.validate()?;
+        let valid = input.validate(source)?;
         if let Some(screenshot) = &screenshot {
             UploadPolicy::SCREENSHOT
                 .check(&screenshot.bytes)
                 .map_err(|problem| AppError::field("screenshot", &problem))?;
         }
-        self.count(sender)?;
+        self.count(sender, valid.reply_email.as_deref())?;
         let screenshot_id = match screenshot {
             Some(screenshot) => Some(self.store(sender, screenshot).await?),
             None => None,
@@ -111,14 +111,15 @@ impl FeedbackService {
     }
 
     /// Counts one sending, or refuses it. The address comes first: an
-    /// install id is whatever the client says it is.
-    fn count(&self, sender: &Sender) -> AppResult<()> {
+    /// install id or an email is whatever the client says it is.
+    fn count(&self, sender: &Sender, email: Option<&str>) -> AppResult<()> {
         let now = self.clock.now();
         let address = sender.address.as_deref().unwrap_or("unknown");
         let who = sender
             .user_id
             .map(|id| format!("user:{id}"))
-            .or_else(|| sender.installation_id.map(|id| format!("install:{id}")));
+            .or_else(|| sender.installation_id.map(|id| format!("install:{id}")))
+            .or_else(|| email.map(|email| format!("email:{email}")));
         if self.by_address.is_locked(address, now)
             || who
                 .as_deref()
@@ -428,6 +429,39 @@ mod tests {
             ["category", "email", "message"]
         );
         assert!(sent.is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_website_needs_an_email_and_is_limited_by_it() {
+        let fakes = InMemory::new();
+        let service = fakes.feedback_service();
+        let send = |email: &str, address: usize| {
+            let service = &service;
+            let input = FeedbackInput {
+                email: email.into(),
+                ..input("How do I start?")
+            };
+            let sender = Sender {
+                address: Some(format!("203.0.113.{address}")),
+                ..Sender::default()
+            };
+            async move {
+                service
+                    .send(FeedbackSource::Website, &sender, input, None)
+                    .await
+            }
+        };
+
+        let no_email = send(" ", 1).await;
+        for address in 0..MAX_PER_SENDER {
+            send("lin@example.com", address).await.unwrap();
+        }
+        let sixth = send("LIN@example.com", 99).await;
+        let other = send("ada@example.com", 99).await;
+
+        assert_eq!(no_email.unwrap_err().code(), "validation_error");
+        assert_eq!(sixth.unwrap_err().code(), "too_many_requests");
+        assert!(other.is_ok());
     }
 
     #[tokio::test]

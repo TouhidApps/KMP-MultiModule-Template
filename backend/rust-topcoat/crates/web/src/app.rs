@@ -25,6 +25,7 @@
 //! │   ├── terms.rs            GET  /terms
 //! │   │   └── v/version.rs    GET  /terms/v/{version}
 //! │   ├── faq.rs              GET  /faq                     every shown FAQ
+//! │   ├── contact.rs          GET  /contact, POST           contact form → feedback
 //! │   ├── lang_or_slug.rs     GET  /{slug}, /{language}/{slug}   published pages
 //! │   └── robots, sitemap     GET  /robots.txt, /sitemap.xml  (registered in lib.rs)
 //! └── admin.rs                signed-in: auth layer + admin layout

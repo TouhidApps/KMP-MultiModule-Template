@@ -113,6 +113,7 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/admin/push/templates?q=`, `./new`, `./{id}`; POST `./{id}/save`, `./{id}/delete`; `/admin/push/new?template=`; POST `/admin/push/{id}/template` | Push templates: named messages to start pushes from, save a push as one, use counts ([docs](../../docs/features/push.md#templates)) |
 | GET | `/admin/emails`, `./{key}`; POST `./{key}/save`, `./{key}/preview`, `./{key}/test`, `./{key}/reset` | The text of every email the server sends, per language, with a preview, a test to yourself and the built-in text to go back to ([docs](../../docs/features/emails.md)) |
 | POST | `/api/v1/feedback` | The app sends feedback as multipart: category, message, optional email, phone details and screenshot; works signed out ([docs](../../docs/features/feedback.md)) |
+| GET/POST | `/contact`, `/bn/contact` | The website's contact form; messages arrive as feedback ([docs](../../docs/features/feedback.md#contact-form)) |
 | GET | `/admin/feedback?status=&category=&q=`, `./{id}`; POST `./{id}/status`, `./{id}/notes`, `./{id}/delete` | Feedback: status tabs with counts, search, screenshot, private notes, reply by email ([docs](../../docs/features/feedback.md)) |
 | GET | `/admin/devices?test=1`; POST `./rows/mark` | App installs, search, platform and test device filters, mark test devices ([docs](../../docs/features/devices.md)) |
 | GET | `/api/v1/me`; POST `./delete-code`, `./delete` | The signed-in app user; delete account ([docs](../../docs/features/app-auth.md)) |

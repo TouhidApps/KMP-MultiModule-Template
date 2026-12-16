@@ -1,5 +1,5 @@
-//! Feedback: what people write to the team from the app (and, later, the
-//! website's contact form), with the phone it came from and an optional
+//! Feedback: what people write to the team from the app and the
+//! website's contact form, with the phone it came from and an optional
 //! screenshot.
 //!
 //! - Anyone may send it, signed in or not, so sending is limited per sender
@@ -15,6 +15,7 @@ mod model;
 pub mod permissions;
 mod repository;
 mod service;
+pub mod settings;
 
 pub use cleanup::{CleanupFeedback, FEEDBACK_CLEANUP, FEEDBACK_CLEANUP_HOURLY};
 pub use model::{
@@ -29,7 +30,7 @@ pub use service::{FeedbackDetails, FeedbackService};
 pub const MODULE: crate::registry::Module = crate::registry::Module {
     key: "feedback",
     permissions: permissions::GROUP,
-    settings: &[],
+    settings: settings::ALL,
     features: &[],
     jobs: &[FEEDBACK_CLEANUP],
     schedules: &[FEEDBACK_CLEANUP_HOURLY],

@@ -292,7 +292,7 @@ pub struct FeedbackInput {
     /// One of [`FeedbackCategory::ALL`].
     pub category: String,
     pub message: String,
-    /// Optional.
+    /// Where to answer; optional in the app.
     pub email: String,
     pub device: FeedbackDevice,
 }
@@ -313,8 +313,9 @@ pub(super) struct ValidFeedback {
 }
 
 impl FeedbackInput {
-    /// Every problem at once.
-    pub(super) fn validate(self) -> AppResult<ValidFeedback> {
+    /// Every problem at once. The website's form needs an email: without one
+    /// there is no way to answer.
+    pub(super) fn validate(self, source: FeedbackSource) -> AppResult<ValidFeedback> {
         let mut errors = FieldErrors::new();
         let mut collect = |error: AppError| {
             if let AppError::Validation(fields) = error {
@@ -328,7 +329,12 @@ impl FeedbackInput {
             .map_err(&mut collect)
             .ok();
         let reply_email = match self.email.trim() {
-            "" => None,
+            "" => {
+                if source == FeedbackSource::Website {
+                    collect(AppError::field("email", "Enter your email address."));
+                }
+                None
+            }
             email => Email::parse(email)
                 .map_err(&mut collect)
                 .ok()
