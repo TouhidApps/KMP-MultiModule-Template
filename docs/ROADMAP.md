@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 4 done, Phase 5 in progress (next: 5.3)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 and 5.2 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
+Status: **Phase 4 done, Phase 5 in progress (next: 5.4)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.3 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -126,7 +126,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 |---|---|---|---|
 | 5.1 | App error monitor | `POST /api/v1/app-errors` (batched, PII-masked); grouped by fingerprint, counts per platform/version, spike and daily e-mail alerts, kill switch in the response (`kmp-analytics-logging`). See `docs/features/app-errors.md` | ☑ |
 | 5.2 | Server error log | Errors stored in Postgres (not files), grouped, linked to request ID. See `docs/features/server-errors.md` | ☑ |
-| 5.3 | Third-party call log | Every outgoing call (FCM, email, OAuth) with provider, duration, status and error | ☐ |
+| 5.3 | Third-party call log | Every outgoing call (FCM, email, Google and Apple sign-in, S3) with provider, duration, status and error. See `docs/features/outgoing-calls.md` | ☑ |
 | 5.4 | App analytics | Events (`screen_view`, `ui_click`, business events) batched from the app; dashboard: active users, top screens, platform and version split | ☐ |
 | 5.5 | Web analytics | Privacy-friendly page views, sessions, referrer and UTM source, CTA clicks; no third-party script; respects cookie consent | ☐ |
 | 5.6 | Login analytics | Admin and app-user sign-ins: success/fail, method, IP, device; funnel for sign-up | ☐ |

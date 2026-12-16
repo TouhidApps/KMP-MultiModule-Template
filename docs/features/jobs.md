@@ -75,6 +75,7 @@ The Admin role gets both permissions and the Viewer role `jobs.view`
 | `app_errors.daily_summary` | daily 03:05 UTC | emails the app errors of the last 24 hours |
 | `app_errors.cleanup` | daily 03:35 UTC | deletes app errors not seen for the set number of days |
 | `server_errors.cleanup` | daily 03:45 UTC | deletes [server errors](server-errors.md) not seen for the set number of days |
+| `outgoing_calls.cleanup` | daily 03:55 UTC | deletes [outgoing calls](outgoing-calls.md) older than the set number of days |
 
 ## Adding a job
 

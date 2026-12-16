@@ -1,7 +1,7 @@
 //! Server entry point: config → logging → database → migrations → jobs → serve.
 
 use app_core::config::Config;
-use app_infrastructure::{db, telemetry};
+use app_infrastructure::{db, outgoing, telemetry};
 use app_web::{AppState, jobs, router_behind};
 
 #[tokio::main]
@@ -24,6 +24,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let state = AppState::postgres(&config, &pool)?;
     tokio::spawn(errors.save_to(state.server_errors.clone()));
+    tokio::spawn(outgoing::save_to(state.outgoing_calls.clone()));
     if let Some(seed) = &config.seed_admin
         && state.auth.ensure_seed_admin(seed).await?
     {
@@ -38,6 +39,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         state.feedback.clone(),
         state.app_errors.clone(),
         state.server_errors.clone(),
+        state.outgoing_calls.clone(),
     );
     jobs::spawn(&runner, scheduler, config.job_workers);
 

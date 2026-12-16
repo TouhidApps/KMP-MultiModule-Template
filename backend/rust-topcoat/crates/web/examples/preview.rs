@@ -66,7 +66,8 @@ async fn main() {
         app_status: Arc::new(fakes.app_status_service()),
         settings: settings.clone(),
         app_errors: Arc::new(fakes.app_errors_service(settings.clone())),
-        server_errors: Arc::new(fakes.server_errors_service(settings)),
+        server_errors: Arc::new(fakes.server_errors_service(settings.clone())),
+        outgoing_calls: Arc::new(fakes.outgoing_calls_service(settings)),
         features: fakes.shared_feature_service(),
         pages: Arc::new(fakes.pages_service()),
         legal: Arc::new(fakes.legal_service()),
@@ -111,6 +112,7 @@ async fn main() {
     seed_feedback(&fakes, &demo_users).await;
     seed_app_errors(&fakes).await;
     seed_server_errors(&fakes).await;
+    seed_outgoing_calls(&fakes).await;
 
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
     topcoat::start(router(state)).await.expect("server");
@@ -189,6 +191,80 @@ async fn seed_app_errors(fakes: &InMemory) {
                 .expect("in-memory");
         }
     }
+}
+
+/// A busy day with two refused emails and a push outage.
+async fn seed_outgoing_calls(fakes: &InMemory) {
+    use app_domain::outgoing_calls::{FinishedCall, Operation};
+
+    let now = fakes.clock.now();
+    let call = |operation, minutes_ago: u32, duration_ms: u64, failed: Option<(u16, &str)>| {
+        let (place, request) = match operation {
+            Operation::PushSignIn | Operation::PushSend => ("push.send", false),
+            Operation::FileRead => ("GET /files/{key}", true),
+            Operation::FileWrite => ("POST /admin/media/upload", true),
+            Operation::GoogleKeys | Operation::AppleKeys => ("POST /api/v1/auth/social", true),
+            _ => ("POST /auth/email-code", true),
+        };
+        fakes.calls.record(FinishedCall {
+            operation,
+            started_at: now - chrono::Duration::minutes(i64::from(minutes_ago)),
+            duration_ms,
+            status: match (failed, operation.provider()) {
+                (Some((0, _)), _) | (_, app_domain::outgoing_calls::Provider::Storage) => None,
+                (Some((status, _)), _) => Some(status),
+                (None, app_domain::outgoing_calls::Provider::Email) => Some(250),
+                _ => Some(200),
+            },
+            error: failed.map(|(_, error)| error.to_owned()),
+            place: Some(place.into()),
+            request_id: request.then(uuid::Uuid::now_v7),
+        });
+    };
+    for number in 0..1_250_u32 {
+        call(Operation::PushSend, 180, u64::from(90 + number % 140), None);
+    }
+    for number in 0..35_u32 {
+        call(
+            Operation::EmailSend,
+            number * 30,
+            u64::from(210 + number * 17),
+            None,
+        );
+        call(
+            Operation::FileRead,
+            number * 20,
+            u64::from(12 + number),
+            None,
+        );
+    }
+    call(Operation::PushSignIn, 181, 320, None);
+    call(Operation::GoogleKeys, 60, 145, None);
+    call(Operation::AppleKeys, 200, 410, None);
+    call(Operation::FileWrite, 95, 88, None);
+    call(
+        Operation::EmailSend,
+        12,
+        1_430,
+        Some((550, "permanent error (550): mailbox unavailable")),
+    );
+    call(
+        Operation::EmailSend,
+        44,
+        10_002,
+        Some((0, "Connection error: connection timed out")),
+    );
+    call(
+        Operation::PushSend,
+        179,
+        15_000,
+        Some((503, "FCM answered 503; sending resumes later")),
+    );
+    fakes
+        .outgoing_calls_service(Arc::new(fakes.settings_service()))
+        .save_recorded()
+        .await
+        .expect("in-memory");
 }
 
 /// A failing page, a failing job and a panic.
@@ -612,6 +688,7 @@ async fn seed_jobs(fakes: &InMemory) {
         feedback: Arc::new(fakes.feedback_service()),
         app_errors: Arc::new(fakes.app_errors_service(Arc::new(fakes.settings_service()))),
         server_errors: Arc::new(fakes.server_errors_service(Arc::new(fakes.settings_service()))),
+        outgoing_calls: Arc::new(fakes.outgoing_calls_service(Arc::new(fakes.settings_service()))),
         clock: fakes.clock(),
     }));
     runner.run_once(10).await.expect("in-memory");

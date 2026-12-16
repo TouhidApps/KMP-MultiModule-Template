@@ -8,7 +8,10 @@ use app_core::{
     config::{AppEnv, MailConfig},
     error::{AppError, AppResult},
 };
-use app_domain::shared::{Mailer, OutgoingEmail};
+use app_domain::{
+    outgoing_calls::{CallRecorder, Operation},
+    shared::{Mailer, OutgoingEmail},
+};
 use async_trait::async_trait;
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor, message::Mailbox,
@@ -17,10 +20,20 @@ use lettre::{
 use std::sync::Arc;
 use tracing::Instrument;
 
+use crate::outgoing::{Call, with_causes};
+
 /// Builds the mailer for this environment.
-pub fn mailer(config: &MailConfig, env: AppEnv) -> AppResult<Arc<dyn Mailer>> {
+pub fn mailer(
+    config: &MailConfig,
+    env: AppEnv,
+    calls: &Arc<CallRecorder>,
+) -> AppResult<Arc<dyn Mailer>> {
     match &config.smtp_url {
-        Some(url) => Ok(Arc::new(SmtpMailer::new(url.expose(), &config.from)?)),
+        Some(url) => Ok(Arc::new(SmtpMailer::new(
+            url.expose(),
+            &config.from,
+            calls.clone(),
+        )?)),
         None if env.is_prod() => Err(AppError::internal("SMTP_URL is required in PROD")),
         None => {
             tracing::warn!("SMTP_URL is not set: emails are written to the log (UAT only)");
@@ -32,17 +45,22 @@ pub fn mailer(config: &MailConfig, env: AppEnv) -> AppResult<Arc<dyn Mailer>> {
 pub struct SmtpMailer {
     transport: AsyncSmtpTransport<Tokio1Executor>,
     from: Mailbox,
+    calls: Arc<CallRecorder>,
 }
 
 impl SmtpMailer {
-    pub fn new(smtp_url: &str, from: &str) -> AppResult<Self> {
+    pub fn new(smtp_url: &str, from: &str, calls: Arc<CallRecorder>) -> AppResult<Self> {
         let transport = AsyncSmtpTransport::<Tokio1Executor>::from_url(smtp_url)
             .map_err(|_| AppError::internal("SMTP_URL is not a valid smtp:// or smtps:// URL"))?
             .build();
         let from = from
             .parse()
             .map_err(|_| AppError::internal("MAIL_FROM is not a valid address"))?;
-        Ok(Self { transport, from })
+        Ok(Self {
+            transport,
+            from,
+            calls,
+        })
     }
 
     fn message(&self, email: &OutgoingEmail) -> AppResult<Message> {
@@ -65,9 +83,20 @@ impl Mailer for SmtpMailer {
     async fn send(&self, email: OutgoingEmail) -> AppResult<()> {
         let message = self.message(&email)?;
         let transport = self.transport.clone();
+        let calls = self.calls.clone();
         // In the span of the request, so a failure shows its ID.
         let sending = async move {
-            if let Err(error) = transport.send(message).await {
+            let call = Call::start(&calls, Operation::EmailSend);
+            let sent = transport.send(message).await;
+            let code = match &sent {
+                Ok(response) => Some(response.code()),
+                Err(error) => error.status(),
+            };
+            call.finish(
+                code.map(u16::from),
+                sent.as_ref().err().map(|error| with_causes(error)),
+            );
+            if let Err(error) = sent {
                 // Not the subject: sign-in codes are in it, and admins can
                 // read this in the server error log.
                 tracing::error!(%error, "sending email failed");
@@ -103,8 +132,12 @@ mod tests {
     // The pooled SMTP transport needs a Tokio runtime, as in the server.
     #[tokio::test]
     async fn builds_a_plain_text_message() {
-        let mailer = SmtpMailer::new("smtp://localhost:2525", "Admin <no-reply@example.com>")
-            .expect("valid settings");
+        let mailer = SmtpMailer::new(
+            "smtp://localhost:2525",
+            "Admin <no-reply@example.com>",
+            Arc::default(),
+        )
+        .expect("valid settings");
         let message = mailer
             .message(&OutgoingEmail {
                 to: "ada@example.com".into(),
@@ -118,12 +151,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_failed_email_is_in_the_call_log() {
+        // A port that was just free, so nothing listens on it.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .unwrap()
+            .port();
+        let calls = Arc::new(CallRecorder::default());
+        let url = format!("smtp://127.0.0.1:{port}");
+        let mailer = SmtpMailer::new(&url, "no-reply@example.com", calls.clone()).unwrap();
+        mailer
+            .send(OutgoingEmail {
+                to: "ada@example.com".into(),
+                subject: "123456 is your code".into(),
+                body: "Body".into(),
+            })
+            .await
+            .unwrap();
+
+        let mut noted = Vec::new();
+        while noted.is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            noted = calls.take().calls;
+        }
+        let error = noted[0].error.as_deref().unwrap();
+        assert!(error.to_lowercase().contains("refused"), "{error}");
+        assert!(!error.contains("123456"));
+    }
+
+    #[tokio::test]
     async fn prod_refuses_to_run_without_smtp() {
         let config = MailConfig {
             from: "no-reply@example.com".into(),
             smtp_url: None,
         };
-        assert!(mailer(&config, AppEnv::Prod).is_err());
-        assert!(mailer(&config, AppEnv::Uat).is_ok());
+        assert!(mailer(&config, AppEnv::Prod, &Arc::default()).is_err());
+        assert!(mailer(&config, AppEnv::Uat, &Arc::default()).is_ok());
     }
 }

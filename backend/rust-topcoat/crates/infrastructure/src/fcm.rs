@@ -25,6 +25,7 @@ use app_core::{
 };
 use app_domain::{
     app_status::Platform,
+    outgoing_calls::{CallRecorder, Operation},
     push::{OutgoingPush, PushSender, SendResult, SenderMode},
 };
 use async_trait::async_trait;
@@ -32,6 +33,8 @@ use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
+
+use crate::outgoing::{Call, with_causes};
 
 const SCOPE: &str = "https://www.googleapis.com/auth/firebase.messaging";
 const FCM_BASE_URL: &str = "https://fcm.googleapis.com";
@@ -75,21 +78,22 @@ pub struct FcmSender {
     token_uri: String,
     base_url: String,
     token: Mutex<Option<AccessToken>>,
+    calls: Arc<CallRecorder>,
 }
 
 impl FcmSender {
     /// Reads a service account key file (Firebase console → Project
     /// settings → Service accounts → Generate new private key).
-    pub fn from_file(path: &str) -> AppResult<Self> {
+    pub fn from_file(path: &str, calls: Arc<CallRecorder>) -> AppResult<Self> {
         let json = std::fs::read_to_string(path).map_err(|error| {
             AppError::internal(format!("reading FCM_CREDENTIALS_FILE: {error}"))
         })?;
-        Self::from_json(&json, FCM_BASE_URL)
+        Self::from_json(&json, FCM_BASE_URL, calls)
     }
 
     /// From the key's JSON; `base_url` is FCM's address (a test server in
     /// tests).
-    pub fn from_json(json: &str, base_url: &str) -> AppResult<Self> {
+    pub fn from_json(json: &str, base_url: &str, calls: Arc<CallRecorder>) -> AppResult<Self> {
         let account: ServiceAccount = serde_json::from_str(json).map_err(|error| {
             AppError::internal(format!(
                 "FCM_CREDENTIALS_FILE is not a service account key: {error}"
@@ -109,6 +113,7 @@ impl FcmSender {
             token_uri: account.token_uri,
             base_url: base_url.trim_end_matches('/').to_owned(),
             token: Mutex::new(None),
+            calls,
         })
     }
 
@@ -131,27 +136,10 @@ impl FcmSender {
         });
         let assertion = encode(&Header::new(Algorithm::RS256), &claims, &self.key)
             .map_err(|error| format!("signing the FCM sign-in: {error}"))?;
-        let body = format!(
-            "grant_type={}&assertion={assertion}",
-            "urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
-        );
-        let response = self
-            .client
-            .post(&self.token_uri)
-            .header("content-type", "application/x-www-form-urlencoded")
-            .body(body)
-            .send()
-            .await
-            .map_err(|error| format!("FCM sign-in failed: {error}"))?;
-        let status = response.status();
-        let text = response.text().await.unwrap_or_default();
-        if !status.is_success() {
-            return Err(format!(
-                "FCM sign-in was refused ({status}); check FCM_CREDENTIALS_FILE"
-            ));
-        }
-        let token: TokenResponse =
-            serde_json::from_str(&text).map_err(|error| format!("FCM sign-in answer: {error}"))?;
+        let call = Call::start(&self.calls, Operation::PushSignIn);
+        let (status, answer) = self.sign_in(&assertion).await;
+        call.finish(status, answer.as_ref().err().cloned());
+        let token = answer?;
         let lifetime = Duration::from_secs(token.expires_in).saturating_sub(EARLY_REFRESH);
         *cached = Some(AccessToken {
             value: token.access_token.clone(),
@@ -160,7 +148,60 @@ impl FcmSender {
         Ok(token.access_token)
     }
 
+    /// The HTTP status, if there was an answer, and the token or what is wrong.
+    async fn sign_in(&self, assertion: &str) -> (Option<u16>, Result<TokenResponse, String>) {
+        let body = format!(
+            "grant_type={}&assertion={assertion}",
+            "urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
+        );
+        let sent = self
+            .client
+            .post(&self.token_uri)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(body)
+            .send()
+            .await;
+        let response = match sent {
+            Ok(response) => response,
+            Err(error) => {
+                return (
+                    None,
+                    Err(format!("FCM sign-in failed: {}", with_causes(&error))),
+                );
+            }
+        };
+        let status = response.status();
+        let text = response.text().await.unwrap_or_default();
+        let answer = if status.is_success() {
+            serde_json::from_str(&text).map_err(|error| format!("FCM sign-in answer: {error}"))
+        } else {
+            Err(format!(
+                "FCM sign-in was refused ({status}); check FCM_CREDENTIALS_FILE"
+            ))
+        };
+        (Some(status.as_u16()), answer)
+    }
+
+    /// One message, noted in the call log. A device that is gone is not a
+    /// failed call: FCM did what it should.
     async fn post(&self, body: &Value, token: &str) -> Result<(u16, String), String> {
+        let call = Call::start(&self.calls, Operation::PushSend);
+        let answer = self.request(body, token).await;
+        let (status, error) = match &answer {
+            Ok((status, text)) => (
+                Some(*status),
+                match classify(*status, text) {
+                    SendResult::Sent | SendResult::InvalidToken => None,
+                    SendResult::Unavailable(reason) | SendResult::Rejected(reason) => Some(reason),
+                },
+            ),
+            Err(reason) => (None, Some(reason.clone())),
+        };
+        call.finish(status, error);
+        answer
+    }
+
+    async fn request(&self, body: &Value, token: &str) -> Result<(u16, String), String> {
         let url = format!(
             "{}/v1/projects/{}/messages:send",
             self.base_url, self.project_id
@@ -173,7 +214,7 @@ impl FcmSender {
             .body(body.to_string())
             .send()
             .await
-            .map_err(|error| format!("FCM could not be reached: {error}"))?;
+            .map_err(|error| format!("FCM could not be reached: {}", with_causes(&error)))?;
         let status = response.status().as_u16();
         Ok((status, response.text().await.unwrap_or_default()))
     }
@@ -286,9 +327,13 @@ pub fn classify(status: u16, body: &str) -> SendResult {
 
 /// The sender for this environment: FCM with a credentials file; without
 /// one, the log in UAT and nothing in PROD.
-pub fn sender(env: AppEnv, credentials_file: Option<&str>) -> AppResult<Arc<dyn PushSender>> {
+pub fn sender(
+    env: AppEnv,
+    credentials_file: Option<&str>,
+    calls: &Arc<CallRecorder>,
+) -> AppResult<Arc<dyn PushSender>> {
     Ok(match (credentials_file, env) {
-        (Some(path), _) => Arc::new(FcmSender::from_file(path)?),
+        (Some(path), _) => Arc::new(FcmSender::from_file(path, calls.clone())?),
         (None, AppEnv::Prod) => Arc::new(LogPushSender::off()),
         (None, _) => Arc::new(LogPushSender::log_only()),
     })
@@ -505,7 +550,10 @@ mod tests {
             ),
         ])
         .await;
-        let sender = FcmSender::from_json(&account(&format!("{google}/token")), &google).unwrap();
+        let calls = Arc::new(CallRecorder::default());
+        let sender =
+            FcmSender::from_json(&account(&format!("{google}/token")), &google, calls.clone())
+                .unwrap();
 
         let first = sender.send(&message(Platform::Android, None)).await;
         let second = sender.send(&message(Platform::Android, None)).await;
@@ -517,6 +565,17 @@ mod tests {
             SenderMode::Live {
                 project_id: "kmp-uat".into()
             }
+        );
+        let noted = calls.take();
+        let tallies: Vec<_> = noted
+            .tallies
+            .iter()
+            .map(|((_, operation), tally)| (*operation, tally.calls, tally.failures))
+            .collect();
+        assert_eq!(
+            tallies,
+            [(Operation::PushSignIn, 1, 0), (Operation::PushSend, 2, 0)],
+            "a device that is gone is not a failed call"
         );
         let seen = seen.lock().unwrap();
         assert_eq!(seen.len(), 3, "one sign-in for both messages");
@@ -531,20 +590,27 @@ mod tests {
     async fn a_refused_sign_in_waits_for_later() {
         let (google, _) =
             fake_google(vec![("/token", 400, r#"{"error":"invalid_grant"}"#.into())]).await;
-        let sender = FcmSender::from_json(&account(&format!("{google}/token")), &google).unwrap();
+        let calls = Arc::new(CallRecorder::default());
+        let sender =
+            FcmSender::from_json(&account(&format!("{google}/token")), &google, calls.clone())
+                .unwrap();
 
         let result = sender.send(&message(Platform::Ios, None)).await;
 
         assert!(matches!(result, SendResult::Unavailable(m) if m.contains("FCM_CREDENTIALS_FILE")));
+        let noted = calls.take().calls;
+        assert_eq!(noted[0].status, Some(400));
+        assert!(noted[0].error.as_deref().unwrap().contains("refused"));
     }
 
     #[test]
     fn bad_credentials_are_reported_at_start() {
-        assert!(FcmSender::from_json("{}", FCM_BASE_URL).is_err());
+        assert!(FcmSender::from_json("{}", FCM_BASE_URL, Arc::default()).is_err());
         assert!(
             FcmSender::from_json(
                 &json!({"project_id": "p", "client_email": "e", "private_key": "nope"}).to_string(),
-                FCM_BASE_URL
+                FCM_BASE_URL,
+                Arc::default()
             )
             .is_err()
         );

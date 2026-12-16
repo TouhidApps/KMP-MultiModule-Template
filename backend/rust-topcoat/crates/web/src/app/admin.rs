@@ -19,6 +19,7 @@ pub mod jobs;
 pub mod legal;
 pub mod media;
 pub mod notices;
+pub mod outgoing_calls;
 pub mod pages;
 pub mod profile;
 pub mod push;

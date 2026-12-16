@@ -69,6 +69,8 @@
 //!     ├── server_errors.rs    GET  /admin/server-errors?status=&source=&q=
 //!     │   ├── rows.rs         GET  /admin/server-errors/rows   htmx fragment
 //!     │   └── error_id.rs     GET  /admin/server-errors/{error_id}, POST ./status, ./delete
+//!     ├── outgoing_calls.rs   GET  /admin/outgoing-calls?show=&provider=&q=
+//!     │   └── rows.rs         GET  /admin/outgoing-calls/rows   htmx fragment
 //!     ├── feedback.rs         GET  /admin/feedback?status=&category=&q=
 //!     │   ├── rows.rs         GET  /admin/feedback/rows     htmx fragment
 //!     │   └── feedback_id.rs  GET  /admin/feedback/{feedback_id}, POST ./status, ./notes, ./delete

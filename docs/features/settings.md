@@ -27,6 +27,7 @@ Settings that every project needs come with the template, under **General**:
 | `app_errors.daily_summary` | on/off | no | daily email about app errors |
 | `app_errors.keep_days` | number (7 to 365) | no | how long app errors are kept |
 | `server_errors.keep_days` | number (7 to 365) | no | how long [server errors](server-errors.md) are kept |
+| `outgoing_calls.keep_days` | number (2 to 90) | no | how long [outgoing calls](outgoing-calls.md) are kept |
 
 They replace the `TODO` constants in the app's `core/common/.../Const.kt` once
 [remote config](remote-config.md) sends them.

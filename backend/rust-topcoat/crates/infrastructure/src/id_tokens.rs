@@ -8,6 +8,7 @@
 
 use std::{
     collections::HashMap,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -15,12 +16,17 @@ use app_core::{
     config::SignInProviders,
     error::{AppError, AppResult},
 };
-use app_domain::users::account::{IdTokenVerifier, IdentityProvider, VerifiedIdentity};
+use app_domain::{
+    outgoing_calls::{CallRecorder, Operation},
+    users::account::{IdTokenVerifier, IdentityProvider, VerifiedIdentity},
+};
 use async_trait::async_trait;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header, jwk::JwkSet};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
+
+use crate::outgoing::{Call, with_causes};
 
 const KEYS_TTL: Duration = Duration::from_hours(6);
 /// An unknown `kid` refetches the keys at most this often.
@@ -68,10 +74,11 @@ pub struct JwksIdTokenVerifier {
     client: reqwest::Client,
     providers: HashMap<IdentityProvider, ProviderSettings>,
     cache: RwLock<HashMap<IdentityProvider, CachedKeys>>,
+    calls: Arc<CallRecorder>,
 }
 
 impl JwksIdTokenVerifier {
-    pub fn new(config: &SignInProviders) -> AppResult<Self> {
+    pub fn new(config: &SignInProviders, calls: Arc<CallRecorder>) -> AppResult<Self> {
         Ok(Self::with_providers(
             HashMap::from([
                 (
@@ -87,6 +94,7 @@ impl JwksIdTokenVerifier {
                 .timeout(FETCH_TIMEOUT)
                 .build()
                 .map_err(AppError::internal)?,
+            calls,
         ))
     }
 
@@ -94,11 +102,13 @@ impl JwksIdTokenVerifier {
     pub fn with_providers(
         providers: HashMap<IdentityProvider, ProviderSettings>,
         client: reqwest::Client,
+        calls: Arc<CallRecorder>,
     ) -> Self {
         Self {
             client,
             providers,
             cache: RwLock::default(),
+            calls,
         }
     }
 
@@ -122,17 +132,14 @@ impl JwksIdTokenVerifier {
             }
         }
         let settings = self.settings(provider)?;
-        let body = self
-            .client
-            .get(&settings.jwks_url)
-            .send()
-            .await
-            .and_then(reqwest::Response::error_for_status)
-            .map_err(AppError::internal)?
-            .bytes()
-            .await
-            .map_err(AppError::internal)?;
-        let keys: JwkSet = serde_json::from_slice(&body).map_err(AppError::internal)?;
+        let operation = match provider {
+            IdentityProvider::Google => Operation::GoogleKeys,
+            IdentityProvider::Apple => Operation::AppleKeys,
+        };
+        let call = Call::start(&self.calls, operation);
+        let (status, answer) = self.fetch(&settings.jwks_url).await;
+        call.finish(status, answer.as_ref().err().cloned());
+        let keys = answer.map_err(AppError::internal)?;
         self.cache.write().await.insert(
             provider,
             CachedKeys {
@@ -141,6 +148,25 @@ impl JwksIdTokenVerifier {
             },
         );
         Ok(keys)
+    }
+
+    /// The HTTP status, if there was an answer, and the keys or what is wrong.
+    async fn fetch(&self, url: &str) -> (Option<u16>, Result<JwkSet, String>) {
+        let response = match self.client.get(url).send().await {
+            Ok(response) => response,
+            Err(error) => return (None, Err(with_causes(&error))),
+        };
+        let status = response.status();
+        let keys = if status.is_success() {
+            match response.bytes().await {
+                Ok(body) => serde_json::from_slice(&body)
+                    .map_err(|error| format!("the keys can't be read: {error}")),
+                Err(error) => Err(with_causes(&error)),
+            }
+        } else {
+            Err(format!("the keys could not be fetched ({status})"))
+        };
+        (Some(status.as_u16()), keys)
     }
 }
 
@@ -379,10 +405,13 @@ mod tests {
 
     #[test]
     fn providers_without_client_ids_are_off() {
-        let verifier = JwksIdTokenVerifier::new(&SignInProviders {
-            google_client_ids: vec![CLIENT.into()],
-            apple_client_ids: vec![],
-        })
+        let verifier = JwksIdTokenVerifier::new(
+            &SignInProviders {
+                google_client_ids: vec![CLIENT.into()],
+                apple_client_ids: vec![],
+            },
+            Arc::default(),
+        )
         .unwrap();
 
         assert!(verifier.is_enabled(IdentityProvider::Google));

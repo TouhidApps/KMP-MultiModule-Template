@@ -2580,3 +2580,82 @@ async fn server_errors_are_grouped_found_by_request_and_cleaned(pool: PgPool) {
     assert!(repository.delete(group.id).await.unwrap());
     assert_eq!(repository.samples(group.id).await.unwrap(), []);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn outgoing_calls_are_counted_listed_and_cleaned(pool: PgPool) {
+    use app_domain::outgoing_calls::{
+        CallFilter, CallRecorder, FinishedCall, Operation, OutgoingCallRepository, Provider,
+    };
+    use app_infrastructure::postgres::PgOutgoingCallRepository;
+    use chrono::Duration;
+
+    let repository = PgOutgoingCallRepository::new(pool);
+    let recorder = CallRecorder::default();
+    let start = now();
+    let request = Uuid::now_v7();
+    let call = |operation, minutes: i64, duration_ms, error: Option<&str>| {
+        recorder.record(FinishedCall {
+            operation,
+            started_at: start + Duration::minutes(minutes),
+            duration_ms,
+            status: error.map(|_| 550),
+            error: error.map(str::to_owned),
+            place: Some("POST /auth/login".into()),
+            request_id: Some(request),
+        });
+    };
+    let week_ago = start - Duration::days(7);
+
+    // Two saves add up; the successful push is only counted.
+    call(Operation::PushSend, 0, 100, None);
+    call(Operation::EmailSend, 1, 300, Some("mailbox 100% full"));
+    repository.save(&recorder.take()).await.unwrap();
+    call(Operation::PushSend, 0, 500, None);
+    call(Operation::EmailSend, 2, 200, None);
+    repository.save(&recorder.take()).await.unwrap();
+
+    let stats = repository.stats(week_ago).await.unwrap();
+    assert_eq!(stats.len(), 2);
+    let (push, email) = (stats[0], stats[1]);
+    assert_eq!(push.operation, Operation::PushSend);
+    assert_eq!((push.tally.calls, push.tally.average_ms()), (2, 300));
+    assert_eq!((email.tally.failures, email.tally.slowest_ms), (1, 300));
+
+    // Pages, then each filter.
+    let page = PageRequest::from_query(Some(1), None).unwrap();
+    let all = CallFilter::default;
+    let first = repository.list(&all(), &page).await.unwrap();
+    assert_eq!(first.items[0].duration_ms, 200);
+    let next = PageRequest::from_query(Some(1), first.next_cursor.as_deref()).unwrap();
+    let second = repository.list(&all(), &next).await.unwrap();
+    assert_eq!(second.items[0].status, Some(550));
+    assert_eq!(second.items[0].place.as_deref(), Some("POST /auth/login"));
+    assert_eq!(second.next_cursor, None);
+    let many = PageRequest::default();
+    let of = |provider| CallFilter {
+        provider: Some(provider),
+        ..all()
+    };
+    let failed = CallFilter {
+        failed_only: true,
+        ..all()
+    };
+    for (filter, found) in [
+        (of(Provider::Email), 2),
+        (of(Provider::Storage), 0),
+        (failed, 1),
+        (all().searching("100%"), 1),
+        (all().searching(&request.to_string()), 2),
+        (all().searching(&Uuid::now_v7().to_string()), 0),
+    ] {
+        let calls = repository.list(&filter, &many).await.unwrap().items;
+        assert_eq!(calls.len(), found, "{filter:?}");
+    }
+
+    let cutoff = start + Duration::seconds(90);
+    assert_eq!(repository.delete_before(cutoff).await.unwrap(), 1);
+    let everything = start + Duration::hours(2);
+    assert_eq!(repository.delete_before(everything).await.unwrap(), 1);
+    assert_eq!(repository.stats(week_ago).await.unwrap(), []);
+}

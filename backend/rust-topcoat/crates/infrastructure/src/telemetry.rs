@@ -174,6 +174,43 @@ struct Origin {
     kind: String,
 }
 
+impl Origin {
+    fn caller(&self) -> Caller {
+        if self.source == ServerErrorSource::Job {
+            Caller {
+                place: Some(self.kind.clone()),
+                request_id: None,
+            }
+        } else {
+            Caller {
+                place: Some(format!("{} {}", self.method, self.route)),
+                request_id: self.id.parse().ok(),
+            }
+        }
+    }
+}
+
+/// The request or job something happens in.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Caller {
+    /// `GET /admin/users/{user_id}`, or the kind of job.
+    pub place: Option<String>,
+    pub request_id: Option<Uuid>,
+}
+
+/// Of the code that calls this; empty outside of requests and jobs.
+#[must_use]
+pub fn caller() -> Caller {
+    Span::current()
+        .with_subscriber(|(id, dispatch)| {
+            let span = dispatch.downcast_ref::<Registry>()?.span(id)?;
+            span.scope()
+                .find_map(|span| span.extensions().get::<Origin>().map(Origin::caller))
+        })
+        .flatten()
+        .unwrap_or_default()
+}
+
 impl Visit for Origin {
     fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
         self.record_str(field, &format!("{value:?}"));
@@ -253,12 +290,11 @@ where
         });
         if let Some(origin) = origin {
             captured.source = origin.source;
+            let caller = origin.caller();
+            captured.place = caller.place;
+            captured.request_id = caller.request_id;
             if origin.source == ServerErrorSource::Job {
-                captured.place = Some(origin.kind);
                 let _ = writeln!(captured.context, "job={}", origin.id);
-            } else {
-                captured.place = Some(format!("{} {}", origin.method, origin.route));
-                captured.request_id = origin.id.parse().ok();
             }
         }
         if self.sender.try_send(captured).is_err() {
@@ -307,6 +343,24 @@ mod tests {
         assert_eq!(failed.context, "attempt=2\n");
         assert!(failed.file.ends_with("telemetry.rs"), "{}", failed.file);
         assert!(!failed.panic);
+    }
+
+    #[test]
+    fn code_can_ask_which_request_or_job_it_runs_in() {
+        let id = Uuid::from_u128(9);
+        captured(|| {
+            assert_eq!(caller(), Caller::default());
+            request_span(id, "GET", "/faq").in_scope(|| {
+                tracing::info_span!("inner").in_scope(|| {
+                    assert_eq!(caller().place.as_deref(), Some("GET /faq"));
+                    assert_eq!(caller().request_id, Some(id));
+                });
+            });
+            job_span(id, "push.send").in_scope(|| {
+                assert_eq!(caller().place.as_deref(), Some("push.send"));
+                assert_eq!(caller().request_id, None);
+            });
+        });
     }
 
     #[test]

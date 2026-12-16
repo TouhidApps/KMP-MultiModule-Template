@@ -50,6 +50,10 @@ use crate::{
     },
     media::{MediaFilter, MediaItem, MediaRepository, MediaService, MediaUsage, MediaUse},
     notices::{Notice, NoticeFilter, NoticeRepository, NoticeStatus, NoticesService},
+    outgoing_calls::{
+        CallBatch, CallFilter, CallRecorder, CallStats, OutgoingCall, OutgoingCallRepository,
+        OutgoingCallsService,
+    },
     pages::{self, PageRepository, PageSummary, PagesService},
     push::{
         Audience, AudienceUser, OutgoingPush, PUSH_PLATFORMS, Push, PushCounts, PushEvent,
@@ -101,6 +105,9 @@ pub struct InMemory {
     pub feedback: Arc<InMemoryFeedback>,
     pub app_errors: Arc<InMemoryAppErrors>,
     pub server_errors: Arc<InMemoryServerErrors>,
+    /// What the adapters would fill.
+    pub calls: Arc<CallRecorder>,
+    pub outgoing_calls: Arc<InMemoryOutgoingCalls>,
     pub media_usage: Arc<InMemoryMediaUsage>,
     pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
@@ -173,6 +180,8 @@ impl InMemory {
             }),
             app_errors: Arc::default(),
             server_errors: Arc::default(),
+            calls: Arc::default(),
+            outgoing_calls: Arc::default(),
             media_usage: Arc::default(),
             legal: Arc::default(),
             shared_features: OnceLock::new(),
@@ -435,6 +444,17 @@ impl InMemory {
             self.server_errors.clone(),
             settings,
             Arc::new(self.audit_service()),
+            self.clock(),
+        )
+    }
+
+    /// Pass the settings service the test changes: each one has its own cache.
+    #[must_use]
+    pub fn outgoing_calls_service(&self, settings: Arc<SettingsService>) -> OutgoingCallsService {
+        OutgoingCallsService::new(
+            self.calls.clone(),
+            self.outgoing_calls.clone(),
+            settings,
             self.clock(),
         )
     }
@@ -4017,5 +4037,89 @@ impl ServerErrorRepository for InMemoryServerErrors {
             row.hours.retain(|hour, _| *hour >= cutoff);
         }
         Ok((before - rows.len()) as u64)
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryOutgoingCalls {
+    rows: Mutex<CallBatch>,
+    away: std::sync::atomic::AtomicBool,
+}
+
+impl InMemoryOutgoingCalls {
+    /// Whether saving fails from now on.
+    pub fn go_away(&self, away: bool) {
+        self.away.store(away, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[async_trait]
+impl OutgoingCallRepository for InMemoryOutgoingCalls {
+    async fn save(&self, batch: &CallBatch) -> AppResult<()> {
+        if self.away.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(AppError::internal("the database is away"));
+        }
+        let mut rows = self.rows.lock().expect("lock");
+        for (key, tally) in &batch.tallies {
+            rows.tallies.entry(*key).or_default().add(*tally);
+        }
+        rows.calls.extend(batch.calls.iter().cloned());
+        Ok(())
+    }
+
+    async fn list(&self, filter: &CallFilter, page: &PageRequest) -> AppResult<Page<OutgoingCall>> {
+        let rows = self.rows.lock().expect("lock");
+        let has = |text: &Option<String>, search: &str| {
+            text.as_deref()
+                .is_some_and(|text| text.to_lowercase().contains(search))
+        };
+        let mut calls: Vec<OutgoingCall> = rows
+            .calls
+            .iter()
+            .filter(|call| {
+                filter
+                    .provider
+                    .is_none_or(|provider| call.operation.provider() == provider)
+                    && (!filter.failed_only || call.error.is_some())
+                    && filter
+                        .request_id
+                        .is_none_or(|id| call.request_id == Some(id))
+                    && filter.search.as_deref().is_none_or(|search| {
+                        let search = search.to_lowercase();
+                        has(&call.error, &search) || has(&call.place, &search)
+                    })
+                    && page.after.is_none_or(|after| {
+                        (call.started_at, call.id) < (after.created_at, after.id)
+                    })
+            })
+            .cloned()
+            .collect();
+        calls.sort_by_key(|call| std::cmp::Reverse((call.started_at, call.id)));
+        Ok(Page::from_rows(calls, page))
+    }
+
+    async fn stats(&self, since: DateTime<Utc>) -> AppResult<Vec<CallStats>> {
+        let rows = self.rows.lock().expect("lock");
+        let mut stats = std::collections::BTreeMap::new();
+        for ((hour, operation), tally) in &rows.tallies {
+            if *hour >= since {
+                stats
+                    .entry(*operation)
+                    .or_insert_with(crate::outgoing_calls::CallTally::default)
+                    .add(*tally);
+            }
+        }
+        Ok(stats
+            .into_iter()
+            .map(|(operation, tally)| CallStats { operation, tally })
+            .collect())
+    }
+
+    async fn delete_before(&self, cutoff: DateTime<Utc>) -> AppResult<u64> {
+        let mut rows = self.rows.lock().expect("lock");
+        let before = rows.calls.len();
+        rows.calls.retain(|call| call.started_at >= cutoff);
+        rows.tallies.retain(|(hour, _), _| *hour >= cutoff);
+        Ok((before - rows.calls.len()) as u64)
     }
 }

@@ -29,6 +29,7 @@ use app_domain::{
     legal::LegalService,
     media::MediaService,
     notices::NoticesService,
+    outgoing_calls::{CallRecorder, OutgoingCallsService},
     pages::PagesService,
     push::{PushService, PushTemplateService},
     registry::{feature_catalog, job_catalog, permission_catalog, settings_catalog},
@@ -51,8 +52,8 @@ use app_infrastructure::{
         PgDeviceRepository, PgEmailTemplateRepository, PgFaqRepository, PgFeatureRepository,
         PgFeedbackRepository, PgFileRepository, PgJobRepository, PgLegalRepository,
         PgMediaRepository, PgMediaUsage, PgNoticeRepository, PgOneTimeTokenRepository,
-        PgPageRepository, PgPushRepository, PgPushTemplateRepository, PgRoleRepository,
-        PgServerErrorRepository, PgSessionRepository, PgSettingsRepository,
+        PgOutgoingCallRepository, PgPageRepository, PgPushRepository, PgPushTemplateRepository,
+        PgRoleRepository, PgServerErrorRepository, PgSessionRepository, PgSettingsRepository,
         PgSignInHistoryRepository, PgTwoFactorRepository, PgUserRepository,
     },
     secrets::OsSecrets,
@@ -106,6 +107,7 @@ pub struct AppState {
     pub feedback: Arc<FeedbackService>,
     pub app_errors: Arc<AppErrorsService>,
     pub server_errors: Arc<ServerErrorsService>,
+    pub outgoing_calls: Arc<OutgoingCallsService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -131,6 +133,7 @@ pub struct Features {
     pub feedback: Arc<FeedbackService>,
     pub app_errors: Arc<AppErrorsService>,
     pub server_errors: Arc<ServerErrorsService>,
+    pub outgoing_calls: Arc<OutgoingCallsService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
@@ -241,6 +244,7 @@ impl AppState {
             feedback: features.feedback,
             app_errors: features.app_errors,
             server_errors: features.server_errors,
+            outgoing_calls: features.outgoing_calls,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -250,13 +254,15 @@ impl AppState {
     /// Wires the PostgreSQL, Argon2, SMTP and OS-random adapters into the domain.
     pub fn postgres(config: &Config, pool: &Pool) -> AppResult<Self> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        // Shared by everything that calls another service.
+        let calls = Arc::new(CallRecorder::default());
         let audit = Arc::new(AuditService::new(
             Arc::new(PgAuditRepository::new(pool.clone())),
             clock.clone(),
         ));
         let emails = Arc::new(EmailService::new(
             Arc::new(PgEmailTemplateRepository::new(pool.clone())),
-            mail::mailer(&config.mail, config.env)?,
+            mail::mailer(&config.mail, config.env, &calls)?,
             audit.clone(),
             clock.clone(),
             config.site.clone(),
@@ -280,7 +286,10 @@ impl AppState {
             clock.clone(),
         ));
         let files = Arc::new(FilesService::new(
-            Arc::new(ObjectFileStorage::from_config(&config.files.storage)?),
+            Arc::new(ObjectFileStorage::from_config(
+                &config.files.storage,
+                &calls,
+            )?),
             Arc::new(PgFileRepository::new(pool.clone())),
             UrlSigner::new(config.files.signing_key.expose().as_bytes()),
             clock.clone(),
@@ -292,7 +301,7 @@ impl AppState {
             Arc::new(job_catalog()),
             clock.clone(),
         ));
-        let (push, push_templates) = push_services(config, pool, &jobs, &audit, &clock)?;
+        let (push, push_templates) = push_services(config, pool, &jobs, &audit, &clock, &calls)?;
         let settings = Arc::new(SettingsService::new(
             Arc::new(PgSettingsRepository::new(pool.clone())),
             audit.clone(),
@@ -305,20 +314,7 @@ impl AppState {
                 Arc::new(PgUserRepository::new(pool.clone())),
                 audit.clone(),
             )),
-            accounts: Arc::new(AccountService::new(AccountDeps {
-                accounts: Arc::new(PgAccountRepository::new(pool.clone())),
-                tokens: Arc::new(PgAppTokenRepository::new(pool.clone())),
-                codes: Arc::new(PgAppCodeRepository::new(pool.clone())),
-                sign_ins: Arc::new(PgSignInHistoryRepository::new(pool.clone())),
-                audit: audit.clone(),
-                hasher: Arc::new(Argon2Hasher),
-                emails: emails.clone(),
-                secrets: Arc::new(OsSecrets),
-                id_tokens: Arc::new(JwksIdTokenVerifier::new(&config.sign_in)?),
-                features: switches.clone(),
-                clock: clock.clone(),
-                site: config.site.clone(),
-            })?),
+            accounts: account_service(config, pool, &deps, &switches, &calls)?,
             devices: Arc::new(DevicesService::new(
                 Arc::new(PgDeviceRepository::new(pool.clone())),
                 audit.clone(),
@@ -331,6 +327,12 @@ impl AppState {
             )),
             app_errors: app_errors_service(config, pool, &settings, &emails, &audit, &clock),
             server_errors: server_errors_service(pool, &settings, &audit, &clock),
+            outgoing_calls: Arc::new(OutgoingCallsService::new(
+                calls.clone(),
+                Arc::new(PgOutgoingCallRepository::new(pool.clone())),
+                settings.clone(),
+                clock.clone(),
+            )),
             settings,
             features: switches,
             pages: content.pages,
@@ -355,6 +357,30 @@ impl AppState {
 #[must_use]
 pub fn state(cx: &Cx) -> &AppState {
     context::<AppState>(cx)
+}
+
+/// App users; shares the mailer, hasher and audit log with the admins.
+fn account_service(
+    config: &Config,
+    pool: &Pool,
+    deps: &AuthDeps,
+    switches: &Arc<FeatureSwitchService>,
+    calls: &Arc<CallRecorder>,
+) -> AppResult<Arc<AccountService>> {
+    Ok(Arc::new(AccountService::new(AccountDeps {
+        accounts: Arc::new(PgAccountRepository::new(pool.clone())),
+        tokens: Arc::new(PgAppTokenRepository::new(pool.clone())),
+        codes: Arc::new(PgAppCodeRepository::new(pool.clone())),
+        sign_ins: Arc::new(PgSignInHistoryRepository::new(pool.clone())),
+        audit: deps.audit.clone(),
+        hasher: deps.hasher.clone(),
+        emails: deps.emails.clone(),
+        secrets: deps.secrets.clone(),
+        id_tokens: Arc::new(JwksIdTokenVerifier::new(&config.sign_in, calls.clone())?),
+        features: switches.clone(),
+        clock: deps.clock.clone(),
+        site: config.site.clone(),
+    })?))
 }
 
 fn app_errors_service(
@@ -410,10 +436,11 @@ fn push_services(
     jobs: &Arc<JobsService>,
     audit: &Arc<AuditService>,
     clock: &Arc<dyn Clock>,
+    calls: &Arc<CallRecorder>,
 ) -> AppResult<(Arc<PushService>, Arc<PushTemplateService>)> {
     let push = Arc::new(PushService::new(
         Arc::new(PgPushRepository::new(pool.clone())),
-        fcm::sender(config.env, config.fcm_credentials_file.as_deref())?,
+        fcm::sender(config.env, config.fcm_credentials_file.as_deref(), calls)?,
         jobs.clone(),
         audit.clone(),
         clock.clone(),

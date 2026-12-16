@@ -7,22 +7,29 @@ use app_core::{
     config::StorageConfig,
     error::{AppError, AppResult},
 };
-use app_domain::files::FileStorage;
+use app_domain::{
+    files::FileStorage,
+    outgoing_calls::{CallRecorder, Operation},
+};
 use async_trait::async_trait;
 use object_store::{
     ObjectStore, ObjectStoreExt as _, PutPayload, aws::AmazonS3Builder, local::LocalFileSystem,
     path::Path,
 };
 
+use crate::outgoing::{Call, with_causes};
+
 #[derive(Debug, Clone)]
 pub struct ObjectFileStorage {
     store: Arc<dyn ObjectStore>,
+    /// `None` for a local folder: that calls nobody.
+    calls: Option<Arc<CallRecorder>>,
 }
 
 impl ObjectFileStorage {
     /// Builds the store from configuration. A local folder is created when
     /// missing.
-    pub fn from_config(config: &StorageConfig) -> AppResult<Self> {
+    pub fn from_config(config: &StorageConfig, calls: &Arc<CallRecorder>) -> AppResult<Self> {
         let store: Arc<dyn ObjectStore> = match config {
             StorageConfig::Local { dir } => {
                 std::fs::create_dir_all(dir).map_err(|error| {
@@ -53,7 +60,30 @@ impl ObjectFileStorage {
                 Arc::new(builder.build().map_err(internal)?)
             }
         };
-        Ok(Self { store })
+        let calls = matches!(config, StorageConfig::S3 { .. }).then(|| calls.clone());
+        Ok(Self { store, calls })
+    }
+
+    /// Runs one call to the bucket and notes it. A missing file is an answer,
+    /// not a failure.
+    async fn noted<T>(
+        &self,
+        operation: Operation,
+        work: impl Future<Output = object_store::Result<T>>,
+    ) -> AppResult<Option<T>> {
+        let call = self
+            .calls
+            .as_ref()
+            .map(|calls| Call::start(calls, operation));
+        let result = match work.await {
+            Ok(value) => Ok(Some(value)),
+            Err(object_store::Error::NotFound { .. }) => Ok(None),
+            Err(error) => Err(with_causes(&error)),
+        };
+        if let Some(call) = call {
+            call.finish(None, result.as_ref().err().cloned());
+        }
+        result.map_err(internal)
     }
 }
 
@@ -64,26 +94,25 @@ fn internal(error: impl std::fmt::Display) -> AppError {
 #[async_trait]
 impl FileStorage for ObjectFileStorage {
     async fn put(&self, key: &str, bytes: Vec<u8>, _content_type: &str) -> AppResult<()> {
-        self.store
-            .put(&Path::from(key), PutPayload::from(bytes))
-            .await
-            .map(|_| ())
-            .map_err(internal)
+        let path = Path::from(key);
+        let work = self.store.put(&path, PutPayload::from(bytes));
+        match self.noted(Operation::FileWrite, work).await? {
+            Some(_) => Ok(()),
+            None => Err(internal("the bucket or folder is missing")),
+        }
     }
 
     async fn get(&self, key: &str) -> AppResult<Option<Vec<u8>>> {
-        match self.store.get(&Path::from(key)).await {
-            Ok(result) => Ok(Some(result.bytes().await.map_err(internal)?.to_vec())),
-            Err(object_store::Error::NotFound { .. }) => Ok(None),
-            Err(error) => Err(internal(error)),
-        }
+        let path = Path::from(key);
+        let work = async { self.store.get(&path).await?.bytes().await };
+        let bytes = self.noted(Operation::FileRead, work).await?;
+        Ok(bytes.map(|bytes| bytes.to_vec()))
     }
 
     async fn delete(&self, key: &str) -> AppResult<()> {
-        match self.store.delete(&Path::from(key)).await {
-            Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
-            Err(error) => Err(internal(error)),
-        }
+        let path = Path::from(key);
+        let work = self.store.delete(&path);
+        self.noted(Operation::FileDelete, work).await.map(|_| ())
     }
 }
 
@@ -110,30 +139,53 @@ mod tests {
     #[tokio::test]
     async fn a_local_folder_stores_reads_and_deletes() {
         let dir = std::env::temp_dir().join(format!("files-test-{}", uuid::Uuid::now_v7()));
-        let storage = ObjectFileStorage::from_config(&StorageConfig::Local {
-            dir: dir.display().to_string(),
-        })
+        let calls = Arc::new(CallRecorder::default());
+        let storage = ObjectFileStorage::from_config(
+            &StorageConfig::Local {
+                dir: dir.display().to_string(),
+            },
+            &calls,
+        )
         .unwrap();
 
         round_trip(&storage).await;
         assert!(dir.is_dir(), "the folder is created");
+        assert!(calls.take().is_empty(), "a folder is not another service");
     }
 
     /// Run with `docker compose --profile s3 up -d s3 s3-setup`.
     #[tokio::test]
     #[ignore = "needs S3 (docker compose --profile s3)"]
     async fn an_s3_bucket_stores_reads_and_deletes() {
-        let storage = ObjectFileStorage::from_config(&StorageConfig::S3 {
-            endpoint: Some(
-                std::env::var("S3_ENDPOINT").unwrap_or_else(|_| "http://localhost:8333".into()),
-            ),
-            bucket: "app-files".into(),
-            region: "us-east-1".into(),
-            access_key_id: "dev-access-key".into(),
-            secret_access_key: Secret::new("dev-secret-key"),
-        })
+        let calls = Arc::new(CallRecorder::default());
+        let storage = ObjectFileStorage::from_config(
+            &StorageConfig::S3 {
+                endpoint: Some(
+                    std::env::var("S3_ENDPOINT").unwrap_or_else(|_| "http://localhost:8333".into()),
+                ),
+                bucket: "app-files".into(),
+                region: "us-east-1".into(),
+                access_key_id: "dev-access-key".into(),
+                secret_access_key: Secret::new("dev-secret-key"),
+            },
+            &calls,
+        )
         .unwrap();
 
         round_trip(&storage).await;
+        let noted = calls.take();
+        let tallies: Vec<_> = noted
+            .tallies
+            .iter()
+            .map(|((_, operation), tally)| (*operation, tally.calls, tally.failures))
+            .collect();
+        assert_eq!(
+            tallies,
+            [
+                (Operation::FileWrite, 1, 0),
+                (Operation::FileRead, 3, 0),
+                (Operation::FileDelete, 2, 0)
+            ]
+        );
     }
 }

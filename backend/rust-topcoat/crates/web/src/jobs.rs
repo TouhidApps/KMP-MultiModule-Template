@@ -25,6 +25,7 @@ use app_domain::{
         JOB_TIMEOUT_SECONDS, Job, JobFailure, JobHandlers, JobRepository, JobRunner, Scheduler,
         builtin::{CLEANUP, CleanupJobs, CleanupSessions, SESSIONS_CLEANUP},
     },
+    outgoing_calls::{CleanupOutgoingCalls, OUTGOING_CALLS_CLEANUP, OutgoingCallsService},
     push::{PushService, SEND_JOB, SendPushJob},
     server_errors::{CleanupServerErrors, SERVER_ERRORS_CLEANUP, ServerErrorsService},
     users::account::{
@@ -56,6 +57,7 @@ pub struct HandlerDeps {
     pub feedback: Arc<FeedbackService>,
     pub app_errors: Arc<AppErrorsService>,
     pub server_errors: Arc<ServerErrorsService>,
+    pub outgoing_calls: Arc<OutgoingCallsService>,
     pub clock: Arc<dyn Clock>,
 }
 
@@ -108,6 +110,10 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
             SERVER_ERRORS_CLEANUP.kind,
             Arc::new(CleanupServerErrors(deps.server_errors)),
         )
+        .with(
+            OUTGOING_CALLS_CLEANUP.kind,
+            Arc::new(CleanupOutgoingCalls(deps.outgoing_calls)),
+        )
 }
 
 /// The runner and scheduler on PostgreSQL, for `main`.
@@ -118,6 +124,7 @@ pub fn postgres(
     feedback: Arc<FeedbackService>,
     app_errors: Arc<AppErrorsService>,
     server_errors: Arc<ServerErrorsService>,
+    outgoing_calls: Arc<OutgoingCallsService>,
 ) -> (Arc<JobRunner>, Arc<Scheduler>) {
     use app_infrastructure::postgres::{
         PgAppCodeRepository, PgAppTokenRepository, PgJobRepository, PgOneTimeTokenRepository,
@@ -137,6 +144,7 @@ pub fn postgres(
         feedback,
         app_errors,
         server_errors,
+        outgoing_calls,
         clock: clock.clone(),
     });
     (
@@ -263,6 +271,9 @@ mod tests {
             ),
             server_errors: std::sync::Arc::new(
                 fakes.server_errors_service(std::sync::Arc::new(fakes.settings_service())),
+            ),
+            outgoing_calls: Arc::new(
+                fakes.outgoing_calls_service(Arc::new(fakes.settings_service())),
             ),
             clock: fakes.clock(),
         });
