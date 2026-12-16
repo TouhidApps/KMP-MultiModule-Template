@@ -139,8 +139,9 @@ page. Work top to bottom: later phases depend on earlier ones.
 
 | # | Step | What | Status |
 |---|---|---|---|
-| 6.1 | Content from admin | `/admin/landing`: announcement bar, hero, main button, features, screenshots, how-it-works and closing section, translated, with preview; FAQs stay in their own module. See [the plan](#landing-page-plan-61) | ☐ |
+| 6.1 | Content from admin | `/admin/landing`: announcement bar, hero, main button, features and closing section, translated, with preview; FAQs stay in their own module. See [the plan](#landing-page-plan-61) | ☐ |
 | 6.1b | Page cache | `/` served from memory as ready HTML, with no database query per visitor; a save is live at once. See [the plan](#landing-page-plan-61) | ☐ |
+| 6.1c | More sections | Screenshots and how-it-works, editable like the rest; built after 6.3 and 6.4 | ☐ |
 | 6.2 | Languages | `/{locale}/...` URLs, `hreflang`, language switcher | ☐ |
 | 6.3 | Metadata | Title/description per page, canonical, Open Graph and Twitter cards, OG image, **JSON-LD** (`Organization`, `MobileApplication`, `FAQPage`) | ☐ |
 | 6.4 | Crawl files | `sitemap.xml` from published pages and locales, `robots.txt`, `site.webmanifest`, optional `app-ads.txt` | ☐ |
@@ -152,6 +153,14 @@ page. Work top to bottom: later phases depend on earlier ones.
 Today `/` works, but its text is written in `app/_site.rs` and every visit reads
 the store links and FAQs from the database. The plan:
 
+**Build order:**
+
+1. First version (6.1 and 6.1b): announcement, hero, main button, features,
+   closing section, preview and the cache.
+2. Right after it, the SEO steps 6.3 (titles, social previews, JSON-LD) and 6.4
+   (sitemap, robots). The landing page is not finished without them.
+3. Then the screenshots and how-it-works sections (6.1c).
+
 **Content**, one `landing_page` row with a version. Texts are `jsonb` per language
 (`Localized`), and a missing row or empty field shows the built-in text:
 
@@ -161,7 +170,7 @@ the store links and FAQs from the database. The plan:
 | Hero | title, subtitle, image; without an image, the phone drawn with CSS stays |
 | Main button | text and address; by default it goes to the download section |
 | Features | up to 6: icon, title, text; can be reordered |
-| Screenshots, how-it-works | hidden while empty |
+| Screenshots, how-it-works | second version (6.1c); hidden while empty |
 | Closing section | title and text above the store buttons, whose links still come from App status |
 
 **Admin:** one form with the existing widgets (`localized_field`, `media_picker`),
@@ -170,8 +179,11 @@ warning when someone else saved in between, and an audit entry.
 
 **Cache:**
 
-- `GET /` reads ready HTML from memory, one copy per language, with `Cache-Control`
-  and an `ETag`. Nothing on the page may depend on the visitor.
+- `GET /` reads ready HTML from memory, one copy per language. Nothing on the page
+  may depend on the visitor.
+- **Browsers ask on every visit:** `Cache-Control: no-cache` with an `ETag`. An
+  unchanged page is answered with an empty `304`, and a save shows on the next
+  visit. With a long `max-age`, visitors would keep seeing the old page.
 - It is rendered at startup. If the database can't be read then, the built-in
   texts are shown and it tries again.
 - A save renders the new page first and then swaps it in, so it is live at once
@@ -187,6 +199,7 @@ a secure page). Button links may be `https://`, a path on this site or `#section
 so `javascript:` and `//other-site` are refused.
 
 **Tests first:** no repository call on a visit, a save shows on the next visit,
+`304` while nothing changed and a new `ETag` after a save,
 another server catches up, the fallback without a row, escaping, refused links.
 
 ### Phase 7: Mobile app (KMP, Amper)
