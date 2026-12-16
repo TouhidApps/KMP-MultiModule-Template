@@ -8,14 +8,18 @@
 //! - [`PushTemplateService`]: named messages to start pushes from (3.2).
 //! - [`PushSender`]: FCM (infrastructure), or the log in UAT.
 //!
+//! - [`InboxItem`]: the app's notification list and its read state (3.3).
+//!
 //! See `docs/features/push.md`.
 
+mod inbox;
 mod model;
 pub mod permissions;
 mod repository;
 mod service;
 mod template;
 
+pub use inbox::{INBOX_LIMIT, InboxItem, InboxReader, MAX_READ_PER_CALL, unread};
 pub use model::{
     Audience, AudienceUser, DeepLinkScreen, MAX_BODY_CHARS, MAX_EVENTS_PER_CALL, MAX_TEST_DEVICES,
     MAX_TEST_GROUP, MAX_TITLE_CHARS, OutgoingPush, PUSH_PLATFORMS, Push, PushAction, PushCounts,

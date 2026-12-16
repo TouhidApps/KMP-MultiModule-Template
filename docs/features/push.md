@@ -93,6 +93,49 @@ and a type; tap actions are added here.)
   (with the same checks as `pushes`), `use_count`, `last_used_at`,
   `revision`, `created_*`, `updated_*`.
 
+## Inbox
+
+Roadmap 3.3. The app's own notification list and its badge, so a push that
+was swiped away can still be read. Every call sends `X-Installation-Id` (the
+id from `POST /api/v1/devices`) and, when signed in, `Authorization: Bearer`.
+One of them is needed (`422` otherwise); an expired token is a `401`.
+Answers are `no-store`.
+
+| Call | `data` |
+|---|---|
+| `GET /api/v1/push/inbox?locale=bn` | `{"items": [...], "unread": 3}`: the latest 30, newest first |
+| `GET /api/v1/push/inbox/unread` | `{"unread": 3}`, for the badge |
+| `POST /api/v1/push/inbox/read` with `{"pushIds": ["..."]}` (at most 50) | `{"unread": 2}`; unknown ids are ignored |
+| `POST /api/v1/push/inbox/read-all` | `{"unread": 0}` |
+
+```json
+{"id": "0193...", "type": "deeplink", "title": "Eid offer", "body": "Half price today.",
+ "imageUrl": null, "target": "notice_details", "params": {"id": "42"}, "url": null,
+ "sentAt": "2026-12-16T08:40:00Z", "readAt": null}
+```
+
+- **Language:** `locale`, else `Accept-Language`; a missing translation
+  comes in the default language.
+- **Whose list:** pushes Firebase accepted for this install, plus the ones
+  sent to the user's other devices while they were signed in there.
+- **A push for one user shows to that user only**, never to someone who
+  signs in on the same phone later, and not while signed out. Other pushes
+  stay with the phone they were sent to, whoever uses it.
+- **Read state** is shared between the user's devices. A reported tap
+  (`opened`, `list_opened`) also marks the push read; marking it read does
+  **not** count as opened, so the open rate stays honest. Two people using
+  one phone share the read state of the pushes sent to that phone.
+- **The unread count** covers the 30 listed, so the badge never counts
+  something the list can't show. Read-all also covers older ones.
+- Test sends are not listed: they leave no recipient rows.
+- A push shows once its send was tried; failed devices don't list it.
+- Data: `push_recipients.user_id` (who was signed in when the recipients
+  were chosen) and `read_at` (migration 25). For pushes sent before the
+  migration, the device's user when the migration runs is used.
+
+**App side (not built yet):** show the list, the badge and "mark all read"
+in the notification screen; open items with the same parser as tray taps.
+
 ## Test devices
 
 A push can be tried on real phones before anyone else gets it, as in the
@@ -275,7 +318,7 @@ KMP side, not built yet (roadmap phase 7, `kmp-push-notifications`):
 `push_recipients`: one row per device a push went to: `push_id`,
 `device_id`, `platform`, `locale`, `token` (cleared once tried), `status`
 (`pending`, `sent`, `failed`), `error`, `tried_at`, `received_at`,
-`opened_at`. Unique per push and device; a partial index finds pending
+`opened_at`, `user_id`, `read_at`. Unique per push and device; a partial index finds pending
 rows. The stats are counted from these rows.
 
 ## Where things are
@@ -289,6 +332,7 @@ rows. The stats are counted from these rows.
 | FCM HTTP v1 sender, log/off sender | `crates/infrastructure/src/fcm.rs` |
 | Tables and permissions | `migrations/20260101000022_create_pushes.sql` |
 | Test devices | `migrations/20260101000023_add_test_devices.sql`, `crates/domain/src/devices/` |
+| Inbox | `crates/domain/src/push/inbox.rs`, `crates/web/src/app/api/v1/push/inbox.rs`, `migrations/20260101000025_add_push_inbox.sql` |
 | Templates | `crates/domain/src/push/template.rs`, `postgres/push_templates.rs`, `migrations/20260101000024_create_push_templates.sql`, `crates/web/src/app/admin/push/templates.rs` (+ `templates/new.rs`, `templates/template_id.rs`) |
 | Config | `FCM_CREDENTIALS_FILE` in `crates/core/src/config.rs`, `.env*.example` |
 | Admin | `crates/web/src/app/admin/push.rs`, `push/rows.rs`, `push/new.rs`, `push/push_id.rs` |
@@ -314,7 +358,11 @@ rows. The stats are counted from these rows.
   rights, bad event batches.
 - PostgreSQL: `pushes_choose_recipients_once_record_results_and_count_events`,
   `test_devices_are_test_builds_or_marked_and_keep_their_mark`,
-  `push_templates_keep_unique_names_revisions_and_use_counts`.
+  `push_templates_keep_unique_names_revisions_and_use_counts`,
+  `the_push_inbox_follows_the_user_and_remembers_reads`.
+- Inbox: `push/inbox.rs` unit tests (whose list, a phone that changes hands,
+  shared reads, reading is not opening) and
+  `crates/web/tests/push_inbox_test.rs`.
 - Templates: `push/template.rs` unit tests (names, revisions, use counts,
   push validation rules, rights) and `crates/web/tests/push_templates_test.rs`
   (form errors, taken names, use for a new push and its count, edit, save
@@ -325,4 +373,4 @@ rows. The stats are counted from these rows.
 - **Topics** (FCM topics, e.g. "offers") are not built: the audience
   filters cover the template's needs. Add them with the app's topic
   subscriptions when a project needs them.
-- The per-user notification inbox API (3.3).
+- The app's notification list and badge, on the inbox API (3.3).

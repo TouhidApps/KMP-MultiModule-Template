@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use super::inbox::{InboxItem, InboxReader};
 use super::model::{
     Audience, AudienceUser, OutgoingPush, Push, PushEvent, PushFilter, PushStatus, Recipient,
     SendResult, SenderMode, TestDeviceCounts,
@@ -66,6 +67,17 @@ pub trait PushRepository: Send + Sync {
     /// first one of each kind counts. `false` when the install was not sent
     /// this push.
     async fn record_event(&self, installation_id: Uuid, event: &PushEvent) -> AppResult<bool>;
+    /// Pushes FCM accepted for the reader's devices (see [`InboxReader`]),
+    /// one item per push, newest first.
+    async fn inbox(&self, reader: &InboxReader, limit: usize) -> AppResult<Vec<InboxItem>>;
+    /// Marks the reader's notifications read: these, or all with `None`.
+    /// Keeps earlier read times.
+    async fn mark_read(
+        &self,
+        reader: &InboxReader,
+        push_ids: Option<&[Uuid]>,
+        at: DateTime<Utc>,
+    ) -> AppResult<()>;
 }
 
 /// Delivers one message (FCM in production).

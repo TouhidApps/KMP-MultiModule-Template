@@ -1326,8 +1326,12 @@ struct FakeRecipient {
     platform: crate::app_status::Platform,
     locale: Option<String>,
     token: String,
+    /// Who was signed in when it was chosen.
+    user_id: Option<Uuid>,
     /// `None` until tried; then whether FCM took it.
     sent: Option<bool>,
+    tried_at: Option<DateTime<Utc>>,
+    read_at: Option<DateTime<Utc>>,
     received: bool,
     opened: bool,
 }
@@ -1507,7 +1511,10 @@ impl PushRepository for InMemoryPushRows {
                 platform: device.platform,
                 locale: device.locale.clone(),
                 token: device.push_token.clone().unwrap_or_default(),
+                user_id: device.user_id,
                 sent: None,
+                tried_at: None,
+                read_at: None,
                 received: false,
                 opened: false,
             })
@@ -1539,7 +1546,7 @@ impl PushRepository for InMemoryPushRows {
     async fn record_results(
         &self,
         results: &[(Recipient, SendResult)],
-        _now: DateTime<Utc>,
+        now: DateTime<Utc>,
     ) -> AppResult<()> {
         let mut recipients = self.pushes.recipients.lock().expect("lock");
         let mut devices = self.devices.rows.lock().expect("lock");
@@ -1549,6 +1556,7 @@ impl PushRepository for InMemoryPushRows {
                 .and_then(|id| recipients.iter_mut().find(|r| r.id == id))
             {
                 row.sent = Some(*result == SendResult::Sent);
+                row.tried_at = Some(now);
             }
             if *result == SendResult::InvalidToken
                 && let Some(device) = devices.iter_mut().find(|d| {
@@ -1633,10 +1641,67 @@ impl PushRepository for InMemoryPushRows {
         };
         match event.kind {
             PushEventKind::Received => row.received = true,
-            PushEventKind::Opened | PushEventKind::ListOpened => row.opened = true,
+            PushEventKind::Opened | PushEventKind::ListOpened => {
+                row.opened = true;
+                row.read_at = row.read_at.or(Some(event.at));
+            }
         }
         Ok(true)
     }
+
+    async fn inbox(
+        &self,
+        reader: &crate::push::InboxReader,
+        limit: usize,
+    ) -> AppResult<Vec<crate::push::InboxItem>> {
+        let pushes = self.pushes.rows.lock().expect("lock").clone();
+        let recipients = self.pushes.recipients.lock().expect("lock");
+        let mut items: Vec<_> = pushes
+            .into_iter()
+            .filter_map(|push| {
+                let rows: Vec<_> = recipients
+                    .iter()
+                    .filter(|row| in_inbox(reader, &push, row))
+                    .collect();
+                Some(crate::push::InboxItem {
+                    push_id: push.id,
+                    sent_at: rows.iter().filter_map(|row| row.tried_at).min()?,
+                    read_at: rows.iter().filter_map(|row| row.read_at).min(),
+                    title: push.title,
+                    body: push.body,
+                    image_url: push.image_url,
+                    action: push.action,
+                })
+            })
+            .collect();
+        items.sort_by_key(|item| std::cmp::Reverse((item.sent_at, item.push_id)));
+        items.truncate(limit);
+        Ok(items)
+    }
+
+    async fn mark_read(
+        &self,
+        reader: &crate::push::InboxReader,
+        push_ids: Option<&[Uuid]>,
+        at: DateTime<Utc>,
+    ) -> AppResult<()> {
+        let pushes = self.pushes.rows.lock().expect("lock").clone();
+        let mut recipients = self.pushes.recipients.lock().expect("lock");
+        for row in recipients.iter_mut() {
+            let mine = pushes.iter().any(|push| in_inbox(reader, push, row));
+            if mine && push_ids.is_none_or(|ids| ids.contains(&row.push_id)) {
+                row.read_at = row.read_at.or(Some(at));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The rule of [`crate::push::InboxReader`], as the SQL has it.
+fn in_inbox(reader: &crate::push::InboxReader, push: &Push, row: &FakeRecipient) -> bool {
+    let theirs = reader.user_id.is_some() && row.user_id == reader.user_id;
+    let here = reader.installation_id == Some(row.installation_id) && push.audience.user.is_none();
+    row.push_id == push.id && row.sent == Some(true) && (theirs || here)
 }
 
 /// Records every message; tokens can be set to fail.

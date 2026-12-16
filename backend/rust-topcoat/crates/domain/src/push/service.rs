@@ -45,7 +45,7 @@ const NOT_SET_UP: &str =
     "Push is not set up on this server (FCM_CREDENTIALS_FILE), so nothing can be sent.";
 
 pub struct PushService {
-    repository: Arc<dyn PushRepository>,
+    pub(super) repository: Arc<dyn PushRepository>,
     sender: Arc<dyn PushSender>,
     jobs: Arc<JobsService>,
     audit: Arc<AuditService>,

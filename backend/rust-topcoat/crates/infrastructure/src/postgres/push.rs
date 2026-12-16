@@ -8,9 +8,9 @@ use app_core::{
 use app_domain::{
     app_status::Platform,
     push::{
-        Audience, AudienceUser, DeepLinkScreen, PUSH_PLATFORMS, Push, PushAction, PushCounts,
-        PushEvent, PushEventKind, PushFilter, PushRepository, PushStats, PushStatus, Recipient,
-        SendResult, TestDeviceCounts,
+        Audience, AudienceUser, DeepLinkScreen, InboxItem, InboxReader, PUSH_PLATFORMS, Push,
+        PushAction, PushCounts, PushEvent, PushEventKind, PushFilter, PushRepository, PushStats,
+        PushStatus, Recipient, SendResult, TestDeviceCounts,
     },
 };
 use async_trait::async_trait;
@@ -52,6 +52,54 @@ macro_rules! audience_matches {
          AND (NOT $3 OR d.user_id IS NOT NULL)
          AND (NOT $4 OR d.user_id = $5)"
     };
+}
+
+/// Ids of the recipient rows in a reader's list (the rule is on
+/// [`InboxReader`]), with `$1` the user and `$2` the installation id.
+macro_rules! inbox_rows {
+    () => {
+        "SELECT id FROM push_recipients WHERE user_id = $1 AND status = 'sent'
+         UNION
+         SELECT i.id FROM push_recipients i
+         JOIN app_devices d ON d.id = i.device_id
+         JOIN pushes ip ON ip.id = i.push_id
+         WHERE d.installation_id = $2 AND i.status = 'sent' AND ip.user_email IS NULL"
+    };
+}
+
+#[derive(FromRow)]
+struct InboxRow {
+    id: Uuid,
+    title: Json<Localized>,
+    body: Json<Localized>,
+    image_url: Option<String>,
+    action: String,
+    target: Option<String>,
+    target_param: Option<String>,
+    url: Option<String>,
+    sent_at: DateTime<Utc>,
+    read_at: Option<DateTime<Utc>>,
+}
+
+impl InboxRow {
+    fn into_item(self) -> AppResult<InboxItem> {
+        let id = self.id;
+        Ok(InboxItem {
+            push_id: id,
+            title: self.title.0,
+            body: self.body.0,
+            image_url: self.image_url,
+            action: read_action(
+                &self.action,
+                self.target.as_deref(),
+                self.target_param,
+                self.url,
+            )
+            .map_err(|what| AppError::internal(format!("push {id}: bad {what}")))?,
+            sent_at: self.sent_at,
+            read_at: self.read_at,
+        })
+    }
 }
 
 #[derive(FromRow)]
@@ -422,8 +470,8 @@ impl PushRepository for PgPushRepository {
                  WHERE id = $6 AND recipients_chosen_at IS NULL
                  RETURNING id
              )
-             INSERT INTO push_recipients (id, push_id, device_id, platform, locale, token)
-             SELECT gen_random_uuid(), claimed.id, d.id, d.platform, d.locale, d.push_token
+             INSERT INTO push_recipients (id, push_id, device_id, user_id, platform, locale, token)
+             SELECT gen_random_uuid(), claimed.id, d.id, d.user_id, d.platform, d.locale, d.push_token
              FROM claimed, app_devices d
              WHERE ",
             audience_matches!(),
@@ -588,7 +636,8 @@ impl PushRepository for PgPushRepository {
         let result = sqlx::query(
             "UPDATE push_recipients r SET
                  received_at = CASE WHEN $3 = 'received' THEN coalesce(r.received_at, $4) ELSE r.received_at END,
-                 opened_at = CASE WHEN $3 = 'opened' THEN coalesce(r.opened_at, $4) ELSE r.opened_at END
+                 opened_at = CASE WHEN $3 = 'opened' THEN coalesce(r.opened_at, $4) ELSE r.opened_at END,
+                 read_at = CASE WHEN $3 = 'opened' THEN coalesce(r.read_at, $4) ELSE r.read_at END
              FROM app_devices d
              WHERE r.device_id = d.id AND d.installation_id = $1 AND r.push_id = $2
                AND r.status = 'sent'",
@@ -601,5 +650,52 @@ impl PushRepository for PgPushRepository {
         .await
         .map_err(db_error)?;
         Ok(result.rows_affected() > 0)
+    }
+
+    async fn inbox(&self, reader: &InboxReader, limit: usize) -> AppResult<Vec<InboxItem>> {
+        let rows: Vec<InboxRow> = sqlx::query_as(concat!(
+            "SELECT p.id, p.title, p.body, p.image_url, p.action, p.target, p.target_param, p.url,
+                    mine.sent_at, mine.read_at
+             FROM (SELECT r.push_id, min(r.tried_at) AS sent_at, min(r.read_at) AS read_at
+                   FROM push_recipients r
+                   WHERE r.id IN (",
+            inbox_rows!(),
+            ")
+                   GROUP BY r.push_id
+                   ORDER BY sent_at DESC, r.push_id DESC
+                   LIMIT $3) mine
+             JOIN pushes p ON p.id = mine.push_id
+             ORDER BY mine.sent_at DESC, p.id DESC"
+        ))
+        .bind(reader.user_id)
+        .bind(reader.installation_id)
+        .bind(i64::try_from(limit).unwrap_or(i64::MAX))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.into_iter().map(InboxRow::into_item).collect()
+    }
+
+    async fn mark_read(
+        &self,
+        reader: &InboxReader,
+        push_ids: Option<&[Uuid]>,
+        at: DateTime<Utc>,
+    ) -> AppResult<()> {
+        sqlx::query(concat!(
+            "UPDATE push_recipients SET read_at = $3
+             WHERE read_at IS NULL AND ($4::uuid[] IS NULL OR push_id = ANY($4))
+               AND id IN (",
+            inbox_rows!(),
+            ")"
+        ))
+        .bind(reader.user_id)
+        .bind(reader.installation_id)
+        .bind(at)
+        .bind(push_ids)
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
     }
 }

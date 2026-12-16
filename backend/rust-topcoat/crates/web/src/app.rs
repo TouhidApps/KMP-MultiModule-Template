@@ -10,6 +10,7 @@
 //! ├── api/v1/banners.rs      GET  /api/v1/banners         live banners for the app
 //! │   └── banner_id.rs        POST /api/v1/banners/{banner_id}/clicks
 //! ├── api/v1/push/events.rs  POST /api/v1/push/events     pushes received and opened
+//! ├── api/v1/push/inbox.rs   GET  /api/v1/push/inbox, ./unread, POST ./read, ./read-all
 //! ├── auth/login.rs           GET  /auth/login, POST /auth/login     password sign-in
 //! ├── auth/email_code.rs      GET  /auth/email-code, POST ./send, ./verify   code by email
 //! ├── auth/forgot_password.rs GET  /auth/forgot-password, POST       emails a reset link

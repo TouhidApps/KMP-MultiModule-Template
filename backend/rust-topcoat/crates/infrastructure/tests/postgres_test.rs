@@ -2067,3 +2067,133 @@ async fn push_templates_keep_unique_names_revisions_and_use_counts(pool: PgPool)
     assert_eq!(got.title.exact("bn"), Some("ঈদ অফার"));
     assert!(deleted);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn the_push_inbox_follows_the_user_and_remembers_reads(pool: PgPool) {
+    use app_core::locale::Localized;
+    use app_domain::{
+        app_status::Platform,
+        devices::{DeviceCheckIn, DeviceRepository},
+        push::{
+            Audience, AudienceUser, InboxReader, Push, PushAction, PushRepository, PushStats,
+            PushStatus, SendResult, unread,
+        },
+        users::{AppUser, account::AccountRepository},
+    };
+    use app_infrastructure::postgres::{PgAccountRepository, PgDeviceRepository, PgPushRepository};
+
+    let pushes = PgPushRepository::new(pool.clone());
+    let devices = PgDeviceRepository::new(pool.clone());
+    let accounts = PgAccountRepository::new(pool);
+    let user = |email: &str| AppUser {
+        id: Uuid::now_v7(),
+        email: email.into(),
+        name: None,
+        status: UserStatus::Active,
+        created_at: now(),
+        last_sign_in_at: None,
+    };
+    let (ada, bob) = (user("ada@example.com"), user("bob@example.com"));
+    accounts.create(&ada, None).await.unwrap();
+    accounts.create(&bob, None).await.unwrap();
+    let check_in = |installation_id: Uuid| DeviceCheckIn {
+        installation_id,
+        platform: Platform::Android,
+        app_version: "1.0.0".into(),
+        build: 1,
+        os_version: None,
+        model: None,
+        locale: None,
+        push_token: Some(format!("token-{installation_id}")),
+        test_build: false,
+    };
+    let (phone, tablet) = (Uuid::now_v7(), Uuid::now_v7());
+    for installation in [phone, tablet] {
+        devices
+            .check_in(&check_in(installation), Some(ada.id), now())
+            .await
+            .unwrap();
+    }
+    let push = |audience| Push {
+        id: Uuid::now_v7(),
+        title: Localized::new().with("en", "Hello"),
+        body: Localized::new().with("en", "Text"),
+        image_url: None,
+        action: PushAction::Inbox,
+        audience,
+        status: PushStatus::Sending,
+        scheduled_at: None,
+        sent_at: None,
+        finished_at: None,
+        last_error: None,
+        stats: PushStats::default(),
+        revision: 1,
+        created_at: now(),
+        created_by: None,
+        updated_at: now(),
+        updated_by: None,
+    };
+    let everyone = push(Audience::default());
+    let personal = push(Audience {
+        user: Some(AudienceUser {
+            id: ada.id,
+            email: ada.email.clone(),
+        }),
+        ..Audience::default()
+    });
+    for (push, minutes) in [(&everyone, 0), (&personal, 1)] {
+        let at = now() + Duration::minutes(minutes);
+        pushes.insert(push).await.unwrap();
+        assert_eq!(pushes.choose_recipients(push, at).await.unwrap(), 2);
+        let results: Vec<_> = pushes
+            .pending_recipients(push.id, 10)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|recipient| (recipient, SendResult::Sent))
+            .collect();
+        pushes.record_results(&results, at).await.unwrap();
+    }
+    devices
+        .check_in(&check_in(phone), Some(bob.id), now())
+        .await
+        .unwrap();
+
+    let adas = InboxReader {
+        installation_id: Some(tablet),
+        user_id: Some(ada.id),
+    };
+    let bobs = InboxReader {
+        installation_id: Some(phone),
+        user_id: Some(bob.id),
+    };
+    let ada_list = pushes.inbox(&adas, 30).await.unwrap();
+    let newest = pushes.inbox(&adas, 1).await.unwrap();
+    let bob_list = pushes.inbox(&bobs, 30).await.unwrap();
+    pushes
+        .mark_read(&bobs, Some(&[personal.id]), now())
+        .await
+        .unwrap();
+    let untouched = unread(&pushes.inbox(&adas, 30).await.unwrap());
+    pushes
+        .mark_read(&adas, Some(&[personal.id]), now())
+        .await
+        .unwrap();
+    let after_one = pushes.inbox(&adas, 30).await.unwrap();
+    pushes.mark_read(&adas, None, now()).await.unwrap();
+    let after_all = unread(&pushes.inbox(&adas, 30).await.unwrap());
+    let stats = pushes.get(personal.id).await.unwrap().unwrap().stats;
+
+    let ids = |items: &[app_domain::push::InboxItem]| -> Vec<Uuid> {
+        items.iter().map(|item| item.push_id).collect()
+    };
+    assert_eq!(ids(&ada_list), [personal.id, everyone.id]);
+    assert_eq!(ids(&newest), [personal.id]);
+    assert_eq!(ids(&bob_list), [everyone.id], "not Ada's own message");
+    assert_eq!(untouched, 2, "Bob can't read Ada's message for her");
+    assert_eq!(unread(&after_one), 1);
+    assert!(after_one[0].read_at.is_some());
+    assert_eq!(after_all, 0);
+    assert_eq!(stats.total.opened, 0, "reading is not a tap");
+}
