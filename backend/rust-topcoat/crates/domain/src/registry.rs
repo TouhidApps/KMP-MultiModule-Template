@@ -22,7 +22,7 @@ use crate::{
     server_errors,
     settings::{self, SettingDef, SettingsCatalog, SettingsGroup},
     shared::PermissionGroup,
-    users, web_analytics,
+    system_health, users, web_analytics,
 };
 
 /// One feature, as the rest of the system sees it.
@@ -67,6 +67,7 @@ pub fn modules() -> Vec<Module> {
         server_errors::MODULE,
         outgoing_calls::MODULE,
         rate_limits::MODULE,
+        system_health::MODULE,
         app_status::MODULE,
         features::MODULE,
         audit::MODULE,

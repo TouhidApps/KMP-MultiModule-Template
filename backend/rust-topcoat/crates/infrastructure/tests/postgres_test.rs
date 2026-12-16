@@ -3045,3 +3045,55 @@ async fn api_callers_are_counted_listed_and_forgotten(pool: PgPool) {
     let left = repository.blocked(None, &two).await.unwrap().items;
     assert_eq!((left.len(), left[0].times), (1, 1));
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn the_database_and_the_job_queue_are_measured(pool: PgPool) {
+    use app_domain::system_health::SystemHealthRepository;
+    use app_infrastructure::postgres::PgSystemHealthRepository;
+    use chrono::{Duration, Utc};
+
+    let now = Utc::now();
+    let at = |minutes| now + Duration::minutes(minutes);
+    for (status, run_at, finished_at) in [
+        ("queued", at(-9), None),
+        ("queued", at(-2), None),
+        ("queued", at(30), None),
+        ("running", at(-1), None),
+        ("dead", at(-60), Some(at(-60))),
+        ("dead", at(-3_000), Some(at(-3_000))),
+        ("succeeded", at(-60), Some(at(-60))),
+    ] {
+        sqlx::query(
+            "INSERT INTO jobs (id, kind, status, max_attempts, run_at, created_at, finished_at) \
+             VALUES ($1, 'push.send', $2, 3, $3, $3, $4)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(status)
+        .bind(run_at)
+        .bind(finished_at)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let repository = PgSystemHealthRepository::new(pool);
+
+    let queue = repository.queue(now).await.unwrap();
+    let counts = (queue.due, queue.later, queue.running, queue.failed_today);
+    assert_eq!(counts, (2, 1, 1, 1));
+    let oldest = queue.oldest_due_at.unwrap();
+    assert!((oldest - at(-9)).num_seconds().abs() < 1);
+
+    let database = repository.database().await.unwrap();
+    assert!(database.size_bytes > 0 && database.migration >= 20_260_101_000_036);
+    assert!(
+        database
+            .version
+            .starts_with(|first: char| first.is_ascii_digit())
+    );
+    assert!(database.pool.max > 0 && database.pool.open <= database.pool.max);
+    assert!(database.connections > 0 && database.max_connections > database.connections);
+    let sizes: Vec<_> = database.tables.iter().map(|table| table.bytes).collect();
+    assert!(sizes.is_sorted_by(|a, b| a >= b));
+    assert!(database.tables.iter().any(|table| table.name == "jobs"));
+}

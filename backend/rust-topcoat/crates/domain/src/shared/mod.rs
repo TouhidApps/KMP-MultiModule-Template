@@ -11,6 +11,7 @@ mod period;
 mod redact;
 mod schedule;
 mod secrets;
+mod service_check;
 
 pub use actor::{Actor, Permission, PermissionGroup, PermissionInfo, PermissionSet};
 pub use csv::{CsvRecord, parse_csv};
@@ -26,3 +27,4 @@ pub use schedule::{
     normalize_platforms, platform_names, shows_on,
 };
 pub use secrets::{SecretGenerator, hashes_match, sha256};
+pub use service_check::{ServiceCheck, ServiceState};

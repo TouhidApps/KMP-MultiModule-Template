@@ -10,7 +10,7 @@ use app_core::{
 };
 use app_domain::{
     outgoing_calls::{CallRecorder, Operation},
-    shared::{Mailer, OutgoingEmail},
+    shared::{Mailer, OutgoingEmail, ServiceCheck, ServiceState},
 };
 use async_trait::async_trait;
 use lettre::{
@@ -79,6 +79,18 @@ impl SmtpMailer {
 }
 
 #[async_trait]
+impl ServiceCheck for SmtpMailer {
+    /// Connects, signs in and says "nothing to do" (`NOOP`).
+    async fn check(&self) -> ServiceState {
+        match self.transport.test_connection().await {
+            Ok(true) => ServiceState::Working("The email server accepts the sign-in.".to_owned()),
+            Ok(false) => ServiceState::Failed("The email server closed the connection.".to_owned()),
+            Err(error) => ServiceState::Failed(with_causes(&error)),
+        }
+    }
+}
+
+#[async_trait]
 impl Mailer for SmtpMailer {
     async fn send(&self, email: OutgoingEmail) -> AppResult<()> {
         let message = self.message(&email)?;
@@ -111,6 +123,13 @@ impl Mailer for SmtpMailer {
 /// configuration refuses to start PROD without `SMTP_URL`.
 #[derive(Debug, Default)]
 pub struct LogMailer;
+
+#[async_trait]
+impl ServiceCheck for LogMailer {
+    async fn check(&self) -> ServiceState {
+        ServiceState::Off("SMTP_URL is not set: emails are written to the log.".to_owned())
+    }
+}
 
 #[async_trait]
 impl Mailer for LogMailer {
@@ -177,6 +196,22 @@ mod tests {
         let error = noted[0].error.as_deref().unwrap();
         assert!(error.to_lowercase().contains("refused"), "{error}");
         assert!(!error.contains("123456"));
+    }
+
+    #[tokio::test]
+    async fn the_check_tries_the_server_without_sending() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .unwrap()
+            .port();
+        let url = format!("smtp://user:secret@127.0.0.1:{port}");
+        let mailer = SmtpMailer::new(&url, "no-reply@example.com", Arc::default()).unwrap();
+        let ServiceState::Failed(reason) = mailer.check().await else {
+            panic!("nothing listens there");
+        };
+        assert!(reason.to_lowercase().contains("refused"), "{reason}");
+        assert!(!reason.contains("secret"));
+        assert!(matches!(LogMailer.check().await, ServiceState::Off(_)));
     }
 
     #[tokio::test]

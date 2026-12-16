@@ -79,7 +79,13 @@ use crate::{
         ServerErrorRepository, ServerErrorSample, ServerErrorTotals, ServerErrorsService,
     },
     settings::{SettingsRepository, SettingsService, StoredSettings},
-    shared::{Email, Mailer, OutgoingEmail, PermissionSet, SecretGenerator},
+    shared::{
+        Email, Mailer, OutgoingEmail, PermissionSet, SecretGenerator, ServiceCheck, ServiceState,
+    },
+    system_health::{
+        CheckedService, CheckedServices, DatabaseHealth, PoolHealth, QueueHealth, ServerInfo,
+        ServiceChecks, SystemHealthRepository, SystemHealthService, TableSize,
+    },
     users::{
         AppUser, UserFilter, UserRepository, UserStats, UserStatus, UsersService,
         account::{
@@ -127,6 +133,7 @@ pub struct InMemory {
     pub calls: Arc<CallRecorder>,
     pub outgoing_calls: Arc<InMemoryOutgoingCalls>,
     pub rate_limits: Arc<InMemoryRateLimits>,
+    pub system: Arc<InMemorySystem>,
     pub media_usage: Arc<InMemoryMediaUsage>,
     pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
@@ -209,6 +216,7 @@ impl InMemory {
             calls: Arc::default(),
             outgoing_calls: Arc::default(),
             rate_limits: Arc::default(),
+            system: Arc::default(),
             media_usage: Arc::default(),
             legal: Arc::default(),
             shared_features: OnceLock::new(),
@@ -447,6 +455,21 @@ impl InMemory {
             self.feedback.clone(),
             Arc::new(self.files_service()),
             Arc::new(self.audit_service()),
+            self.clock(),
+        )
+    }
+
+    #[must_use]
+    pub fn system_health_service(&self) -> SystemHealthService {
+        let server = ServerInfo {
+            version: env!("CARGO_PKG_VERSION"),
+            commit: Some("2ed2b12"),
+            started_at: self.clock.now(),
+        };
+        SystemHealthService::new(
+            server,
+            self.system.clone(),
+            self.system.clone(),
             self.clock(),
         )
     }
@@ -1147,6 +1170,13 @@ impl RecordingMailer {
             let (_, rest) = email.body.split_once("reset-password?token=")?;
             Some(rest.split_whitespace().next()?.to_owned())
         })
+    }
+}
+
+#[async_trait]
+impl ServiceCheck for RecordingMailer {
+    async fn check(&self) -> ServiceState {
+        ServiceState::Off("Emails are recorded.".to_owned())
     }
 }
 
@@ -1901,6 +1931,13 @@ impl InMemoryPushSender {
 
     pub fn set_down(&self, reason: Option<&str>) {
         *self.down.lock().expect("lock") = reason.map(str::to_owned);
+    }
+}
+
+#[async_trait]
+impl ServiceCheck for InMemoryPushSender {
+    async fn check(&self) -> ServiceState {
+        ServiceState::Off("Pushes are recorded.".to_owned())
     }
 }
 
@@ -4657,5 +4694,87 @@ impl RateLimitRepository for InMemoryRateLimits {
         rows.callers.retain(|(hour, _), _| *hour >= cutoff);
         rows.blocked.retain(|(hour, _, _), _| *hour >= cutoff);
         Ok((before - count(&rows)) as u64)
+    }
+}
+
+/// A healthy server with made-up numbers.
+pub struct InMemorySystem {
+    health: Mutex<(DatabaseHealth, QueueHealth)>,
+    services: Mutex<Vec<CheckedService>>,
+}
+
+impl Default for InMemorySystem {
+    fn default() -> Self {
+        let table = |name: &str, rows, bytes| TableSize {
+            name: name.to_owned(),
+            rows,
+            bytes,
+        };
+        let database = DatabaseHealth {
+            version: "17.2".to_owned(),
+            migration: 20_260_101_000_036,
+            size_bytes: 48_600_000,
+            answer_ms: 1,
+            pool: PoolHealth {
+                in_use: 2,
+                open: 5,
+                max: 10,
+            },
+            connections: 12,
+            max_connections: 100,
+            tables: vec![
+                table("audit_logs", 51_200, 21_400_000),
+                table("app_users", 12_480, 9_800_000),
+                table("jobs", 4_100, 2_300_000),
+            ],
+        };
+        let service = |name, text: &str| CheckedService {
+            name,
+            state: ServiceState::Working(text.to_owned()),
+            took_ms: 120,
+        };
+        Self {
+            health: Mutex::new((database, QueueHealth::default())),
+            services: Mutex::new(vec![
+                service("Email", "smtp.example.com accepts the sign-in."),
+                service("Firebase", "Signs in to the project kmp-uat."),
+                service("File storage", "The folder on this server can be used."),
+            ]),
+        }
+    }
+}
+
+impl InMemorySystem {
+    pub fn change(&self, change: impl FnOnce(&mut DatabaseHealth, &mut QueueHealth)) {
+        let mut health = self.health.lock().expect("lock");
+        let (database, queue) = &mut *health;
+        change(database, queue);
+    }
+
+    pub fn set_service(&self, name: &str, state: ServiceState) {
+        let mut services = self.services.lock().expect("lock");
+        let service = services.iter_mut().find(|service| service.name == name);
+        service.expect("a known service").state = state;
+    }
+}
+
+#[async_trait]
+impl SystemHealthRepository for InMemorySystem {
+    async fn database(&self) -> AppResult<DatabaseHealth> {
+        Ok(self.health.lock().expect("lock").0.clone())
+    }
+
+    async fn queue(&self, _now: DateTime<Utc>) -> AppResult<QueueHealth> {
+        Ok(self.health.lock().expect("lock").1)
+    }
+}
+
+#[async_trait]
+impl ServiceChecks for InMemorySystem {
+    async fn results(&self) -> CheckedServices {
+        CheckedServices {
+            checked_at: DateTime::UNIX_EPOCH,
+            services: self.services.lock().expect("lock").clone(),
+        }
     }
 }

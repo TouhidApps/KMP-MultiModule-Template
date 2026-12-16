@@ -10,6 +10,7 @@ use app_core::{
 use app_domain::{
     files::FileStorage,
     outgoing_calls::{CallRecorder, Operation},
+    shared::{ServiceCheck, ServiceState},
 };
 use async_trait::async_trait;
 use object_store::{
@@ -87,6 +88,38 @@ impl ObjectFileStorage {
     }
 }
 
+/// The folder of the small files the check writes. Not under `public/`.
+const CHECK_FOLDER: &str = "health-check";
+
+#[async_trait]
+impl ServiceCheck for ObjectFileStorage {
+    /// Writes, reads and deletes a small file: only that finds a full disk or
+    /// a key that may read but not write.
+    async fn check(&self) -> ServiceState {
+        let key = format!("{CHECK_FOLDER}/{}", uuid::Uuid::now_v7());
+        let content = b"ok".to_vec();
+        let tried = async {
+            self.put(&key, content.clone(), "text/plain").await?;
+            let read = self.get(&key).await?;
+            self.delete(&key).await?;
+            AppResult::Ok(read)
+        };
+        let place = if self.calls.is_some() {
+            "The S3 bucket"
+        } else {
+            "The folder on this server"
+        };
+        match tried.await {
+            Ok(Some(read)) if read == content => {
+                ServiceState::Working(format!("{place} stores, reads and deletes files."))
+            }
+            Ok(_) => ServiceState::Failed(format!("{place} did not return a file just stored.")),
+            Err(AppError::Internal(reason)) => ServiceState::Failed(reason),
+            Err(error) => ServiceState::Failed(error.to_string()),
+        }
+    }
+}
+
 fn internal(error: impl std::fmt::Display) -> AppError {
     AppError::Internal(format!("file storage: {error}"))
 }
@@ -150,6 +183,9 @@ mod tests {
 
         round_trip(&storage).await;
         assert!(dir.is_dir(), "the folder is created");
+        assert!(matches!(storage.check().await, ServiceState::Working(_)));
+        let left = std::fs::read_dir(dir.join(CHECK_FOLDER)).map_or(0, Iterator::count);
+        assert_eq!(left, 0, "the check cleans up");
         assert!(calls.take().is_empty(), "a folder is not another service");
     }
 
@@ -187,5 +223,6 @@ mod tests {
                 (Operation::FileDelete, 2, 0)
             ]
         );
+        assert!(matches!(storage.check().await, ServiceState::Working(_)));
     }
 }

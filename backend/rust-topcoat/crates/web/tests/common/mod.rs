@@ -119,6 +119,7 @@ impl TestApp {
             server_errors: Arc::new(fakes.server_errors_service(settings.clone())),
             outgoing_calls: Arc::new(fakes.outgoing_calls_service(settings.clone())),
             rate_limits: rate_limits.clone(),
+            system_health: Arc::new(fakes.system_health_service()),
             features: fakes.shared_feature_service(),
             pages: Arc::new(fakes.pages_service()),
             legal: Arc::new(fakes.legal_service()),

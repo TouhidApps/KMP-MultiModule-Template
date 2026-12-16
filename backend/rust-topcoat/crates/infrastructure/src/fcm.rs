@@ -27,6 +27,7 @@ use app_domain::{
     app_status::Platform,
     outgoing_calls::{CallRecorder, Operation},
     push::{OutgoingPush, PushSender, SendResult, SenderMode},
+    shared::{ServiceCheck, ServiceState},
 };
 use async_trait::async_trait;
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
@@ -221,6 +222,20 @@ impl FcmSender {
 }
 
 #[async_trait]
+impl ServiceCheck for FcmSender {
+    /// A new sign-in, not the cached one: it shows that the key still works.
+    async fn check(&self) -> ServiceState {
+        match self.access_token(true).await {
+            Ok(_) => ServiceState::Working(format!(
+                "Google accepts the key of the project {}.",
+                self.project_id
+            )),
+            Err(reason) => ServiceState::Failed(reason),
+        }
+    }
+}
+
+#[async_trait]
 impl PushSender for FcmSender {
     fn mode(&self) -> SenderMode {
         SenderMode::Live {
@@ -358,6 +373,18 @@ impl LogPushSender {
         Self {
             mode: SenderMode::Off,
         }
+    }
+}
+
+#[async_trait]
+impl ServiceCheck for LogPushSender {
+    async fn check(&self) -> ServiceState {
+        let instead = if self.mode == SenderMode::Off {
+            "pushes can't be sent"
+        } else {
+            "pushes are written to the log"
+        };
+        ServiceState::Off(format!("FCM_CREDENTIALS_FILE is not set: {instead}."))
     }
 }
 
@@ -584,6 +611,26 @@ mod tests {
         ));
         let sent: Value = serde_json::from_str(&seen[1].1).unwrap();
         assert_eq!(sent["message"]["token"], "device-token");
+    }
+
+    #[tokio::test]
+    async fn the_check_signs_in_again_and_sends_nothing() {
+        let token = json!({"access_token": "ya29.test", "expires_in": 3600}).to_string();
+        let (google, seen) = fake_google(vec![
+            ("/token", 200, token),
+            ("/token", 400, r#"{"error":"invalid_grant"}"#.into()),
+        ])
+        .await;
+        let key = account(&format!("{google}/token"));
+        let sender = FcmSender::from_json(&key, &google, Arc::default()).unwrap();
+
+        let working = sender.check().await;
+        let refused = sender.check().await;
+        assert!(matches!(working, ServiceState::Working(m) if m.contains("kmp-uat")));
+        assert!(matches!(refused, ServiceState::Failed(m) if m.contains("refused")));
+        assert_eq!(seen.lock().unwrap().len(), 2);
+        let off = LogPushSender::off().check().await;
+        assert!(matches!(off, ServiceState::Off(_)));
     }
 
     #[tokio::test]

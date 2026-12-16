@@ -29,6 +29,7 @@ pub mod rate_limits;
 pub mod roles;
 pub mod server_errors;
 pub mod settings;
+pub mod system_health;
 pub mod users;
 pub mod web_analytics;
 

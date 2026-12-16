@@ -82,7 +82,7 @@ pub trait PushRepository: Send + Sync {
 
 /// Delivers one message (FCM in production).
 #[async_trait]
-pub trait PushSender: Send + Sync {
+pub trait PushSender: crate::shared::ServiceCheck {
     fn mode(&self) -> SenderMode;
     async fn send(&self, message: &OutgoingPush) -> SendResult;
 }

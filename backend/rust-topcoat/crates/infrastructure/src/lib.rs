@@ -17,5 +17,6 @@ pub mod outgoing;
 pub mod password;
 pub mod postgres;
 pub mod secrets;
+pub mod service_checks;
 pub mod storage;
 pub mod telemetry;

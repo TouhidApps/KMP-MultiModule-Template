@@ -37,6 +37,7 @@ pub mod registry;
 pub mod server_errors;
 pub mod settings;
 pub mod shared;
+pub mod system_health;
 pub mod users;
 pub mod web_analytics;
 

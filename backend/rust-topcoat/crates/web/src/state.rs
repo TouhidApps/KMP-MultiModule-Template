@@ -34,11 +34,12 @@ use app_domain::{
     notices::NoticesService,
     outgoing_calls::{CallRecorder, OutgoingCallsService},
     pages::PagesService,
-    push::{PushService, PushTemplateService},
+    push::{PushSender, PushService, PushTemplateService},
     rate_limits::RateLimitsService,
     registry::{feature_catalog, job_catalog, permission_catalog, settings_catalog},
     server_errors::ServerErrorsService,
     settings::SettingsService,
+    system_health::{ServerInfo, SystemHealthService},
     users::{
         UsersService,
         account::{AccountDeps, AccountService},
@@ -60,10 +61,11 @@ use app_infrastructure::{
         PgNoticeRepository, PgOneTimeTokenRepository, PgOutgoingCallRepository, PgPageRepository,
         PgPushRepository, PgPushTemplateRepository, PgRateLimitRepository, PgRoleRepository,
         PgServerErrorRepository, PgSessionRepository, PgSettingsRepository,
-        PgSignInHistoryRepository, PgTwoFactorRepository, PgUsedCaptchas, PgUserRepository,
-        PgWebAnalyticsRepository,
+        PgSignInHistoryRepository, PgSystemHealthRepository, PgTwoFactorRepository, PgUsedCaptchas,
+        PgUserRepository, PgWebAnalyticsRepository,
     },
     secrets::OsSecrets,
+    service_checks::{LiveServiceChecks, NamedCheck},
     storage::ObjectFileStorage,
 };
 use async_trait::async_trait;
@@ -120,6 +122,7 @@ pub struct AppState {
     pub server_errors: Arc<ServerErrorsService>,
     pub outgoing_calls: Arc<OutgoingCallsService>,
     pub rate_limits: Arc<RateLimitsService>,
+    pub system_health: Arc<SystemHealthService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -151,6 +154,7 @@ pub struct Features {
     pub server_errors: Arc<ServerErrorsService>,
     pub outgoing_calls: Arc<OutgoingCallsService>,
     pub rate_limits: Arc<RateLimitsService>,
+    pub system_health: Arc<SystemHealthService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
@@ -267,6 +271,7 @@ impl AppState {
             server_errors: features.server_errors,
             outgoing_calls: features.outgoing_calls,
             rate_limits: features.rate_limits,
+            system_health: features.system_health,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -282,9 +287,20 @@ impl AppState {
             Arc::new(PgAuditRepository::new(pool.clone())),
             clock.clone(),
         ));
+        let mailer = mail::mailer(&config.mail, config.env, &calls)?;
+        let push_sender = fcm::sender(config.env, config.fcm_credentials_file.as_deref(), &calls)?;
+        let storage = Arc::new(ObjectFileStorage::from_config(
+            &config.files.storage,
+            &calls,
+        )?);
+        let checks: Vec<NamedCheck> = vec![
+            ("Email", mailer.clone()),
+            ("Firebase", push_sender.clone()),
+            ("File storage", storage.clone()),
+        ];
         let emails = Arc::new(EmailService::new(
             Arc::new(PgEmailTemplateRepository::new(pool.clone())),
-            mail::mailer(&config.mail, config.env, &calls)?,
+            mailer,
             audit.clone(),
             clock.clone(),
             config.site.clone(),
@@ -308,10 +324,7 @@ impl AppState {
             clock.clone(),
         ));
         let files = Arc::new(FilesService::new(
-            Arc::new(ObjectFileStorage::from_config(
-                &config.files.storage,
-                &calls,
-            )?),
+            storage,
             Arc::new(PgFileRepository::new(pool.clone())),
             UrlSigner::new(config.files.signing_key.expose().as_bytes()),
             clock.clone(),
@@ -323,7 +336,8 @@ impl AppState {
             Arc::new(job_catalog()),
             clock.clone(),
         ));
-        let (push, push_templates) = push_services(config, pool, &jobs, &audit, &clock, &calls)?;
+        let (push, push_templates) =
+            push_services(config, pool, push_sender, &jobs, &audit, &clock);
         let settings = Arc::new(SettingsService::new(
             Arc::new(PgSettingsRepository::new(pool.clone())),
             audit.clone(),
@@ -337,16 +351,8 @@ impl AppState {
                 audit.clone(),
             )),
             accounts: account_service(config, pool, &deps, &switches, &calls)?,
-            devices: Arc::new(DevicesService::new(
-                Arc::new(PgDeviceRepository::new(pool.clone())),
-                audit.clone(),
-                clock.clone(),
-            )),
-            app_status: Arc::new(AppStatusService::new(
-                Arc::new(PgAppStatusRepository::new(pool.clone())),
-                audit.clone(),
-                clock.clone(),
-            )),
+            devices: devices_service(pool, &audit, &clock),
+            app_status: app_status_service(pool, &audit, &clock),
             app_analytics: app_analytics_service(pool, &settings, &clock),
             web_analytics: web_analytics_service(pool, &settings, &clock),
             login_analytics: login_analytics_service(pool, &settings, &clock),
@@ -355,6 +361,7 @@ impl AppState {
             server_errors: server_errors_service(pool, &settings, &audit, &clock),
             outgoing_calls: outgoing_calls_service(pool, &calls, &settings, &clock),
             rate_limits: rate_limits_service(pool, &settings, &clock),
+            system_health: system_health_service(pool, checks, &clock),
             settings,
             features: switches,
             pages: content.pages,
@@ -439,6 +446,48 @@ fn outgoing_calls_service(
         calls.clone(),
         Arc::new(PgOutgoingCallRepository::new(pool.clone())),
         settings.clone(),
+        clock.clone(),
+    ))
+}
+
+fn devices_service(
+    pool: &Pool,
+    audit: &Arc<AuditService>,
+    clock: &Arc<dyn Clock>,
+) -> Arc<DevicesService> {
+    Arc::new(DevicesService::new(
+        Arc::new(PgDeviceRepository::new(pool.clone())),
+        audit.clone(),
+        clock.clone(),
+    ))
+}
+
+fn app_status_service(
+    pool: &Pool,
+    audit: &Arc<AuditService>,
+    clock: &Arc<dyn Clock>,
+) -> Arc<AppStatusService> {
+    Arc::new(AppStatusService::new(
+        Arc::new(PgAppStatusRepository::new(pool.clone())),
+        audit.clone(),
+        clock.clone(),
+    ))
+}
+
+fn system_health_service(
+    pool: &Pool,
+    checks: Vec<NamedCheck>,
+    clock: &Arc<dyn Clock>,
+) -> Arc<SystemHealthService> {
+    let server = ServerInfo {
+        version: env!("CARGO_PKG_VERSION"),
+        commit: option_env!("APP_COMMIT").filter(|commit| !commit.is_empty()),
+        started_at: clock.now(),
+    };
+    Arc::new(SystemHealthService::new(
+        server,
+        Arc::new(PgSystemHealthRepository::new(pool.clone())),
+        Arc::new(LiveServiceChecks::new(checks, clock.clone())),
         clock.clone(),
     ))
 }
@@ -529,14 +578,14 @@ fn feedback_service(
 fn push_services(
     config: &Config,
     pool: &Pool,
+    sender: Arc<dyn PushSender>,
     jobs: &Arc<JobsService>,
     audit: &Arc<AuditService>,
     clock: &Arc<dyn Clock>,
-    calls: &Arc<CallRecorder>,
-) -> AppResult<(Arc<PushService>, Arc<PushTemplateService>)> {
+) -> (Arc<PushService>, Arc<PushTemplateService>) {
     let push = Arc::new(PushService::new(
         Arc::new(PgPushRepository::new(pool.clone())),
-        fcm::sender(config.env, config.fcm_credentials_file.as_deref(), calls)?,
+        sender,
         jobs.clone(),
         audit.clone(),
         clock.clone(),
@@ -549,5 +598,5 @@ fn push_services(
         clock.clone(),
         config.site.locales.clone(),
     ));
-    Ok((push, templates))
+    (push, templates)
 }

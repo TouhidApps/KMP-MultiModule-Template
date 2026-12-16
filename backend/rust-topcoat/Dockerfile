@@ -12,6 +12,9 @@ RUN apt-get update \
 # ---- build -----------------------------------------------------------------
 FROM toolchain AS build
 COPY . .
+# The commit on the System health page: --build-arg APP_COMMIT=$(git rev-parse HEAD)
+ARG APP_COMMIT=
+ENV APP_COMMIT=$APP_COMMIT
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/app/target \
     cargo build --release --locked --bin server \
