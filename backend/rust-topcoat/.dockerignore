@@ -4,3 +4,5 @@ data
 .env.*
 **/*.md
 !README.md
+# Compiled into the server (the privacy and terms templates).
+!crates/**/*.md
