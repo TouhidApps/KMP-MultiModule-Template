@@ -115,3 +115,24 @@ pub fn bearer_token(cx: &topcoat::context::Cx) -> Option<&str> {
     let token = token.trim();
     (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then_some(token)
 }
+
+/// The install making the call, from `X-Installation-Id`: the UUID the app
+/// sent to `POST /api/v1/devices`. `None` without the header; a `422` when it
+/// is not a UUID.
+pub fn installation_id(cx: &topcoat::context::Cx) -> Result<Option<uuid::Uuid>, ApiError> {
+    topcoat::router::request::headers(cx)
+        .get("x-installation-id")
+        .map(|value| {
+            value
+                .to_str()
+                .ok()
+                .and_then(|id| uuid::Uuid::parse_str(id.trim()).ok())
+                .ok_or_else(|| {
+                    api_error(AppError::field(
+                        "installationId",
+                        "X-Installation-Id must be the install's UUID.",
+                    ))
+                })
+        })
+        .transpose()
+}

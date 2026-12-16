@@ -2234,3 +2234,143 @@ async fn email_texts_are_saved_by_revision_and_can_be_built_in(pool: PgPool) {
     assert_eq!(emails.all().await.unwrap(), [built_in]);
     assert_eq!(emails.get("app.nope").await.unwrap(), None);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn feedback_round_trips_filters_notes_and_finds_orphans(pool: PgPool) {
+    use app_domain::{
+        feedback::{
+            Feedback, FeedbackCategory, FeedbackDevice, FeedbackFilter, FeedbackNote,
+            FeedbackRepository, FeedbackSource, FeedbackStatus,
+        },
+        users::{AppUser, account::AccountRepository},
+    };
+    use app_infrastructure::postgres::{PgAccountRepository, PgFeedbackRepository};
+
+    let repository = PgFeedbackRepository::new(pool.clone());
+    let accounts = PgAccountRepository::new(pool);
+    let user = AppUser {
+        id: Uuid::now_v7(),
+        email: "ada@example.com".into(),
+        name: None,
+        status: UserStatus::Active,
+        created_at: now(),
+        last_sign_in_at: None,
+    };
+    accounts.create(&user, None).await.unwrap();
+    let crash = Feedback {
+        id: Uuid::now_v7(),
+        source: FeedbackSource::App,
+        category: FeedbackCategory::Bug,
+        status: FeedbackStatus::New,
+        message: "It crashes at 100%.".into(),
+        reply_email: None,
+        from_account: true,
+        user_id: Some(user.id),
+        user_email: Some(user.email.clone()),
+        installation_id: Some(Uuid::now_v7()),
+        device: FeedbackDevice {
+            platform: Some(Platform::Android),
+            app_version: Some("1.2.0".into()),
+            build: Some(12),
+            os_version: Some("15".into()),
+            model: Some("Pixel 9".into()),
+            locale: Some("bn-BD".into()),
+        },
+        screenshot_id: None,
+        created_at: now(),
+        status_changed_at: None,
+        status_changed_by: None,
+    };
+    let praise = Feedback {
+        id: Uuid::now_v7(),
+        source: FeedbackSource::Website,
+        category: FeedbackCategory::Praise,
+        message: "Lovely app".into(),
+        reply_email: Some("lin@example.com".into()),
+        from_account: false,
+        user_id: None,
+        user_email: None,
+        installation_id: None,
+        device: FeedbackDevice::default(),
+        created_at: now() + Duration::minutes(1),
+        ..crash.clone()
+    };
+    let note = FeedbackNote {
+        id: Uuid::now_v7(),
+        author: "owner@example.com".into(),
+        text: "Seen on tablets".into(),
+        created_at: now(),
+    };
+    let found = async |filter: FeedbackFilter| -> Vec<Uuid> {
+        let page = repository
+            .list(&filter, &PageRequest::first(10))
+            .await
+            .unwrap();
+        page.items.iter().map(|item| item.id).collect()
+    };
+    let search = |text: &str| FeedbackFilter {
+        search: Some(text.into()),
+        ..FeedbackFilter::default()
+    };
+
+    repository.insert(&crash).await.unwrap();
+    repository.insert(&praise).await.unwrap();
+    let stored = [
+        repository.get(crash.id).await.unwrap(),
+        repository.get(praise.id).await.unwrap(),
+    ];
+    let noted = repository.add_note(crash.id, &note).await.unwrap();
+    let no_feedback = FeedbackNote {
+        id: Uuid::now_v7(),
+        ..note.clone()
+    };
+    let note_on_missing = repository
+        .add_note(Uuid::now_v7(), &no_feedback)
+        .await
+        .unwrap();
+    let moved = repository
+        .set_status(
+            crash.id,
+            FeedbackStatus::InProgress,
+            now(),
+            "owner@example.com",
+        )
+        .await
+        .unwrap();
+    let first_page = repository
+        .list(&FeedbackFilter::default(), &PageRequest::first(1))
+        .await
+        .unwrap();
+
+    assert_eq!(stored, [Some(crash.clone()), Some(praise.clone())]);
+    assert!(noted && !note_on_missing && moved);
+    assert_eq!(repository.notes(crash.id).await.unwrap(), [note]);
+    assert_eq!(first_page.items[0].id, praise.id, "newest first");
+    assert!(first_page.next_cursor.is_some());
+    for text in ["100%", "ADA@", "pixel", "1.2.0", "tablets"] {
+        assert_eq!(found(search(text)).await, [crash.id], "{text}");
+    }
+    assert_eq!(found(search("lin@")).await, [praise.id]);
+    let in_progress_bugs = FeedbackFilter {
+        status: Some(FeedbackStatus::InProgress),
+        category: Some(FeedbackCategory::Bug),
+        search: None,
+    };
+    assert_eq!(found(in_progress_bugs).await, [crash.id]);
+    let mut counts = repository.counts().await.unwrap();
+    counts.sort_by_key(|(status, _)| status.as_str());
+    assert_eq!(
+        counts,
+        [(FeedbackStatus::InProgress, 1), (FeedbackStatus::New, 1)]
+    );
+
+    assert_eq!(repository.orphans(10).await.unwrap(), []);
+    accounts.delete(user.id).await.unwrap();
+    let orphans = repository.orphans(10).await.unwrap();
+    assert_eq!(orphans.len(), 1);
+    assert_eq!((orphans[0].id, orphans[0].user_id), (crash.id, None));
+    assert!(repository.delete(crash.id).await.unwrap());
+    assert!(!repository.delete(crash.id).await.unwrap());
+    assert_eq!(repository.notes(crash.id).await.unwrap(), []);
+}

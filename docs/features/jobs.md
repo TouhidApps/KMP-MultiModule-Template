@@ -67,6 +67,7 @@ The Admin role gets both permissions and the Viewer role `jobs.view`
 | `jobs.cleanup` | daily 03:15 UTC | deletes old finished jobs |
 | `admins.cleanup_sessions` | hourly at :07 | deletes expired admin sessions, and sign-in codes and reset links expired over a day ago |
 | `users.cleanup_tokens` | hourly at :37 | deletes expired app user token pairs, app sign-in codes expired over a day ago, and app sign-in history older than 90 days ([app-auth](app-auth.md), [users admin](users-admin.md)) |
+| `feedback.cleanup` | hourly at :47 | deletes the feedback and screenshots of deleted accounts ([feedback](feedback.md)) |
 
 ## Adding a job
 

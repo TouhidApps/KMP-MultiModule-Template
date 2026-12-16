@@ -27,6 +27,7 @@ images.
   |---|---|---|---|---|
   | `IMAGES` | PNG, JPEG, WebP, GIF | 10 MB | 8000 px | 40 MP |
   | `AVATAR` | PNG, JPEG, WebP | 5 MB | 4096 px | 16 MP |
+  | `SCREENSHOT` | PNG, JPEG, WebP | 5 MB | 8000 px | 40 MP |
   | `DOCUMENTS` | PDF, PNG, JPEG, WebP | 20 MB | 8000 px | 40 MP |
 
   A refused file is a field error on the form field the feature names, with a

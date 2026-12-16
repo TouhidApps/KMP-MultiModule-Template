@@ -17,7 +17,6 @@
 //!
 //! Docs: `docs/features/push.md#inbox`.
 
-use app_core::error::AppError;
 use app_domain::push::{InboxItem, InboxReader, unread};
 use chrono::SecondsFormat;
 use serde::{Deserialize, Serialize};
@@ -37,11 +36,9 @@ use uuid::Uuid;
 
 use super::super::{auth::no_store, me::signed_in_user};
 use crate::{
-    http::{ApiError, absolute_image, api_error, bearer_token, json_body},
+    http::{ApiError, absolute_image, api_error, bearer_token, installation_id, json_body},
     state::state,
 };
-
-const INSTALLATION_HEADER: &str = "x-installation-id";
 
 #[query_params(error = bad_request)]
 pub struct InboxQuery {
@@ -87,21 +84,7 @@ struct UnreadDto {
 
 /// Who asks: the install from its header, the user from the access token.
 async fn reader(cx: &Cx) -> std::result::Result<InboxReader, ApiError> {
-    let installation_id = match headers(cx).get(INSTALLATION_HEADER) {
-        None => None,
-        Some(value) => Some(
-            value
-                .to_str()
-                .ok()
-                .and_then(|id| Uuid::parse_str(id.trim()).ok())
-                .ok_or_else(|| {
-                    api_error(AppError::field(
-                        "installationId",
-                        "X-Installation-Id must be the install's UUID.",
-                    ))
-                })?,
-        ),
-    };
+    let installation_id = installation_id(cx)?;
     let user_id = match bearer_token(cx) {
         Some(_) => Some(signed_in_user(cx).await?.id),
         None => None,

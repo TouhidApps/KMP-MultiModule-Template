@@ -22,6 +22,7 @@ use app_domain::{
     emails::EmailService,
     faqs::FaqsService,
     features::FeatureSwitchService,
+    feedback::FeedbackService,
     files::{FilesService, UrlSigner},
     jobs::JobsService,
     legal::LegalService,
@@ -45,11 +46,11 @@ use app_infrastructure::{
     postgres::{
         PgAccountRepository, PgAdminRepository, PgAppCodeRepository, PgAppStatusRepository,
         PgAppTokenRepository, PgAuditRepository, PgBannerRepository, PgDeviceRepository,
-        PgEmailTemplateRepository, PgFaqRepository, PgFeatureRepository, PgFileRepository,
-        PgJobRepository, PgLegalRepository, PgMediaRepository, PgMediaUsage, PgNoticeRepository,
-        PgOneTimeTokenRepository, PgPageRepository, PgPushRepository, PgPushTemplateRepository,
-        PgRoleRepository, PgSessionRepository, PgSettingsRepository, PgSignInHistoryRepository,
-        PgTwoFactorRepository, PgUserRepository,
+        PgEmailTemplateRepository, PgFaqRepository, PgFeatureRepository, PgFeedbackRepository,
+        PgFileRepository, PgJobRepository, PgLegalRepository, PgMediaRepository, PgMediaUsage,
+        PgNoticeRepository, PgOneTimeTokenRepository, PgPageRepository, PgPushRepository,
+        PgPushTemplateRepository, PgRoleRepository, PgSessionRepository, PgSettingsRepository,
+        PgSignInHistoryRepository, PgTwoFactorRepository, PgUserRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -99,6 +100,7 @@ pub struct AppState {
     pub media: Arc<MediaService>,
     pub push: Arc<PushService>,
     pub push_templates: Arc<PushTemplateService>,
+    pub feedback: Arc<FeedbackService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -121,6 +123,7 @@ pub struct Features {
     pub media: Arc<MediaService>,
     pub push: Arc<PushService>,
     pub push_templates: Arc<PushTemplateService>,
+    pub feedback: Arc<FeedbackService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
@@ -228,6 +231,7 @@ impl AppState {
             media: features.media,
             push: features.push,
             push_templates: features.push_templates,
+            feedback: features.feedback,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -325,6 +329,7 @@ impl AppState {
             media: content.media,
             push,
             push_templates,
+            feedback: feedback_service(pool, &files, &audit, &clock),
             files,
             jobs,
             two_factor: Arc::new(PgTwoFactorRepository::new(pool.clone())),
@@ -338,6 +343,20 @@ impl AppState {
 #[must_use]
 pub fn state(cx: &Cx) -> &AppState {
     context::<AppState>(cx)
+}
+
+fn feedback_service(
+    pool: &Pool,
+    files: &Arc<FilesService>,
+    audit: &Arc<AuditService>,
+    clock: &Arc<dyn Clock>,
+) -> Arc<FeedbackService> {
+    Arc::new(FeedbackService::new(
+        Arc::new(PgFeedbackRepository::new(pool.clone())),
+        files.clone(),
+        audit.clone(),
+        clock.clone(),
+    ))
 }
 
 /// Pushes (FCM, or the log in UAT without credentials) and their templates.

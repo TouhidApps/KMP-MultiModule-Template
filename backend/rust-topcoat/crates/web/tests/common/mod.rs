@@ -110,6 +110,7 @@ impl TestApp {
             media: Arc::new(fakes.media_service()),
             push: Arc::new(fakes.push_service()),
             push_templates: Arc::new(fakes.push_template_service()),
+            feedback: Arc::new(fakes.feedback_service()),
             files: Arc::new(fakes.files_service()),
             jobs: Arc::new(fakes.jobs_service()),
             two_factor: fakes.two_factor.clone(),
@@ -233,6 +234,52 @@ impl TestApp {
             );
         if let Some(cookie) = cookie {
             builder = builder.header(header::COOKIE, cookie);
+        }
+        self.send(builder.body(Body::from(body)).expect("valid request"))
+            .await
+    }
+
+    /// A `multipart/form-data` API call, as the KMP app makes it: no
+    /// cookies, text parts, then an optional `screenshot` file.
+    #[allow(dead_code)]
+    pub async fn api_multipart(
+        &self,
+        uri: &str,
+        texts: &[(&str, &str)],
+        screenshot: Option<&[u8]>,
+        headers: &[(&str, &str)],
+    ) -> TestResponse {
+        const BOUNDARY: &str = "api-boundary-7MA4YWxkTrZu0gW";
+        let mut body = Vec::new();
+        for (name, text) in texts {
+            body.extend(
+                format!(
+                    "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{text}\r\n"
+                )
+                .as_bytes(),
+            );
+        }
+        if let Some(bytes) = screenshot {
+            body.extend(
+                format!(
+                    "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"screenshot\"; filename=\"screen.png\"\r\nContent-Type: image/png\r\n\r\n"
+                )
+                .as_bytes(),
+            );
+            body.extend_from_slice(bytes);
+            body.extend(b"\r\n");
+        }
+        body.extend(format!("--{BOUNDARY}--\r\n").as_bytes());
+        let mut builder = Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header(header::CONTENT_LENGTH, body.len())
+            .header(
+                header::CONTENT_TYPE,
+                format!("multipart/form-data; boundary={BOUNDARY}"),
+            );
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
         }
         self.send(builder.body(Body::from(body)).expect("valid request"))
             .await

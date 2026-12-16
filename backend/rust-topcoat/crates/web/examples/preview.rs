@@ -72,6 +72,7 @@ async fn main() {
         media: Arc::new(fakes.media_service()),
         push: Arc::new(fakes.push_service()),
         push_templates: Arc::new(fakes.push_template_service()),
+        feedback: Arc::new(fakes.feedback_service()),
         files: Arc::new(fakes.files_service()),
         jobs: Arc::new(fakes.jobs_service()),
         two_factor: fakes.two_factor.clone(),
@@ -103,9 +104,96 @@ async fn main() {
     seed_media(&fakes).await;
     seed_pushes(&fakes).await;
     seed_push_templates(&fakes).await;
+    seed_feedback(&fakes, &demo_users).await;
 
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
     topcoat::start(router(state)).await.expect("server");
+}
+
+/// Four messages: one with a screenshot and a note, one resolved.
+async fn seed_feedback(fakes: &InMemory, users: &[app_domain::users::AppUser]) {
+    use app_domain::{
+        app_status::Platform,
+        feedback::{
+            FeedbackDevice, FeedbackInput, FeedbackSource, FeedbackStatus, Screenshot, Sender,
+        },
+        shared::Email,
+    };
+
+    let owner = fakes
+        .admins
+        .find_by_email(&Email::parse("owner@example.com").expect("email"))
+        .await
+        .expect("in-memory")
+        .expect("the seeded owner")
+        .actor();
+    let service = fakes.feedback_service();
+    let phone = FeedbackDevice {
+        platform: Some(Platform::Android),
+        app_version: Some("1.2.0".into()),
+        build: Some(12),
+        os_version: Some("15".into()),
+        model: Some("Pixel 9".into()),
+        locale: Some("bn-BD".into()),
+    };
+    let messages = [
+        ("praise", "Lovely app, thank you!", ""),
+        (
+            "feature",
+            "Please add a dark theme for the home screen.",
+            "lin@example.com",
+        ),
+        ("question", "ভাষা কীভাবে বদলাব?", ""),
+        (
+            "bug",
+            "The list stays empty after I turn the phone.\n\n1. Open Home\n2. Turn the phone\n3. Scroll down",
+            "",
+        ),
+    ];
+    for (index, (category, message, email)) in messages.into_iter().enumerate() {
+        let is_bug = category == "bug";
+        let sent = service
+            .send(
+                if email.is_empty() {
+                    FeedbackSource::App
+                } else {
+                    FeedbackSource::Website
+                },
+                &Sender {
+                    user_id: is_bug.then(|| users[0].id),
+                    ..Sender::default()
+                },
+                FeedbackInput {
+                    category: category.into(),
+                    message: message.into(),
+                    email: email.into(),
+                    device: if email.is_empty() {
+                        phone.clone()
+                    } else {
+                        FeedbackDevice::default()
+                    },
+                },
+                is_bug.then(|| Screenshot {
+                    original_name: "home.png".into(),
+                    bytes: gradient_png(270, 600, [79, 70, 229], [226, 232, 240]),
+                }),
+            )
+            .await
+            .expect("valid");
+        if index == 0 {
+            service
+                .set_status(&owner, sent.id, FeedbackStatus::Resolved)
+                .await
+                .expect("in-memory");
+        }
+        if is_bug {
+            service
+                .add_note(&owner, sent.id, "Same report from a tablet last week.")
+                .await
+                .expect("in-memory");
+        }
+        fakes.clock.advance(chrono::Duration::minutes(7));
+    }
 }
 
 /// Three push templates, one already used twice.
@@ -372,6 +460,7 @@ async fn seed_jobs(fakes: &InMemory) {
         app_codes: fakes.app_codes.clone(),
         sign_ins: fakes.sign_ins.clone(),
         push: Arc::new(fakes.push_service()),
+        feedback: Arc::new(fakes.feedback_service()),
         clock: fakes.clock(),
     }));
     runner.run_once(10).await.expect("in-memory");

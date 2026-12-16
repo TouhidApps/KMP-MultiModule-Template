@@ -33,6 +33,9 @@ use crate::{
     emails::{EmailService, EmailTemplateRepository, SavedEmail},
     faqs::{self, FaqRepository, FaqsService},
     features::{FeatureRepository, FeatureRule, FeatureSwitchService, StoredFeature},
+    feedback::{
+        Feedback, FeedbackFilter, FeedbackNote, FeedbackRepository, FeedbackService, FeedbackStatus,
+    },
     files::{FileRepository, FileStorage, FilesService, StoredFile, UrlSigner},
     jobs::{
         Job, JobCatalog, JobFilter, JobHandlers, JobRepository, JobRunner, JobStatus, JobsService,
@@ -87,6 +90,7 @@ pub struct InMemory {
     pub push_sender: Arc<InMemoryPushSender>,
     pub push_templates: Arc<InMemoryPushTemplates>,
     pub email_templates: Arc<InMemoryEmailTemplates>,
+    pub feedback: Arc<InMemoryFeedback>,
     pub media_usage: Arc<InMemoryMediaUsage>,
     pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
@@ -138,7 +142,7 @@ impl InMemory {
             }),
             app_codes: Arc::default(),
             sign_ins: Arc::default(),
-            users,
+            users: users.clone(),
             audit: Arc::default(),
             app_status: Arc::default(),
             settings: Arc::default(),
@@ -152,6 +156,11 @@ impl InMemory {
             push_sender: Arc::default(),
             push_templates: Arc::default(),
             email_templates: Arc::default(),
+            feedback: Arc::new(InMemoryFeedback {
+                users: users.clone(),
+                rows: Mutex::default(),
+                notes: Mutex::default(),
+            }),
             media_usage: Arc::default(),
             legal: Arc::default(),
             shared_features: OnceLock::new(),
@@ -381,6 +390,16 @@ impl InMemory {
             self.clock(),
             self.site.locales.clone(),
             &self.site.base_url,
+        )
+    }
+
+    #[must_use]
+    pub fn feedback_service(&self) -> FeedbackService {
+        FeedbackService::new(
+            self.feedback.clone(),
+            Arc::new(self.files_service()),
+            Arc::new(self.audit_service()),
+            self.clock(),
         )
     }
 
@@ -3279,5 +3298,154 @@ impl EmailTemplateRepository for InMemoryEmailTemplates {
         }
         *row = email.clone();
         Ok(true)
+    }
+}
+
+/// Feedback and its notes, with the sender's email as in the SQL join.
+pub struct InMemoryFeedback {
+    users: Arc<InMemoryUsers>,
+    rows: Mutex<Vec<Feedback>>,
+    /// `(feedback id, note)`.
+    notes: Mutex<Vec<(Uuid, FeedbackNote)>>,
+}
+
+impl InMemoryFeedback {
+    /// Every feedback, oldest first.
+    #[must_use]
+    pub fn all(&self) -> Vec<Feedback> {
+        let rows = self.rows.lock().expect("lock").clone();
+        rows.into_iter().map(|row| self.joined(row)).collect()
+    }
+
+    /// The user's email; no user at all once the account is deleted.
+    fn joined(&self, mut row: Feedback) -> Feedback {
+        row.user_email = row.user_id.and_then(|id| {
+            let users = self.users.0.lock().expect("lock");
+            let user = users.iter().find(|user| user.id == id)?;
+            Some(user.email.clone())
+        });
+        row.user_id = row.user_id.filter(|_| row.user_email.is_some());
+        row
+    }
+
+    fn matches(&self, row: &Feedback, search: &str) -> bool {
+        let notes = self.notes.lock().expect("lock");
+        [
+            Some(row.message.as_str()),
+            row.reply_email.as_deref(),
+            row.user_email.as_deref(),
+            row.device.model.as_deref(),
+            row.device.app_version.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(
+            notes
+                .iter()
+                .filter(|(id, _)| *id == row.id)
+                .map(|(_, note)| note.text.as_str()),
+        )
+        .any(|text| text.to_lowercase().contains(search))
+    }
+}
+
+#[async_trait]
+impl FeedbackRepository for InMemoryFeedback {
+    async fn insert(&self, feedback: &Feedback) -> AppResult<()> {
+        self.rows.lock().expect("lock").push(feedback.clone());
+        Ok(())
+    }
+
+    async fn list(&self, filter: &FeedbackFilter, page: &PageRequest) -> AppResult<Page<Feedback>> {
+        let search = filter.search.as_deref().map(str::to_lowercase);
+        let mut rows: Vec<Feedback> = self
+            .all()
+            .into_iter()
+            .filter(|row| filter.status.is_none_or(|status| row.status == status))
+            .filter(|row| {
+                filter
+                    .category
+                    .is_none_or(|category| row.category == category)
+            })
+            .filter(|row| search.as_deref().is_none_or(|text| self.matches(row, text)))
+            .filter(|row| {
+                page.after
+                    .is_none_or(|after| (row.created_at, row.id) < (after.created_at, after.id))
+            })
+            .collect();
+        rows.sort_by_key(|row| std::cmp::Reverse((row.created_at, row.id)));
+        Ok(Page::from_rows(rows, page))
+    }
+
+    async fn counts(&self) -> AppResult<Vec<(FeedbackStatus, u64)>> {
+        let rows = self.rows.lock().expect("lock");
+        Ok(FeedbackStatus::ALL
+            .into_iter()
+            .map(|status| {
+                let count = rows.iter().filter(|row| row.status == status).count();
+                (status, count as u64)
+            })
+            .collect())
+    }
+
+    async fn get(&self, id: Uuid) -> AppResult<Option<Feedback>> {
+        Ok(self.all().into_iter().find(|row| row.id == id))
+    }
+
+    async fn set_status(
+        &self,
+        id: Uuid,
+        status: FeedbackStatus,
+        at: DateTime<Utc>,
+        by: &str,
+    ) -> AppResult<bool> {
+        let mut rows = self.rows.lock().expect("lock");
+        let Some(row) = rows.iter_mut().find(|row| row.id == id) else {
+            return Ok(false);
+        };
+        row.status = status;
+        row.status_changed_at = Some(at);
+        row.status_changed_by = Some(by.to_owned());
+        Ok(true)
+    }
+
+    async fn add_note(&self, feedback_id: Uuid, note: &FeedbackNote) -> AppResult<bool> {
+        if self.get(feedback_id).await?.is_none() {
+            return Ok(false);
+        }
+        self.notes
+            .lock()
+            .expect("lock")
+            .push((feedback_id, note.clone()));
+        Ok(true)
+    }
+
+    async fn notes(&self, feedback_id: Uuid) -> AppResult<Vec<FeedbackNote>> {
+        let notes = self.notes.lock().expect("lock");
+        Ok(notes
+            .iter()
+            .filter(|(id, _)| *id == feedback_id)
+            .map(|(_, note)| note.clone())
+            .collect())
+    }
+
+    async fn delete(&self, id: Uuid) -> AppResult<bool> {
+        self.notes
+            .lock()
+            .expect("lock")
+            .retain(|(feedback, _)| *feedback != id);
+        let mut rows = self.rows.lock().expect("lock");
+        let before = rows.len();
+        rows.retain(|row| row.id != id);
+        Ok(rows.len() < before)
+    }
+
+    async fn orphans(&self, limit: u32) -> AppResult<Vec<Feedback>> {
+        Ok(self
+            .all()
+            .into_iter()
+            .filter(|row| row.from_account && row.user_id.is_none())
+            .take(limit as usize)
+            .collect())
     }
 }

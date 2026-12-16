@@ -19,6 +19,7 @@ pub mod devices;
 pub mod emails;
 pub mod faqs;
 pub mod features;
+pub mod feedback;
 pub mod files;
 pub mod jobs;
 pub mod legal;

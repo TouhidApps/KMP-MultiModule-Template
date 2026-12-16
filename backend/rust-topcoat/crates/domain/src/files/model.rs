@@ -196,6 +196,14 @@ impl UploadPolicy {
         max_pixels: 40_000_000,
     };
 
+    /// Pictures of a screen sent with feedback; long ones are scrolled.
+    pub const SCREENSHOT: Self = Self {
+        allowed: &[FileKind::Png, FileKind::Jpeg, FileKind::Webp],
+        max_bytes: 5 * MB,
+        max_side: 8000,
+        max_pixels: 40_000_000,
+    };
+
     /// Profile photos.
     pub const AVATAR: Self = Self {
         allowed: &[FileKind::Png, FileKind::Jpeg, FileKind::Webp],

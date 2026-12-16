@@ -13,6 +13,7 @@ pub mod devices;
 pub mod emails;
 pub mod faqs;
 pub mod features;
+pub mod feedback;
 pub mod jobs;
 pub mod legal;
 pub mod media;
@@ -28,12 +29,15 @@ use topcoat::{
     Result,
     context::Cx,
     router::{Body, Next, Slot, href, layer, layout, page, response::Response},
-    view::{View, view},
+    view::{View, component, view},
 };
 
 use app_domain::{
-    admins::permissions as admins_perm, app_status::permissions as app_status_perm,
-    audit::permissions as audit_perm, users::permissions as users_perm,
+    admins::permissions as admins_perm,
+    app_status::permissions as app_status_perm,
+    audit::permissions as audit_perm,
+    feedback::{FeedbackStatus, permissions as feedback_perm},
+    users::permissions as users_perm,
 };
 
 use crate::{
@@ -93,21 +97,11 @@ pub async fn dashboard(cx: &Cx) -> Result<impl View> {
     } else {
         None
     };
-    let pending_admins = if can(cx, admins_perm::VIEW) {
-        app.admins.pending_count().await.or_http()?
-    } else {
-        0
-    };
 
     Ok(view! {
         page_header(title: "Dashboard", subtitle: Some("An overview of your app."))
 
-        if pending_admins > 0 {
-            <a href=(href!(admins::index)) class="mb-6 flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100">
-                <span>(pending_banner(pending_admins))</span>
-                <span class="font-semibold">"Review →"</span>
-            </a>
-        }
+        waiting()
 
         <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             if let Some(stats) = &stats {
@@ -147,6 +141,56 @@ pub async fn dashboard(cx: &Cx) -> Result<impl View> {
             )
         }
     })
+}
+
+/// What waits for someone, one link each: admin registrations and new
+/// feedback. Each shows only to admins who may open it.
+#[component]
+async fn waiting(cx: &Cx) -> Result<impl View> {
+    let app = state(cx);
+    let mut links: Vec<(String, String)> = Vec::new();
+    if can(cx, admins_perm::VIEW) {
+        let pending = app.admins.pending_count().await.or_http()?;
+        if pending > 0 {
+            links.push((href!(admins::index).resolve(cx), pending_banner(pending)));
+        }
+    }
+    if can(cx, feedback_perm::VIEW) {
+        let counts = app
+            .feedback
+            .counts(&signed_in(cx).actor())
+            .await
+            .or_http()?;
+        let new = counts
+            .iter()
+            .find(|(status, _)| *status == FeedbackStatus::New)
+            .map_or(0, |(_, count)| *count);
+        if new > 0 {
+            let url = href!(feedback::index)
+                .query(feedback::FeedbackQuery {
+                    status: Some(FeedbackStatus::New.as_str().to_owned()),
+                    ..feedback::FeedbackQuery::default()
+                })
+                .resolve(cx);
+            links.push((url, feedback_banner(new)));
+        }
+    }
+    Ok(view! {
+        for (url, text) in &links {
+            <a href=(url.as_str()) class="mb-6 flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100">
+                <span>(text.as_str())</span>
+                <span class="font-semibold">"Review →"</span>
+            </a>
+        }
+    })
+}
+
+fn feedback_banner(count: u64) -> String {
+    if count == 1 {
+        "1 new feedback message.".to_owned()
+    } else {
+        format!("{count} new feedback messages.")
+    }
 }
 
 fn pending_banner(count: u64) -> String {
