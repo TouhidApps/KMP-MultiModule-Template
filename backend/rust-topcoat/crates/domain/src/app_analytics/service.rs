@@ -7,12 +7,17 @@ use app_core::{
 use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
 
 use super::{
-    model::{EventBatch, EventCount, EventInput, EventKind, EventSender, Period, VersionCount},
+    model::{EventBatch, EventCount, EventInput, EventKind, EventSender, VersionCount},
     permissions::VIEW,
     repository::AppAnalyticsRepository,
     settings::{COLLECTING, KEEP_DAYS},
 };
-use crate::{app_status::Platform, auth::LoginThrottle, settings::SettingsService, shared::Actor};
+use crate::{
+    app_status::Platform,
+    auth::LoginThrottle,
+    settings::SettingsService,
+    shared::{Actor, Period},
+};
 
 /// Requests per hour from one install: one every 30 seconds.
 const MAX_PER_INSTALL: usize = 120;

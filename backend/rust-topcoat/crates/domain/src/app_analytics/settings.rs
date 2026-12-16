@@ -13,7 +13,7 @@ pub const COLLECTING: SettingDef = SettingDef {
     public: true,
 };
 
-/// Never less than the longest [`super::Period`], or its chart would end in
+/// Never less than the longest [`crate::shared::Period`], or its chart would end in
 /// days that look quiet but were deleted.
 pub const KEEP_DAYS: SettingDef = SettingDef {
     key: "app_analytics.keep_days",

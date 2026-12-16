@@ -25,6 +25,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let state = AppState::postgres(&config, &pool)?;
     tokio::spawn(errors.save_to(state.server_errors.clone()));
     tokio::spawn(outgoing::save_to(state.outgoing_calls.clone()));
+    tokio::spawn(jobs::save_web_counts(state.web_analytics.clone()));
     if let Some(seed) = &config.seed_admin
         && state.auth.ensure_seed_admin(seed).await?
     {
@@ -33,15 +34,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     // Expired sessions and codes are cleaned by the scheduled
     // `admins.cleanup_sessions` job (docs/features/jobs.md).
-    let (runner, scheduler) = jobs::postgres(
-        &pool,
-        state.push.clone(),
-        state.feedback.clone(),
-        state.app_analytics.clone(),
-        state.app_errors.clone(),
-        state.server_errors.clone(),
-        state.outgoing_calls.clone(),
-    );
+    let (runner, scheduler) = jobs::postgres(&pool, &state);
     jobs::spawn(&runner, scheduler, config.job_workers);
 
     // Reads HOST and PORT (default 127.0.0.1:3000).

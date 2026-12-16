@@ -35,6 +35,7 @@ pub mod server_errors;
 pub mod settings;
 pub mod shared;
 pub mod users;
+pub mod web_analytics;
 
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;

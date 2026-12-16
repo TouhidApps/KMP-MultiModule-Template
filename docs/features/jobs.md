@@ -73,6 +73,7 @@ The Admin role gets both permissions and the Viewer role `jobs.view`
 | `feedback.cleanup` | hourly at :47 | deletes the feedback and screenshots of deleted accounts ([feedback](feedback.md)) |
 | `app_errors.spikes` | every 15 minutes | emails app errors that suddenly happen often ([app errors](app-errors.md)) |
 | `app_analytics.cleanup` | daily 04:05 UTC | deletes [app analytics](app-analytics.md) older than the set number of days |
+| `web_analytics.cleanup` | daily 04:15 UTC | deletes [web analytics](web-analytics.md) older than the set number of days |
 | `app_errors.daily_summary` | daily 03:05 UTC | emails the app errors of the last 24 hours |
 | `app_errors.cleanup` | daily 03:35 UTC | deletes app errors not seen for the set number of days |
 | `server_errors.cleanup` | daily 03:45 UTC | deletes [server errors](server-errors.md) not seen for the set number of days |

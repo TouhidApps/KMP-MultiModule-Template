@@ -79,6 +79,7 @@ use crate::{
             SignInHistoryRepository, TokenPair, VerifiedIdentity,
         },
     },
+    web_analytics::{WebAnalyticsRepository, WebAnalyticsService, WebCounts, WebKind},
 };
 
 /// The password of every admin made by [`InMemory::add_admin`].
@@ -108,6 +109,7 @@ pub struct InMemory {
     pub email_templates: Arc<InMemoryEmailTemplates>,
     pub feedback: Arc<InMemoryFeedback>,
     pub app_analytics: Arc<InMemoryAppAnalytics>,
+    pub web_analytics: Arc<InMemoryWebAnalytics>,
     pub app_errors: Arc<InMemoryAppErrors>,
     pub server_errors: Arc<InMemoryServerErrors>,
     /// What the adapters would fill.
@@ -184,6 +186,7 @@ impl InMemory {
                 notes: Mutex::default(),
             }),
             app_analytics: Arc::default(),
+            web_analytics: Arc::default(),
             app_errors: Arc::default(),
             server_errors: Arc::default(),
             calls: Arc::default(),
@@ -434,6 +437,12 @@ impl InMemory {
     #[must_use]
     pub fn app_analytics_service(&self, settings: Arc<SettingsService>) -> AppAnalyticsService {
         AppAnalyticsService::new(self.app_analytics.clone(), settings, self.clock())
+    }
+
+    /// Pass the settings service the test changes: each one has its own cache.
+    #[must_use]
+    pub fn web_analytics_service(&self, settings: Arc<SettingsService>) -> WebAnalyticsService {
+        WebAnalyticsService::new(self.web_analytics.clone(), settings, self.clock())
     }
 
     /// Pass the settings service the test changes: each one has its own cache.
@@ -4281,5 +4290,80 @@ impl AppAnalyticsRepository for InMemoryAppAnalytics {
         counts.retain(|(on, ..), _| *on >= day);
         installs.retain(|row| row.day >= day);
         Ok((before - counts.len() - installs.len()) as u64)
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryWebAnalytics {
+    counts: Mutex<WebCounts>,
+    away: std::sync::atomic::AtomicBool,
+}
+
+impl InMemoryWebAnalytics {
+    /// Whether saving fails from now on.
+    pub fn go_away(&self, away: bool) {
+        self.away.store(away, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Every row as `kind name count`.
+    #[must_use]
+    pub fn rows(&self) -> Vec<String> {
+        let rows = self.counts.lock().expect("lock");
+        rows.0
+            .iter()
+            .map(|((_, kind, name), count)| format!("{} {name} {count}", kind.as_str()))
+            .collect()
+    }
+}
+
+#[async_trait]
+impl WebAnalyticsRepository for InMemoryWebAnalytics {
+    async fn save(&self, counts: &WebCounts, max_names: u32) -> AppResult<()> {
+        if self.away.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(AppError::internal("the database is away"));
+        }
+        let mut rows = self.counts.lock().expect("lock");
+        for (key, count) in &counts.0 {
+            let names = rows.0.keys().filter(|row| (row.0, row.1) == (key.0, key.1));
+            if names.count() < max_names as usize || rows.0.contains_key(key) {
+                *rows.0.entry(key.clone()).or_default() += count;
+            }
+        }
+        Ok(())
+    }
+
+    async fn per_day(&self, kind: WebKind, since: NaiveDate) -> AppResult<Vec<(NaiveDate, u64)>> {
+        let mut days = std::collections::BTreeMap::new();
+        for ((day, of, _), count) in &self.counts.lock().expect("lock").0 {
+            if *of == kind && *day >= since {
+                *days.entry(*day).or_default() += count;
+            }
+        }
+        Ok(days.into_iter().collect())
+    }
+
+    async fn top(
+        &self,
+        kind: WebKind,
+        since: NaiveDate,
+        limit: u32,
+    ) -> AppResult<Vec<(String, u64)>> {
+        let mut names = std::collections::BTreeMap::<String, u64>::new();
+        for ((day, of, name), count) in &self.counts.lock().expect("lock").0 {
+            if *of == kind && *day >= since {
+                *names.entry(name.clone()).or_default() += count;
+            }
+        }
+        let mut names: Vec<_> = names.into_iter().collect();
+        names.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        names.truncate(limit as usize);
+        Ok(names)
+    }
+
+    async fn delete_before(&self, day: NaiveDate) -> AppResult<u64> {
+        let mut rows = self.counts.lock().expect("lock");
+        let before = rows.0.len();
+        rows.0.retain(|(on, ..), _| *on >= day);
+        Ok((before - rows.0.len()) as u64)
     }
 }

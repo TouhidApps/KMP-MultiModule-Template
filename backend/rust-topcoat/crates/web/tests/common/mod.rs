@@ -11,9 +11,11 @@ use std::sync::{
 use app_core::config::{AppEnv, Secret, SeedAdmin};
 use app_domain::{
     access::{BuiltinRole, Role, RoleRepository},
+    app_status::{Platform, ReleasePolicyInput},
     auth::{Admin, AdminRepository, AdminStatus, PasswordHasher},
     shared::{Email, PermissionSet},
     testing::InMemory,
+    web_analytics::WebAnalyticsService,
 };
 use app_web::{
     AppState, router,
@@ -42,6 +44,9 @@ pub struct TestApp {
     pub router: Router,
     pub fakes: InMemory,
     pub health: Arc<FakeHealth>,
+    /// The website's counts wait in this service's memory until a test
+    /// saves them.
+    pub web_analytics: Arc<WebAnalyticsService>,
 }
 
 pub struct TestResponse {
@@ -98,10 +103,12 @@ impl TestApp {
         fakes.site.app_name = "KMP.BD".into();
         let health = Arc::new(FakeHealth(AtomicBool::new(true)));
         let settings = Arc::new(fakes.settings_service());
+        let web_analytics = Arc::new(fakes.web_analytics_service(settings.clone()));
         let features = Features {
             users: Arc::new(fakes.users_service()),
             app_status: Arc::new(fakes.app_status_service()),
             settings: settings.clone(),
+            web_analytics: web_analytics.clone(),
             app_analytics: Arc::new(fakes.app_analytics_service(settings.clone())),
             app_errors: Arc::new(fakes.app_errors_service(settings.clone())),
             server_errors: Arc::new(fakes.server_errors_service(settings.clone())),
@@ -137,7 +144,33 @@ impl TestApp {
             router: router(state),
             fakes,
             health,
+            web_analytics,
         }
+    }
+
+    /// As saved on the App status page.
+    pub async fn set_store_url(&self, platform: Platform, store_url: &str) {
+        let admin = self
+            .fakes
+            .add_admin("store@example.com", AdminStatus::Active)
+            .await;
+        self.fakes
+            .app_status_service()
+            .update_release_policy(
+                &admin.actor(),
+                platform,
+                ReleasePolicyInput {
+                    latest_version: "1.0.0".into(),
+                    latest_build: 1,
+                    min_supported_build: 1,
+                    store_url: store_url.into(),
+                    soft_update_enabled: true,
+                    remind_after_hours: 24,
+                    message: None,
+                },
+            )
+            .await
+            .unwrap();
     }
 
     pub async fn add_viewer(&self) -> Admin {

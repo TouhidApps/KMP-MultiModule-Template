@@ -2756,3 +2756,57 @@ async fn app_events_are_counted_per_day_and_installs_once(pool: PgPool) {
     assert_eq!(repository.delete_before(today).await.unwrap(), 2);
     assert_eq!(repository.active(yesterday, None).await.unwrap(), 2);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn web_counts_add_up_and_made_up_names_are_stopped(pool: PgPool) {
+    use app_domain::web_analytics::{WebAnalyticsRepository, WebCounts, WebKind};
+    use app_infrastructure::postgres::PgWebAnalyticsRepository;
+    use chrono::Days;
+
+    let repository = PgWebAnalyticsRepository::new(pool);
+    let today = now().date_naive();
+    let yesterday = today - Days::new(1);
+    let counts = |rows: &[(chrono::NaiveDate, WebKind, &str, u64)]| {
+        WebCounts(
+            rows.iter()
+                .map(|(day, kind, name, count)| ((*day, *kind, (*name).to_owned()), *count))
+                .collect(),
+        )
+    };
+
+    for kind in WebKind::ALL {
+        let first = counts(&[(yesterday, kind, "a", 1), (today, kind, "a", 2)]);
+        repository.save(&first, 10).await.unwrap();
+    }
+    let more = counts(&[
+        (today, WebKind::Source, "a", 1),
+        (today, WebKind::Source, "b", 9),
+    ]);
+    repository.save(&more, 10).await.unwrap();
+    // Today has two sources now: only those are counted further. Other
+    // kinds still have room.
+    let full = counts(&[
+        (today, WebKind::Source, "a", 1),
+        (today, WebKind::Source, "c", 50),
+        (today, WebKind::View, "c", 1),
+    ]);
+    repository.save(&full, 2).await.unwrap();
+
+    let top = |kind, limit| repository.top(kind, yesterday, limit);
+    assert_eq!(
+        top(WebKind::Source, 10).await.unwrap(),
+        [("b".to_owned(), 9), ("a".to_owned(), 5)]
+    );
+    assert_eq!(top(WebKind::View, 1).await.unwrap(), [("a".to_owned(), 3)]);
+    assert_eq!(
+        repository.per_day(WebKind::View, yesterday).await.unwrap(),
+        [(yesterday, 1), (today, 3)]
+    );
+    assert_eq!(
+        repository.per_day(WebKind::Visit, today).await.unwrap(),
+        [(today, 2)]
+    );
+
+    assert_eq!(repository.delete_before(today).await.unwrap(), 5);
+}

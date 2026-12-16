@@ -44,6 +44,7 @@ mod settings;
 mod tokens;
 mod two_factor;
 mod users;
+mod web_analytics;
 
 pub use accounts::{
     PgAccountRepository, PgAppCodeRepository, PgAppTokenRepository, PgSignInHistoryRepository,
@@ -75,6 +76,7 @@ pub use settings::PgSettingsRepository;
 pub use tokens::PgOneTimeTokenRepository;
 pub use two_factor::PgTwoFactorRepository;
 pub use users::PgUserRepository;
+pub use web_analytics::PgWebAnalyticsRepository;
 
 use app_core::error::AppError;
 

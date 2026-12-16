@@ -21,7 +21,7 @@ use crate::{
     legal, media, notices, outgoing_calls, pages, push, server_errors,
     settings::{self, SettingDef, SettingsCatalog, SettingsGroup},
     shared::PermissionGroup,
-    users,
+    users, web_analytics,
 };
 
 /// One feature, as the rest of the system sees it.
@@ -60,6 +60,7 @@ pub fn modules() -> Vec<Module> {
         emails::MODULE,
         feedback::MODULE,
         app_analytics::MODULE,
+        web_analytics::MODULE,
         app_errors::MODULE,
         server_errors::MODULE,
         outgoing_calls::MODULE,

@@ -3,11 +3,12 @@
 
 use app_domain::{
     app_analytics::{
-        EventCount, Period,
+        EventCount,
         permissions::VIEW,
         settings::{COLLECTING, KEEP_DAYS},
     },
     app_status::Platform,
+    shared::Period,
 };
 use serde::Serialize;
 use topcoat::{

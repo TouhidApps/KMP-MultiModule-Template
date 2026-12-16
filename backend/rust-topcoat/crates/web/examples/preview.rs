@@ -66,6 +66,7 @@ async fn main() {
         app_status: Arc::new(fakes.app_status_service()),
         settings: settings.clone(),
         app_analytics: Arc::new(fakes.app_analytics_service(settings.clone())),
+        web_analytics: Arc::new(fakes.web_analytics_service(settings.clone())),
         app_errors: Arc::new(fakes.app_errors_service(settings.clone())),
         server_errors: Arc::new(fakes.server_errors_service(settings.clone())),
         outgoing_calls: Arc::new(fakes.outgoing_calls_service(settings)),
@@ -112,12 +113,50 @@ async fn main() {
     seed_push_templates(&fakes).await;
     seed_feedback(&fakes, &demo_users).await;
     seed_app_analytics(&fakes).await;
+    seed_web_analytics(&fakes).await;
+    tokio::spawn(app_web::jobs::save_web_counts(state.web_analytics.clone()));
     seed_app_errors(&fakes).await;
     seed_server_errors(&fakes).await;
     seed_outgoing_calls(&fakes).await;
 
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
     topcoat::start(router(state)).await.expect("server");
+}
+
+/// 90 days of visits, with fewer on weekends and a campaign last week.
+async fn seed_web_analytics(fakes: &InMemory) {
+    use app_domain::web_analytics::{WebAnalyticsRepository, WebCounts, WebKind};
+
+    let today = fakes.clock.now().date_naive();
+    let mut counts = WebCounts::default();
+    for days_ago in 0..90_u64 {
+        let day = today - chrono::Days::new(days_ago);
+        let visits = (200 - days_ago) / if days_ago % 7 < 2 { 2 } else { 1 };
+        let campaign = if days_ago < 7 { 60 } else { 0 };
+        for (kind, name, count) in [
+            (WebKind::View, "/", visits + campaign),
+            (WebKind::View, "/faq", visits / 3),
+            (WebKind::View, "/about", visits / 5),
+            (WebKind::View, "/contact", visits / 9),
+            (WebKind::Visit, "/", visits + campaign),
+            (WebKind::Visit, "/faq", visits / 8),
+            (WebKind::Source, "(direct)", visits / 2),
+            (WebKind::Source, "google.com", visits / 2 + visits / 8),
+            (WebKind::Source, "newsletter", campaign),
+            (WebKind::Campaign, "newsletter / email / new-year", campaign),
+            (WebKind::StoreClick, "android", visits / 6),
+            (WebKind::StoreClick, "ios", visits / 10),
+        ] {
+            if count > 0 {
+                counts.0.insert((day, kind, name.to_owned()), count);
+            }
+        }
+    }
+    fakes
+        .web_analytics
+        .save(&counts, u32::MAX)
+        .await
+        .expect("in-memory");
 }
 
 /// A growing app: 90 days, more phones each week, most on the new version.
@@ -744,6 +783,7 @@ async fn seed_jobs(fakes: &InMemory) {
         push: Arc::new(fakes.push_service()),
         feedback: Arc::new(fakes.feedback_service()),
         app_analytics: Arc::new(fakes.app_analytics_service(Arc::new(fakes.settings_service()))),
+        web_analytics: Arc::new(fakes.web_analytics_service(Arc::new(fakes.settings_service()))),
         app_errors: Arc::new(fakes.app_errors_service(Arc::new(fakes.settings_service()))),
         server_errors: Arc::new(fakes.server_errors_service(Arc::new(fakes.settings_service()))),
         outgoing_calls: Arc::new(fakes.outgoing_calls_service(Arc::new(fakes.settings_service()))),

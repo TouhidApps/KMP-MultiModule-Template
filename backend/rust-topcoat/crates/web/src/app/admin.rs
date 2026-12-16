@@ -28,6 +28,7 @@ pub mod roles;
 pub mod server_errors;
 pub mod settings;
 pub mod users;
+pub mod web_analytics;
 
 use topcoat::{
     Result,

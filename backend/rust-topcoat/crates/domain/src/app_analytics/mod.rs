@@ -18,7 +18,7 @@ pub mod settings;
 
 pub use jobs::{APP_ANALYTICS_CLEANUP, CleanupAppAnalytics};
 pub use model::{
-    EventBatch, EventCount, EventInput, EventKey, EventKind, EventSender, MAX_PER_REQUEST, Period,
+    EventBatch, EventCount, EventInput, EventKey, EventKind, EventSender, MAX_PER_REQUEST,
     VersionCount,
 };
 pub use repository::AppAnalyticsRepository;

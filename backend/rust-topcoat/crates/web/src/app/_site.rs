@@ -6,28 +6,43 @@
 //! - `GET /faq`          questions and answers (`faq.rs`)
 //! - `GET /contact`      the contact form, `POST` sends it (`contact.rs`)
 //! - `GET /{slug}`, `GET /{language}/{slug}`  published pages (`lang_or_slug.rs`)
+//! - `GET /go/{store}`   counted link to an app store (`go/store.rs`)
 //! - `GET /robots.txt`   lets crawlers in, keeps them out of `/admin` and `/auth`
 //! - `GET /sitemap.xml`  the public pages
 //!
 //! Everything here is designed for phones first (see `ui/mod.rs`), uses no
-//! JavaScript and is indexable. Edit the copy in this file to fit your app.
+//! JavaScript and is indexable. `count_view` counts the pages sent.
+//!
+//! Edit the copy in this file to fit your app.
 
 pub mod contact;
 pub mod faq;
+pub mod go;
 pub mod lang_or_slug;
 pub mod privacy;
 pub mod terms;
 
 use std::fmt::Write as _;
 
-use app_domain::app_status::{Platform, ReleasePolicy};
+use app_domain::{
+    app_status::{Platform, ReleasePolicy},
+    web_analytics::{Client, PageView, Utm},
+};
 use topcoat::{
     Result,
     context::Cx,
-    router::{HeaderValue, header::CONTENT_TYPE, href, page, route},
+    router::{
+        Body, HeaderValue, Method, Next, StatusCode,
+        header::{CONTENT_TYPE, HOST, REFERER, USER_AGENT},
+        href, layer, page,
+        request::{headers, method, uri},
+        response::Response,
+        route,
+    },
     view::{View, component, view},
 };
 
+use self::go::store::store;
 use crate::{
     http::ResultExt,
     state::state,
@@ -36,6 +51,61 @@ use crate::{
         faq_translations, shown_faqs, site_page,
     },
 };
+
+/// Counts every page the site sends to a browser
+/// ([`app_domain::web_analytics`]). Adds nothing to the page: no script, no
+/// cookie, and no waiting, as counts are saved later.
+#[layer]
+async fn count_view(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
+    let response = next.run(cx, body).await?;
+    // 304: the browser shows the copy it has.
+    let shown = matches!(response.status(), StatusCode::OK | StatusCode::NOT_MODIFIED);
+    if shown && method(cx) == Method::GET && is_visit(cx) {
+        let own_host = header(cx, HOST.as_str()).unwrap_or_default();
+        state(cx).web_analytics.page_viewed(
+            &web_client(cx),
+            &PageView {
+                path: uri(cx).path(),
+                referrer: header(cx, REFERER.as_str()),
+                own_hosts: vec![own_host, &state(cx).site.base_url],
+                utm: utm(uri(cx).query().unwrap_or_default()),
+            },
+        );
+    }
+    Ok(response)
+}
+
+fn header<'a>(cx: &'a Cx, name: &str) -> Option<&'a str> {
+    headers(cx).get(name).and_then(|value| value.to_str().ok())
+}
+
+/// Not a page loaded ahead in case someone opens it, and not one shown
+/// inside the app (`?view=app`), which is not a visit of the website.
+fn is_visit(cx: &Cx) -> bool {
+    header(cx, "sec-purpose").is_none() && !lang_or_slug::in_app_view(cx).unwrap_or(false)
+}
+
+/// The browser of this request, for [`app_domain::web_analytics`].
+pub(crate) fn web_client(cx: &Cx) -> Client<'_> {
+    Client {
+        user_agent: header(cx, USER_AGENT.as_str()),
+        opted_out: header(cx, "sec-gpc") == Some("1") || header(cx, "dnt") == Some("1"),
+    }
+}
+
+/// The first value of each campaign parameter.
+fn utm(query: &str) -> Utm {
+    let value = |name: &str| {
+        form_urlencoded::parse(query.as_bytes())
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.into_owned())
+    };
+    Utm {
+        source: value("utm_source"),
+        medium: value("utm_medium"),
+        campaign: value("utm_campaign"),
+    }
+}
 
 const FEATURES: [(&str, &str, &str); 6] = [
     (
@@ -172,15 +242,16 @@ async fn features(cx: &Cx) -> Result<impl View> {
 }
 
 /// Store buttons. URLs come from the admin's App status page, so they are
-/// set in one place; a platform without a URL shows "Coming soon".
+/// set in one place, and the buttons lead there through `/go/{store}`,
+/// which counts the click; a platform without a URL shows "Coming soon".
 #[component]
 async fn download(cx: &Cx, policies: &[ReleasePolicy]) -> Result<impl View> {
     let store_url = |platform: Platform| {
         policies
             .iter()
             .find(|policy| policy.platform == platform)
-            .map(|policy| policy.store_url.clone())
-            .filter(|url| !url.is_empty())
+            .filter(|policy| !policy.store_url.is_empty())
+            .map(|_| href!(go::store::go, store: platform.to_string()).resolve(cx))
     };
     let stores = [
         ("Get it on", "Google Play", store_url(Platform::Android)),
@@ -195,7 +266,7 @@ async fn download(cx: &Cx, policies: &[ReleasePolicy]) -> Result<impl View> {
                 <div class="mx-auto mt-10 grid max-w-md gap-3 sm:max-w-xl sm:grid-cols-2">
                     for (small, store, url) in &stores {
                         if let Some(url) = url {
-                            <a href=(url.as_str()) rel="noopener" class="flex min-h-14 flex-col items-center justify-center rounded-xl bg-white px-6 py-3 text-slate-900 hover:bg-slate-100">
+                            <a href=(url.as_str()) rel="nofollow" class="flex min-h-14 flex-col items-center justify-center rounded-xl bg-white px-6 py-3 text-slate-900 hover:bg-slate-100">
                                 <span class="text-xs">(*small)</span>
                                 <span class="text-lg font-semibold">(*store)</span>
                             </a>
@@ -260,7 +331,7 @@ type TextFile = ([(topcoat::router::HeaderName, HeaderValue); 1], String);
 pub async fn robots(cx: &Cx) -> Result<TextFile> {
     let base = &state(cx).site.base_url;
     let body = format!(
-        "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /auth\n\nSitemap: {base}/sitemap.xml\n"
+        "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /auth\nDisallow: /go/\n\nSitemap: {base}/sitemap.xml\n"
     );
     Ok((
         [(

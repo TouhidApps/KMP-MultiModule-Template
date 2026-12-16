@@ -14,6 +14,8 @@
 //! ├── api/v1/feedback.rs     POST /api/v1/feedback        multipart: text and screenshot
 //! ├── api/v1/push/events.rs  POST /api/v1/push/events     pushes received and opened
 //! ├── api/v1/push/inbox.rs   GET  /api/v1/push/inbox, ./unread, POST ./read, ./read-all
+//! ├── _site.rs                GET  / and the other public pages (see there)
+//! │   └── go/store.rs         GET  /go/{store}             counted link to an app store
 //! ├── auth/login.rs           GET  /auth/login, POST /auth/login     password sign-in
 //! ├── auth/email_code.rs      GET  /auth/email-code, POST ./send, ./verify   code by email
 //! ├── auth/forgot_password.rs GET  /auth/forgot-password, POST       emails a reset link
@@ -65,6 +67,7 @@
 //!     ├── emails.rs           GET  /admin/emails
 //!     │   └── email_key.rs    GET  /admin/emails/{email_key}, POST ./save, ./preview, ./test, ./reset
 //!     ├── app_analytics.rs    GET  /admin/app-analytics?days=&platform=
+//!     ├── web_analytics.rs    GET  /admin/web-analytics?days=
 //!     ├── app_errors.rs       GET  /admin/app-errors?status=&platform=&q=
 //!     │   ├── rows.rs         GET  /admin/app-errors/rows   htmx fragment
 //!     │   └── error_id.rs     GET  /admin/app-errors/{error_id}, POST ./status, ./delete

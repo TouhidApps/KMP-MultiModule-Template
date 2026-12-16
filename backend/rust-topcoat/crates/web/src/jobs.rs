@@ -33,9 +33,12 @@ use app_domain::{
         AppCodeRepository, AppTokenRepository, CleanupAppTokens, SignInHistoryRepository,
         TOKENS_CLEANUP,
     },
+    web_analytics::{CleanupWebAnalytics, WEB_ANALYTICS_CLEANUP, WebAnalyticsService},
 };
 use app_infrastructure::telemetry::job_span;
 use tracing::Instrument;
+
+use crate::AppState;
 
 /// How often an idle worker looks for due jobs.
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -57,6 +60,7 @@ pub struct HandlerDeps {
     pub push: Arc<PushService>,
     pub feedback: Arc<FeedbackService>,
     pub app_analytics: Arc<AppAnalyticsService>,
+    pub web_analytics: Arc<WebAnalyticsService>,
     pub app_errors: Arc<AppErrorsService>,
     pub server_errors: Arc<ServerErrorsService>,
     pub outgoing_calls: Arc<OutgoingCallsService>,
@@ -101,6 +105,10 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
             Arc::new(CleanupAppAnalytics(deps.app_analytics)),
         )
         .with(
+            WEB_ANALYTICS_CLEANUP.kind,
+            Arc::new(CleanupWebAnalytics(deps.web_analytics)),
+        )
+        .with(
             APP_ERRORS_SPIKES.kind,
             Arc::new(CheckSpikes(deps.app_errors.clone())),
         )
@@ -126,12 +134,7 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
 #[must_use]
 pub fn postgres(
     pool: &app_infrastructure::db::Pool,
-    push: Arc<PushService>,
-    feedback: Arc<FeedbackService>,
-    app_analytics: Arc<AppAnalyticsService>,
-    app_errors: Arc<AppErrorsService>,
-    server_errors: Arc<ServerErrorsService>,
-    outgoing_calls: Arc<OutgoingCallsService>,
+    state: &AppState,
 ) -> (Arc<JobRunner>, Arc<Scheduler>) {
     use app_infrastructure::postgres::{
         PgAppCodeRepository, PgAppTokenRepository, PgJobRepository, PgOneTimeTokenRepository,
@@ -147,12 +150,13 @@ pub fn postgres(
         app_tokens: Arc::new(PgAppTokenRepository::new(pool.clone())),
         app_codes: Arc::new(PgAppCodeRepository::new(pool.clone())),
         sign_ins: Arc::new(PgSignInHistoryRepository::new(pool.clone())),
-        push,
-        feedback,
-        app_analytics,
-        app_errors,
-        server_errors,
-        outgoing_calls,
+        push: state.push.clone(),
+        feedback: state.feedback.clone(),
+        app_analytics: state.app_analytics.clone(),
+        web_analytics: state.web_analytics.clone(),
+        app_errors: state.app_errors.clone(),
+        server_errors: state.server_errors.clone(),
+        outgoing_calls: state.outgoing_calls.clone(),
         clock: clock.clone(),
     });
     (
@@ -238,6 +242,24 @@ async fn attempt(runner: &Arc<JobRunner>, job: &Job) -> Result<(), JobFailure> {
     }
 }
 
+/// Between two saves of the website's counts.
+const SAVE_WEB_COUNTS_EVERY: Duration = Duration::from_secs(5);
+/// After a failed save, so a database that is away is not asked all the time.
+const SAVE_WEB_COUNTS_PAUSE: Duration = Duration::from_secs(30);
+
+/// Saves what the website counted, for as long as the server runs. Every
+/// server does this, also one without job workers: the counts are in its
+/// memory.
+pub async fn save_web_counts(service: Arc<WebAnalyticsService>) {
+    loop {
+        tokio::time::sleep(SAVE_WEB_COUNTS_EVERY).await;
+        if let Err(error) = service.save_counted().await {
+            tracing::warn!(%error, "could not store website counts; trying again");
+            tokio::time::sleep(SAVE_WEB_COUNTS_PAUSE).await;
+        }
+    }
+}
+
 async fn schedule(scheduler: Arc<Scheduler>) {
     let mut interval = tokio::time::interval(SCHEDULER_INTERVAL);
     loop {
@@ -276,6 +298,9 @@ mod tests {
             feedback: std::sync::Arc::new(fakes.feedback_service()),
             app_analytics: Arc::new(
                 fakes.app_analytics_service(Arc::new(fakes.settings_service())),
+            ),
+            web_analytics: Arc::new(
+                fakes.web_analytics_service(Arc::new(fakes.settings_service())),
             ),
             app_errors: std::sync::Arc::new(
                 fakes.app_errors_service(std::sync::Arc::new(fakes.settings_service())),

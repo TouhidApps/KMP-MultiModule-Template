@@ -2,7 +2,7 @@
 
 mod common;
 
-use app_domain::{app_status::Platform, auth::AdminStatus, testing::TEST_PASSWORD};
+use app_domain::app_status::Platform;
 use common::TestApp;
 use http::StatusCode;
 
@@ -34,37 +34,17 @@ async fn landing_page_is_public_branded_and_indexable() {
 }
 
 #[tokio::test]
-async fn store_buttons_use_the_urls_set_on_the_app_status_page() {
+async fn store_buttons_show_for_the_urls_set_on_the_app_status_page() {
     let app = TestApp::new().await;
-    let owner = app
-        .fakes
-        .add_admin("store@example.com", AdminStatus::Active)
-        .await;
-    let _ = TEST_PASSWORD;
-    app.fakes
-        .app_status_service()
-        .update_release_policy(
-            &owner.actor(),
-            Platform::Android,
-            app_domain::app_status::ReleasePolicyInput {
-                latest_version: "1.0.0".into(),
-                latest_build: 1,
-                min_supported_build: 1,
-                store_url: "https://play.google.com/store/apps/details?id=bd.kmp.app".into(),
-                soft_update_enabled: true,
-                remind_after_hours: 24,
-                message: None,
-            },
-        )
-        .await
-        .unwrap();
+    app.set_store_url(
+        Platform::Android,
+        "https://play.google.com/store/apps/details?id=bd.kmp.app",
+    )
+    .await;
 
     let page = app.get("/", None).await;
 
-    assert!(
-        page.body
-            .contains("https://play.google.com/store/apps/details?id=bd.kmp.app")
-    );
+    assert!(page.body.contains("href=\"/go/android\""));
     assert!(
         page.body.contains("Coming soon"),
         "iOS has no store URL yet"

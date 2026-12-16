@@ -117,6 +117,8 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/admin/feedback?status=&category=&q=`, `./{id}`; POST `./{id}/status`, `./{id}/notes`, `./{id}/delete` | Feedback: status tabs with counts, search, screenshot, private notes, reply by email ([docs](../../docs/features/feedback.md)) |
 | POST | `/api/v1/app-events` | The app sends up to 100 screens, clicks and events; works signed out ([docs](../../docs/features/app-analytics.md)) |
 | GET | `/admin/app-analytics?days=&platform=` | Active installs, top screens, clicks, events, platforms and versions ([docs](../../docs/features/app-analytics.md)) |
+| GET | `/admin/web-analytics?days=` | Website visits, pages, sources, campaigns and store clicks ([docs](../../docs/features/web-analytics.md)) |
+| GET | `/go/{store}` | Counts a click on a store button and redirects to the store ([docs](../../docs/features/web-analytics.md#store-buttons-get-gostore)) |
 | POST | `/api/v1/app-errors` | The app reports up to 20 errors or crashes; works signed out ([docs](../../docs/features/app-errors.md)) |
 | GET | `/admin/app-errors?status=&platform=&q=`, `./{id}`; POST `./{id}/status`, `./{id}/delete` | App errors: grouped, with a chart, versions and stack traces ([docs](../../docs/features/app-errors.md)) |
 | GET | `/admin/server-errors?status=&source=&q=`, `./{id}`; POST `./{id}/status`, `./{id}/delete` | Server errors: grouped, found by request ID. Every answer has an `X-Request-Id` ([docs](../../docs/features/server-errors.md)) |

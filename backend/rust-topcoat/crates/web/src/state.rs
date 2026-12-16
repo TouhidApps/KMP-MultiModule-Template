@@ -40,6 +40,7 @@ use app_domain::{
         UsersService,
         account::{AccountDeps, AccountService},
     },
+    web_analytics::WebAnalyticsService,
 };
 use app_infrastructure::{
     db::{self, Pool},
@@ -56,6 +57,7 @@ use app_infrastructure::{
         PgOneTimeTokenRepository, PgOutgoingCallRepository, PgPageRepository, PgPushRepository,
         PgPushTemplateRepository, PgRoleRepository, PgServerErrorRepository, PgSessionRepository,
         PgSettingsRepository, PgSignInHistoryRepository, PgTwoFactorRepository, PgUserRepository,
+        PgWebAnalyticsRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -107,6 +109,7 @@ pub struct AppState {
     pub push_templates: Arc<PushTemplateService>,
     pub feedback: Arc<FeedbackService>,
     pub app_analytics: Arc<AppAnalyticsService>,
+    pub web_analytics: Arc<WebAnalyticsService>,
     pub app_errors: Arc<AppErrorsService>,
     pub server_errors: Arc<ServerErrorsService>,
     pub outgoing_calls: Arc<OutgoingCallsService>,
@@ -134,6 +137,7 @@ pub struct Features {
     pub push_templates: Arc<PushTemplateService>,
     pub feedback: Arc<FeedbackService>,
     pub app_analytics: Arc<AppAnalyticsService>,
+    pub web_analytics: Arc<WebAnalyticsService>,
     pub app_errors: Arc<AppErrorsService>,
     pub server_errors: Arc<ServerErrorsService>,
     pub outgoing_calls: Arc<OutgoingCallsService>,
@@ -246,6 +250,7 @@ impl AppState {
             push_templates: features.push_templates,
             feedback: features.feedback,
             app_analytics: features.app_analytics,
+            web_analytics: features.web_analytics,
             app_errors: features.app_errors,
             server_errors: features.server_errors,
             outgoing_calls: features.outgoing_calls,
@@ -330,6 +335,7 @@ impl AppState {
                 clock.clone(),
             )),
             app_analytics: app_analytics_service(pool, &settings, &clock),
+            web_analytics: web_analytics_service(pool, &settings, &clock),
             app_errors: app_errors_service(config, pool, &settings, &emails, &audit, &clock),
             server_errors: server_errors_service(pool, &settings, &audit, &clock),
             outgoing_calls: Arc::new(OutgoingCallsService::new(
@@ -395,6 +401,18 @@ fn app_analytics_service(
 ) -> Arc<AppAnalyticsService> {
     Arc::new(AppAnalyticsService::new(
         Arc::new(PgAppAnalyticsRepository::new(pool.clone())),
+        settings.clone(),
+        clock.clone(),
+    ))
+}
+
+fn web_analytics_service(
+    pool: &Pool,
+    settings: &Arc<SettingsService>,
+    clock: &Arc<dyn Clock>,
+) -> Arc<WebAnalyticsService> {
+    Arc::new(WebAnalyticsService::new(
+        Arc::new(PgWebAnalyticsRepository::new(pool.clone())),
         settings.clone(),
         clock.clone(),
     ))
