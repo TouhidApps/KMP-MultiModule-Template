@@ -36,6 +36,7 @@ use crate::{
         EmailCodeService, OneTimeToken, OneTimeTokenRepository, PasswordHasher,
         PasswordResetService, RegistrationService, SessionKey, SessionRepository, TokenPurpose,
     },
+    backups::{Backup, BackupRepository, BackupState, BackupStore, BackupsService},
     banners::{Banner, BannerFilter, BannerRepository, BannerStatus, BannersService},
     captcha::{SumCaptcha, UsedCaptchas},
     devices::{Device, DeviceCheckIn, DeviceFilter, DeviceRepository, DeviceStats, DevicesService},
@@ -83,8 +84,8 @@ use crate::{
         Email, Mailer, OutgoingEmail, PermissionSet, SecretGenerator, ServiceCheck, ServiceState,
     },
     system_health::{
-        CheckedService, CheckedServices, DatabaseHealth, PoolHealth, QueueHealth, ServerInfo,
-        ServiceChecks, SystemHealthRepository, SystemHealthService, TableSize,
+        BackupHealth, CheckedService, CheckedServices, DatabaseHealth, PoolHealth, QueueHealth,
+        ServerInfo, ServiceChecks, SystemHealthRepository, SystemHealthService, TableSize,
     },
     users::{
         AppUser, UserFilter, UserRepository, UserStats, UserStatus, UsersService,
@@ -134,6 +135,7 @@ pub struct InMemory {
     pub outgoing_calls: Arc<InMemoryOutgoingCalls>,
     pub rate_limits: Arc<InMemoryRateLimits>,
     pub system: Arc<InMemorySystem>,
+    pub backups: Arc<InMemoryBackups>,
     pub media_usage: Arc<InMemoryMediaUsage>,
     pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
@@ -217,6 +219,7 @@ impl InMemory {
             outgoing_calls: Arc::default(),
             rate_limits: Arc::default(),
             system: Arc::default(),
+            backups: Arc::default(),
             media_usage: Arc::default(),
             legal: Arc::default(),
             shared_features: OnceLock::new(),
@@ -454,6 +457,18 @@ impl InMemory {
         FeedbackService::new(
             self.feedback.clone(),
             Arc::new(self.files_service()),
+            Arc::new(self.audit_service()),
+            self.clock(),
+        )
+    }
+
+    #[must_use]
+    pub fn backups_service(&self, settings: Arc<SettingsService>) -> BackupsService {
+        BackupsService::new(
+            self.backups.clone(),
+            self.backups.clone(),
+            Arc::new(self.jobs_service()),
+            settings,
             Arc::new(self.audit_service()),
             self.clock(),
         )
@@ -1270,6 +1285,14 @@ impl UserRepository for InMemoryUsers {
 
 #[derive(Debug, Default)]
 pub struct InMemoryAudit(Mutex<Vec<AuditEntry>>);
+
+impl InMemoryAudit {
+    /// Oldest first.
+    #[must_use]
+    pub fn entries(&self) -> Vec<AuditEntry> {
+        self.0.lock().expect("lock").clone()
+    }
+}
 
 #[async_trait]
 impl AuditRepository for InMemoryAudit {
@@ -4701,6 +4724,7 @@ impl RateLimitRepository for InMemoryRateLimits {
 pub struct InMemorySystem {
     health: Mutex<(DatabaseHealth, QueueHealth)>,
     services: Mutex<Vec<CheckedService>>,
+    backups: Mutex<BackupHealth>,
 }
 
 impl Default for InMemorySystem {
@@ -4735,6 +4759,7 @@ impl Default for InMemorySystem {
         };
         Self {
             health: Mutex::new((database, QueueHealth::default())),
+            backups: Mutex::default(),
             services: Mutex::new(vec![
                 service("Email", "smtp.example.com accepts the sign-in."),
                 service("Firebase", "Signs in to the project kmp-uat."),
@@ -4749,6 +4774,10 @@ impl InMemorySystem {
         let mut health = self.health.lock().expect("lock");
         let (database, queue) = &mut *health;
         change(database, queue);
+    }
+
+    pub fn set_backups(&self, backups: BackupHealth) {
+        *self.backups.lock().expect("lock") = backups;
     }
 
     pub fn set_service(&self, name: &str, state: ServiceState) {
@@ -4767,6 +4796,10 @@ impl SystemHealthRepository for InMemorySystem {
     async fn queue(&self, _now: DateTime<Utc>) -> AppResult<QueueHealth> {
         Ok(self.health.lock().expect("lock").1)
     }
+
+    async fn backups(&self) -> AppResult<BackupHealth> {
+        Ok(*self.backups.lock().expect("lock"))
+    }
 }
 
 #[async_trait]
@@ -4776,5 +4809,131 @@ impl ServiceChecks for InMemorySystem {
             checked_at: DateTime::UNIX_EPOCH,
             services: self.services.lock().expect("lock").clone(),
         }
+    }
+}
+
+/// The `backups` table, and the copies.
+#[derive(Default)]
+pub struct InMemoryBackups {
+    rows: Mutex<Vec<Backup>>,
+    copies: Mutex<std::collections::BTreeSet<String>>,
+    failure: Mutex<Option<String>>,
+}
+
+impl InMemoryBackups {
+    /// Why the next backups fail; `None`: they work again.
+    pub fn fail(&self, reason: Option<&str>) {
+        *self.failure.lock().expect("lock") = reason.map(str::to_owned);
+    }
+
+    #[must_use]
+    pub fn has(&self, key: &str) -> bool {
+        self.copies.lock().expect("lock").contains(key)
+    }
+
+    #[must_use]
+    pub fn all(&self) -> Vec<Backup> {
+        self.rows.lock().expect("lock").clone()
+    }
+
+    /// Of every copy.
+    #[must_use]
+    pub fn content(&self) -> Vec<u8> {
+        b"PGDMP a made-up copy of the database ".repeat(20)
+    }
+}
+
+#[async_trait]
+impl BackupRepository for InMemoryBackups {
+    async fn insert(&self, backup: &Backup) -> AppResult<()> {
+        self.rows.lock().expect("lock").push(backup.clone());
+        Ok(())
+    }
+
+    async fn set_state(&self, id: Uuid, state: &BackupState) -> AppResult<()> {
+        let mut rows = self.rows.lock().expect("lock");
+        for row in rows.iter_mut().filter(|row| row.id == id) {
+            row.state = state.clone();
+        }
+        Ok(())
+    }
+
+    async fn find(&self, id: Uuid) -> AppResult<Option<Backup>> {
+        Ok(self.all().into_iter().find(|row| row.id == id))
+    }
+
+    async fn list(&self, page: &PageRequest) -> AppResult<Page<Backup>> {
+        let mut rows = self.all();
+        rows.retain(|row| {
+            page.after
+                .is_none_or(|after| (row.started_at, row.id) < (after.created_at, after.id))
+        });
+        rows.sort_by_key(|row| std::cmp::Reverse((row.started_at, row.id)));
+        Ok(Page::from_rows(rows, page))
+    }
+
+    async fn fail_unfinished(
+        &self,
+        before: DateTime<Utc>,
+        now: DateTime<Utc>,
+        reason: &str,
+    ) -> AppResult<()> {
+        let mut rows = self.rows.lock().expect("lock");
+        for row in rows.iter_mut() {
+            if row.state == BackupState::Running && row.started_at < before {
+                row.state = BackupState::Failed {
+                    finished_at: now,
+                    reason: reason.to_owned(),
+                };
+            }
+        }
+        Ok(())
+    }
+
+    async fn expired(&self, before: DateTime<Utc>) -> AppResult<Vec<Backup>> {
+        let mut rows = self.all();
+        let newest = rows
+            .iter()
+            .filter(|row| matches!(row.state, BackupState::Done { .. }))
+            .max_by_key(|row| (row.started_at, row.id))
+            .map(|row| row.id);
+        rows.retain(|row| {
+            row.state != BackupState::Running && row.started_at < before && Some(row.id) != newest
+        });
+        Ok(rows)
+    }
+
+    async fn delete(&self, id: Uuid) -> AppResult<()> {
+        self.rows.lock().expect("lock").retain(|row| row.id != id);
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl BackupStore for InMemoryBackups {
+    fn is_local(&self) -> bool {
+        true
+    }
+
+    async fn create(&self, key: &str) -> Result<u64, String> {
+        if let Some(reason) = self.failure.lock().expect("lock").clone() {
+            return Err(reason);
+        }
+        self.copies.lock().expect("lock").insert(key.to_owned());
+        Ok(self.content().len() as u64)
+    }
+
+    async fn read(&self, key: &str, start: u64, length: u64) -> AppResult<Vec<u8>> {
+        if !self.has(key) {
+            return Err(AppError::NotFound);
+        }
+        let number = |value| usize::try_from(value).expect("small");
+        let part = number(start)..number(start + length);
+        Ok(self.content()[part].to_vec())
+    }
+
+    async fn delete(&self, key: &str) -> AppResult<()> {
+        self.copies.lock().expect("lock").remove(key);
+        Ok(())
     }
 }

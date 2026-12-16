@@ -58,6 +58,15 @@ pub struct QueueHealth {
     pub oldest_due_at: Option<DateTime<Utc>>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BackupHealth {
+    /// When the newest one that worked was started.
+    pub last_at: Option<DateTime<Utc>>,
+    /// `false` while the schedule is paused, for example because the database
+    /// host makes backups.
+    pub is_scheduled: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedService {
     pub name: &'static str,
@@ -77,11 +86,15 @@ pub struct SystemReport {
     pub server: ServerInfo,
     pub database: DatabaseHealth,
     pub queue: QueueHealth,
+    pub backups: BackupHealth,
 }
 
 impl SystemReport {
     /// A job that is due waits a few seconds at most while workers run.
     const LATE_JOB_MINUTES: i64 = 5;
+
+    /// Backups are made every night; one may fail.
+    const OLD_BACKUP_HOURS: i64 = 50;
 
     /// What needs a look, in words for admins. Empty: all is well.
     #[must_use]
@@ -114,6 +127,16 @@ impl SystemReport {
             0 => {}
             1 => problems.push("1 job failed for good in the last 24 hours.".to_owned()),
             many => problems.push(format!("{many} jobs failed for good in the last 24 hours.")),
+        }
+        if let BackupHealth {
+            last_at: Some(last_at),
+            is_scheduled: true,
+        } = self.backups
+        {
+            let age = self.checked_at - last_at;
+            if age.num_hours() > Self::OLD_BACKUP_HOURS {
+                problems.push(format!("The last backup is {} days old.", age.num_days()));
+            }
         }
         problems
     }
@@ -157,7 +180,20 @@ mod tests {
                 tables: Vec::new(),
             },
             queue: QueueHealth::default(),
+            backups: BackupHealth {
+                last_at: Some(now() - Duration::hours(49)),
+                is_scheduled: true,
+            },
         }
+    }
+
+    #[test]
+    fn an_old_backup_is_a_problem_unless_the_schedule_is_paused() {
+        let mut report = report();
+        report.backups.last_at = Some(now() - Duration::days(4));
+        assert_eq!(report.problems(), ["The last backup is 4 days old."]);
+        report.backups.is_scheduled = false;
+        assert_eq!(report.problems(), Vec::<String>::new());
     }
 
     #[test]

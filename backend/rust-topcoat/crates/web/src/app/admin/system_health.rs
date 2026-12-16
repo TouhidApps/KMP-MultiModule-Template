@@ -6,7 +6,9 @@ pub mod services;
 
 use app_domain::{
     jobs::permissions::VIEW as VIEW_JOBS,
-    system_health::{DatabaseHealth, QueueHealth, SystemReport, TableSize, permissions::VIEW},
+    system_health::{
+        BackupHealth, DatabaseHealth, QueueHealth, SystemReport, TableSize, permissions::VIEW,
+    },
 };
 use chrono::TimeDelta;
 use topcoat::{
@@ -97,7 +99,7 @@ pub async fn index(cx: &Cx) -> Result<impl View> {
         </div>
         server_cards(report: &report, env: &env)
         queue_cards(queue: &report.queue)
-        database_cards(database: &report.database)
+        database_cards(database: &report.database, backups: &report.backups)
         database_tables(tables: &report.database.tables)
     })
 }
@@ -145,17 +147,31 @@ async fn queue_cards(cx: &Cx, queue: &QueueHealth) -> Result<impl View> {
 }
 
 #[component]
-async fn database_cards(cx: &Cx, database: &DatabaseHealth) -> Result<impl View> {
+async fn database_cards(
+    cx: &Cx,
+    database: &DatabaseHealth,
+    backups: &BackupHealth,
+) -> Result<impl View> {
+    let last_backup = backups.last_at.map_or_else(
+        || "None".to_owned(),
+        |at| at.format("%-d %b %H:%M").to_string(),
+    );
+    let backup_hint = if backups.is_scheduled {
+        "UTC, made every night"
+    } else {
+        "the schedule is paused"
+    };
     let pool = database.pool;
     let version = format!("PostgreSQL {}", database.version);
     let migration = format!("last migration {}", database.migration);
     Ok(view! {
         <h2 class="mb-3 text-base font-semibold">"Database"</h2>
-        <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-3">
             stat_card(label: "Size", value: size(database.size_bytes), hint: Some(version.as_str()))
             stat_card(label: "Answers in", value: format!("{}\u{a0}ms", database.answer_ms), hint: Some(migration.as_str()))
             stat_card(label: "Connections in use", value: format!("{} of {}", pool.in_use, pool.max), hint: Some("this server"))
             stat_card(label: "All connections", value: format!("{} of {}", database.connections, database.max_connections), hint: Some("database server"))
+            stat_card(label: "Last backup", value: last_backup, hint: Some(backup_hint))
         </div>
     })
 }

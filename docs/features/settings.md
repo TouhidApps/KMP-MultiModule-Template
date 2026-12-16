@@ -36,6 +36,7 @@ Settings that every project needs come with the template, under **General**:
 | `rate_limits.blocking` | on/off | no | refuse API calls over the [limits](rate-limits.md) |
 | `rate_limits.per_address`, `per_install`, `per_user` | number | no | API calls a minute ([rate limits](rate-limits.md)) |
 | `rate_limits.keep_days` | number (7 to 90) | no | how long API callers are kept |
+| `backups.keep_days` | number (1 to 365) | no | how long [backups](backups.md) are kept |
 
 They replace the `TODO` constants in the app's `core/common/.../Const.kt` once
 [remote config](remote-config.md) sends them.

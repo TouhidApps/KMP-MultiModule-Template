@@ -10,6 +10,7 @@ pub mod app_analytics;
 pub mod app_errors;
 pub mod app_status;
 pub mod audit_logs;
+pub mod backups;
 pub mod banners;
 pub mod devices;
 pub mod emails;

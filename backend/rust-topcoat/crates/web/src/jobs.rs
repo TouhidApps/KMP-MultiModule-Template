@@ -21,6 +21,7 @@ use app_domain::{
         CleanupAppErrors, SendSummary,
     },
     auth::{OneTimeTokenRepository, SessionRepository},
+    backups::{BACKUPS_CREATE, BackupsService, CreateBackup},
     feedback::{CleanupFeedback, FEEDBACK_CLEANUP, FeedbackService},
     jobs::{
         JOB_TIMEOUT_SECONDS, Job, JobFailure, JobHandlers, JobRepository, JobRunner, Scheduler,
@@ -68,6 +69,7 @@ pub struct HandlerDeps {
     pub server_errors: Arc<ServerErrorsService>,
     pub outgoing_calls: Arc<OutgoingCallsService>,
     pub rate_limits: Arc<RateLimitsService>,
+    pub backups: Arc<BackupsService>,
     pub clock: Arc<dyn Clock>,
 }
 
@@ -140,6 +142,7 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
             RATE_LIMITS_CLEANUP.kind,
             Arc::new(CleanupRateLimits(deps.rate_limits)),
         )
+        .with(BACKUPS_CREATE.kind, Arc::new(CreateBackup(deps.backups)))
 }
 
 /// The runner and scheduler on PostgreSQL, for `main`.
@@ -171,6 +174,7 @@ pub fn postgres(
         server_errors: state.server_errors.clone(),
         outgoing_calls: state.outgoing_calls.clone(),
         rate_limits: state.rate_limits.clone(),
+        backups: state.backups.clone(),
         clock: clock.clone(),
     });
     (
@@ -342,6 +346,7 @@ mod tests {
             outgoing_calls: Arc::new(
                 fakes.outgoing_calls_service(Arc::new(fakes.settings_service())),
             ),
+            backups: Arc::new(fakes.backups_service(Arc::new(fakes.settings_service()))),
             rate_limits: Arc::new(fakes.rate_limits_service(Arc::new(fakes.settings_service()))),
             clock: fakes.clock(),
         });

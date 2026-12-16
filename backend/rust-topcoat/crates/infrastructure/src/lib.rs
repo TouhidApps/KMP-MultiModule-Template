@@ -9,6 +9,7 @@
 //! - [`storage`]: uploaded files in a local folder or an S3-compatible bucket.
 //! - [`telemetry`]: structured logging.
 
+pub mod backups;
 pub mod db;
 pub mod fcm;
 pub mod id_tokens;

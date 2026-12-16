@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use app_core::error::AppResult;
 use app_domain::system_health::{
-    DatabaseHealth, PoolHealth, QueueHealth, SystemHealthRepository, TableSize,
+    BackupHealth, DatabaseHealth, PoolHealth, QueueHealth, SystemHealthRepository, TableSize,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -115,6 +115,21 @@ impl SystemHealthRepository for PgSystemHealthRepository {
             running: running.unsigned_abs(),
             failed_today: failed.unsigned_abs(),
             oldest_due_at,
+        })
+    }
+
+    async fn backups(&self) -> AppResult<BackupHealth> {
+        let (last_at, is_scheduled) = sqlx::query_as(
+            "SELECT (SELECT max(started_at) FROM backups WHERE status = 'done'), \
+                    EXISTS (SELECT 1 FROM job_schedules \
+                             WHERE kind = 'backups.create' AND enabled)",
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(BackupHealth {
+            last_at,
+            is_scheduled,
         })
     }
 }

@@ -76,6 +76,7 @@ The Admin role gets both permissions and the Viewer role `jobs.view`
 | `web_analytics.cleanup` | daily 04:15 UTC | deletes [web analytics](web-analytics.md) older than the set number of days |
 | `login_analytics.cleanup` | daily 04:25 UTC | deletes [sign-in tries](login-analytics.md) older than the set number of days |
 | `rate_limits.cleanup` | daily 04:35 UTC | deletes [API callers](rate-limits.md) older than the set number of days |
+| `backups.create` | daily 02:30 UTC | [backs up the database](backups.md) and deletes old backups |
 | `app_errors.daily_summary` | daily 03:05 UTC | emails the app errors of the last 24 hours |
 | `app_errors.cleanup` | daily 03:35 UTC | deletes app errors not seen for the set number of days |
 | `server_errors.cleanup` | daily 03:45 UTC | deletes [server errors](server-errors.md) not seen for the set number of days |

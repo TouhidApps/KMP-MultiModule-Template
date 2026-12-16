@@ -80,6 +80,9 @@
 //!     │   └── error_id.rs     GET  /admin/server-errors/{error_id}, POST ./status, ./delete
 //!     ├── outgoing_calls.rs   GET  /admin/outgoing-calls?show=&provider=&q=
 //!     │   └── rows.rs         GET  /admin/outgoing-calls/rows   htmx fragment
+//!     ├── backups.rs          GET  /admin/backups; POST ./create
+//!     │   ├── rows.rs         GET  /admin/backups/rows   htmx fragment
+//!     │   └── backup_id.rs    GET  /admin/backups/{backup_id}/download
 //!     ├── system_health.rs    GET  /admin/system-health
 //!     │   └── services.rs     GET  /admin/system-health/services   htmx fragment
 //!     ├── rate_limits.rs      GET  /admin/rate-limits?days=&kind=

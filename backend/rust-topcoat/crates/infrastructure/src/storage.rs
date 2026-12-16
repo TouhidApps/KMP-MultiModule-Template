@@ -65,9 +65,18 @@ impl ObjectFileStorage {
         Ok(Self { store, calls })
     }
 
+    #[must_use]
+    pub fn is_local(&self) -> bool {
+        self.calls.is_none()
+    }
+
+    pub(crate) fn store(&self) -> Arc<dyn ObjectStore> {
+        self.store.clone()
+    }
+
     /// Runs one call to the bucket and notes it. A missing file is an answer,
     /// not a failure.
-    async fn noted<T>(
+    pub(crate) async fn noted<T>(
         &self,
         operation: Operation,
         work: impl Future<Output = object_store::Result<T>>,
@@ -104,10 +113,10 @@ impl ServiceCheck for ObjectFileStorage {
             self.delete(&key).await?;
             AppResult::Ok(read)
         };
-        let place = if self.calls.is_some() {
-            "The S3 bucket"
-        } else {
+        let place = if self.is_local() {
             "The folder on this server"
+        } else {
+            "The S3 bucket"
         };
         match tried.await {
             Ok(Some(read)) if read == content => {

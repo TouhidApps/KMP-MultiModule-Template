@@ -74,6 +74,10 @@ png = "0.18"
 http = "1"
 # Reads `utm_*` from addresses.
 form_urlencoded = "1"
+# Sends a backup to the browser part by part.
+http-body-util = { version = "0.1", features = ["channel"] }
+# The password in `DATABASE_URL`, for pg_dump.
+percent-encoding = "2"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

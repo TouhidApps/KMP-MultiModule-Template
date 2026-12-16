@@ -85,10 +85,12 @@ pub enum AuditAction {
     AppErrorDeleted,
     ServerErrorStatusChanged,
     ServerErrorDeleted,
+    BackupRequested,
+    BackupDownloaded,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 76] = [
+    pub const ALL: [Self; 78] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -165,6 +167,8 @@ impl AuditAction {
         Self::AppErrorDeleted,
         Self::ServerErrorStatusChanged,
         Self::ServerErrorDeleted,
+        Self::BackupRequested,
+        Self::BackupDownloaded,
     ];
 
     /// The value stored in the database and used in filters.
@@ -247,6 +251,8 @@ impl AuditAction {
             Self::AppErrorDeleted => "app_error.deleted",
             Self::ServerErrorStatusChanged => "server_error.status_changed",
             Self::ServerErrorDeleted => "server_error.deleted",
+            Self::BackupRequested => "backup.requested",
+            Self::BackupDownloaded => "backup.downloaded",
         }
     }
 
@@ -329,6 +335,8 @@ impl AuditAction {
             Self::AppErrorDeleted => "Deleted an app error",
             Self::ServerErrorStatusChanged => "Changed the status of a server error",
             Self::ServerErrorDeleted => "Deleted a server error",
+            Self::BackupRequested => "Started a backup",
+            Self::BackupDownloaded => "Downloaded a backup",
         }
     }
 }

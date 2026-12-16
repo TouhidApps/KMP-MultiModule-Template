@@ -20,6 +20,7 @@ async fn viewers_see_the_server_the_database_and_the_jobs() {
         "audit_logs",
         "PostgreSQL 17.2",
         "2 of 10",
+        "Last backup",
         "hx-get=\"/admin/system-health/services\"",
         "href=\"/admin/jobs\"",
     ] {

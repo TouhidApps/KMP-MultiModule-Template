@@ -129,6 +129,7 @@ dependencies = [
  "jsonwebtoken",
  "lettre",
  "object_store",
+ "percent-encoding",
  "reqwest",
  "rsa",
  "serde",
@@ -153,6 +154,7 @@ dependencies = [
  "chrono",
  "form_urlencoded",
  "http",
+ "http-body-util",
  "png",
  "pulldown-cmark",
  "qrcode",
@@ -1099,6 +1101,7 @@ dependencies = [
  "http",
  "http-body",
  "pin-project-lite",
+ "tokio",
 ]
 
 [[package]]

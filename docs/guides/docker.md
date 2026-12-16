@@ -72,13 +72,15 @@ them all, the database included.** To clear only the test caches:
 
 ## The image
 
-`Dockerfile` has three stages:
+`Dockerfile` has four stages:
 
-1. `toolchain`: Rust plus CA certificates (`build.rs` downloads Tailwind and
+1. `pg-dump`: PostgreSQL's `pg_dump` and its libraries, for
+   [backups](../features/backups.md). Keep its version at or above your database's.
+2. `toolchain`: Rust plus CA certificates (`build.rs` downloads Tailwind and
    checks its checksum). The `test` service uses this stage with the source
    mounted.
-2. `build`: compiles the release `server` binary with cached cargo folders.
-3. The final image: `gcr.io/distroless/cc-debian12:nonroot`, the binary and an
+3. `build`: compiles the release `server` binary with cached cargo folders.
+4. The final image: `gcr.io/distroless/cc-debian12:nonroot`, the binary, `pg_dump` and an
    empty `/data/files` owned by the runtime user. No shell, no package manager,
    not root.
 

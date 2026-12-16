@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 4 done, Phase 5 in progress (next: 5.9)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.8 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
+Status: **Phase 4 done, Phase 5 in progress (next: 5.10)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.9 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -133,7 +133,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 | 5.6b | Captcha | A small sum drawn as a picture (replaceable, for example with ALTCHA) on admin sign-in, registration, email code, forgotten password and contact. See `docs/features/captcha.md` | ☑ |
 | 5.7 | Rate limits | Per IP / device / user limits on the API, a page showing top callers and blocked requests. See `docs/features/rate-limits.md` | ☑ |
 | 5.8 | System health | DB size per table, connection pool, job queue depth, FCM, SMTP and file storage checks, app version. See `docs/features/system-health.md` | ☑ |
-| 5.9 | Backups | Scheduled `pg_dump` to file storage with retention, list and restore notes; download only for Owner. Add the last backup to the System health page | ☐ |
+| 5.9 | Backups | Scheduled `pg_dump` to file storage with retention, list and restore notes; download only for Owner. The last backup is on the System health page. See `docs/features/backups.md` | ☑ |
 | 5.10 | Dashboard v2 | KPIs from the modules above, each card hidden when its module is off or the admin lacks permission | ☐ |
 
 ### Phase 6: SEO landing page

@@ -110,6 +110,7 @@ pub fn modules() -> Vec<WebModule> {
         admin::app_status::MODULE,
         admin::features::MODULE,
         admin::settings::MODULE,
+        admin::backups::MODULE,
         admin::admins::MODULE,
         admin::roles::MODULE,
     ]

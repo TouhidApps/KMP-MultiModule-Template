@@ -16,6 +16,7 @@ pub mod app_errors;
 pub mod app_status;
 pub mod audit;
 pub mod auth;
+pub mod backups;
 pub mod banners;
 pub mod captcha;
 pub mod devices;

@@ -13,6 +13,7 @@ use app_domain::{
     access::{BuiltinRole, Role, RoleRepository},
     app_status::{Platform, ReleasePolicyInput},
     auth::{Admin, AdminRepository, AdminStatus, PasswordHasher},
+    backups::BackupsService,
     rate_limits::RateLimitsService,
     shared::{Email, PermissionSet},
     testing::InMemory,
@@ -50,6 +51,8 @@ pub struct TestApp {
     pub web_analytics: Arc<WebAnalyticsService>,
     #[allow(dead_code)]
     pub rate_limits: Arc<RateLimitsService>,
+    #[allow(dead_code)]
+    pub backups: Arc<BackupsService>,
 }
 
 pub struct TestResponse {
@@ -108,7 +111,9 @@ impl TestApp {
         let settings = Arc::new(fakes.settings_service());
         let web_analytics = Arc::new(fakes.web_analytics_service(settings.clone()));
         let rate_limits = Arc::new(fakes.rate_limits_service(settings.clone()));
+        let backups = Arc::new(fakes.backups_service(settings.clone()));
         let features = Features {
+            backups: backups.clone(),
             users: Arc::new(fakes.users_service()),
             app_status: Arc::new(fakes.app_status_service()),
             settings: settings.clone(),
@@ -154,6 +159,7 @@ impl TestApp {
             health,
             web_analytics,
             rate_limits,
+            backups,
         }
     }
 

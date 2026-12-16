@@ -151,6 +151,9 @@ pub struct Config {
     /// in front of the app (`10.0.0.0/8, 127.0.0.1`). Only they may report the
     /// client's address in `X-Forwarded-For`. Empty: the direct connection.
     pub trusted_proxies: Vec<String>,
+    /// `PG_DUMP`: the program that makes backups. It must not be older than
+    /// the database server. Default: `pg_dump` from the `PATH`.
+    pub pg_dump: String,
 }
 
 /// Client ids accepted as the audience of Google and Apple ID tokens. Empty
@@ -175,6 +178,7 @@ const MIN_SEED_PASSWORD_LEN: usize = 12;
 const DEFAULT_MAX_CONNECTIONS: u32 = 10;
 const DEFAULT_JOB_WORKERS: u32 = 2;
 const MAX_JOB_WORKERS: u32 = 32;
+const DEFAULT_PG_DUMP: &str = "pg_dump";
 const DEFAULT_APP_NAME: &str = "KMP.BD";
 const DEV_BASE_URL: &str = "http://localhost:3000";
 const DEV_MAIL_FROM: &str = "no-reply@localhost";
@@ -250,6 +254,7 @@ impl Config {
             sign_in,
             fcm_credentials_file,
             trusted_proxies,
+            pg_dump: non_empty(&lookup, "PG_DUMP").unwrap_or_else(|| DEFAULT_PG_DUMP.to_owned()),
         })
     }
 }

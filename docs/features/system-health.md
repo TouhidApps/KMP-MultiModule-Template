@@ -8,15 +8,15 @@ Status: **done** (roadmap step 5.8). Backend: `backend/rust-topcoat`.
 and what it needs are working:
 
 - **Problems** on top: 90% of the database connections in use, a job that waits
-  for more than 5 minutes, jobs that failed for good in the last 24 hours.
+  for more than 5 minutes, jobs that failed for good in the last 24 hours, a last backup older than
+  50 hours (unless its schedule is paused).
 - **Services**, tried for real: email (connects and signs in, sends nothing),
   Firebase (a new sign-in with the service account key, sends nothing) and file
   storage (writes, reads and deletes a small file in `health-check/`).
 - **Server**: version, commit, environment, running time.
 - **Background jobs**: waiting, running, planned, failed.
-- **Database**: size, size per table, speed, connections, last migration.
-
-Not there yet: the last backup. It comes with backups (roadmap 5.9).
+- **Database**: size, size per table, speed, connections, last migration, last
+  [backup](backups.md).
 
 ## Rules
 

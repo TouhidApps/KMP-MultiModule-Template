@@ -72,7 +72,8 @@ async fn main() {
         app_errors: Arc::new(fakes.app_errors_service(settings.clone())),
         server_errors: Arc::new(fakes.server_errors_service(settings.clone())),
         outgoing_calls: Arc::new(fakes.outgoing_calls_service(settings.clone())),
-        rate_limits: Arc::new(fakes.rate_limits_service(settings)),
+        rate_limits: Arc::new(fakes.rate_limits_service(settings.clone())),
+        backups: Arc::new(fakes.backups_service(settings)),
         system_health: Arc::new(fakes.system_health_service()),
         features: fakes.shared_feature_service(),
         pages: Arc::new(fakes.pages_service()),
@@ -124,6 +125,7 @@ async fn main() {
     seed_app_errors(&fakes).await;
     seed_server_errors(&fakes).await;
     seed_outgoing_calls(&fakes).await;
+    seed_backups(&fakes).await;
     seed_rate_limits(&fakes, &demo_users).await;
     tokio::spawn(app_web::jobs::save_api_calls(state.rate_limits.clone()));
 
@@ -381,6 +383,37 @@ async fn seed_app_errors(fakes: &InMemory) {
                 .expect("in-memory");
         }
     }
+}
+
+/// Two weeks of backups, one of them failed.
+async fn seed_backups(fakes: &InMemory) {
+    use app_domain::{
+        backups::{Backup, BackupRepository, BackupState},
+        system_health::BackupHealth,
+    };
+    use chrono::Duration;
+
+    let now = fakes.clock.now();
+    for days in 0..14_i64 {
+        let mut backup = Backup::start(now - Duration::days(days) - Duration::hours(6));
+        let finished_at = backup.started_at + Duration::seconds(48 + days * 3);
+        backup.state = if days == 5 {
+            BackupState::Failed {
+                finished_at,
+                reason: "pg_dump: error: connection to server failed: timeout expired".into(),
+            }
+        } else {
+            BackupState::Done {
+                finished_at,
+                size_bytes: 12_400_000 - days.unsigned_abs() * 90_000,
+            }
+        };
+        fakes.backups.insert(&backup).await.expect("in-memory");
+    }
+    fakes.system.set_backups(BackupHealth {
+        last_at: Some(now - Duration::hours(6)),
+        is_scheduled: true,
+    });
 }
 
 /// With `PREVIEW_CAPTCHA=off` any answer is right, so that scripts and browser
@@ -958,6 +991,7 @@ async fn seed_jobs(fakes: &InMemory) {
         server_errors: Arc::new(fakes.server_errors_service(Arc::new(fakes.settings_service()))),
         outgoing_calls: Arc::new(fakes.outgoing_calls_service(Arc::new(fakes.settings_service()))),
         rate_limits: Arc::new(fakes.rate_limits_service(Arc::new(fakes.settings_service()))),
+        backups: Arc::new(fakes.backups_service(Arc::new(fakes.settings_service()))),
         clock: fakes.clock(),
     }));
     runner.run_once(10).await.expect("in-memory");

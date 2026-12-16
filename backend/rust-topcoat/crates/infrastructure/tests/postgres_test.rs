@@ -3097,3 +3097,88 @@ async fn the_database_and_the_job_queue_are_measured(pool: PgPool) {
     assert!(sizes.is_sorted_by(|a, b| a >= b));
     assert!(database.tables.iter().any(|table| table.name == "jobs"));
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL) and pg_dump (PG_DUMP)"]
+async fn backups_are_made_listed_and_expire(pool: PgPool) {
+    use std::sync::Arc;
+
+    use app_core::config::{Secret, StorageConfig};
+    use app_domain::{
+        backups::{Backup, BackupRepository, BackupState, BackupStore},
+        system_health::SystemHealthRepository,
+    };
+    use app_infrastructure::{
+        backups::PgDumpBackups,
+        postgres::{PgBackupRepository, PgSystemHealthRepository},
+        storage::ObjectFileStorage,
+    };
+    use chrono::{Duration, Timelike, Utc};
+
+    // This test's own database, on the server of DATABASE_URL.
+    let name: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let server = std::env::var("DATABASE_URL").unwrap();
+    let url = format!("{}/{name}", server.rsplit_once('/').unwrap().0);
+    // Without PostgreSQL on this computer: the one in Docker.
+    let program = std::env::var("PG_DUMP").unwrap_or_else(|_| {
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../docker/pg_dump.sh").to_owned()
+    });
+    let dir = std::env::temp_dir().join(format!("backups-{name}"));
+    let config = StorageConfig::Local {
+        dir: dir.display().to_string(),
+    };
+    let storage = ObjectFileStorage::from_config(&config, &Arc::default()).unwrap();
+    let store = PgDumpBackups::new(storage, &program, &Secret::new(url)).unwrap();
+    let repository = PgBackupRepository::new(pool.clone());
+
+    let now = Utc::now().with_nanosecond(0).unwrap();
+    let at = |days| now - Duration::days(days);
+    let mut made = Vec::new();
+    for days in [40, 30, 20, 0] {
+        let backup = Backup::start(at(days));
+        repository.insert(&backup).await.unwrap();
+        made.push(backup);
+    }
+    let size_bytes = store.create(&made[1].key).await.unwrap();
+    let start = store.read(&made[1].key, 0, 5).await.unwrap();
+    assert_eq!(start, b"PGDMP", "what pg_restore reads");
+    let done = BackupState::Done {
+        finished_at: at(30),
+        size_bytes,
+    };
+    for backup in &made[..2] {
+        repository.set_state(backup.id, &done).await.unwrap();
+    }
+    repository
+        .fail_unfinished(at(1), now, "stopped")
+        .await
+        .unwrap();
+
+    let found = repository.find(made[1].id).await.unwrap().unwrap();
+    assert_eq!((found.state, &found.key), (done, &made[1].key));
+    let page = repository.list(&PageRequest::first(3)).await.unwrap();
+    let ids = |backups: &[Backup]| backups.iter().map(|backup| backup.id).collect::<Vec<_>>();
+    assert_eq!(ids(&page.items), [made[3].id, made[2].id, made[1].id]);
+    assert!(page.next_cursor.is_some());
+    assert!(matches!(page.items[0].state, BackupState::Running));
+    assert!(matches!(page.items[1].state, BackupState::Failed { .. }));
+
+    let expired = repository.expired(at(10)).await.unwrap();
+    assert_eq!(
+        ids(&expired),
+        [made[0].id, made[2].id],
+        "not the newest done"
+    );
+    repository.delete(made[0].id).await.unwrap();
+    assert_eq!(repository.find(made[0].id).await.unwrap(), None);
+
+    let health = PgSystemHealthRepository::new(pool);
+    let backups = health.backups().await.unwrap();
+    assert_eq!(
+        (backups.last_at, backups.is_scheduled),
+        (Some(at(30)), false)
+    );
+}

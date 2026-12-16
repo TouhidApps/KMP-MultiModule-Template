@@ -41,6 +41,7 @@ impl SystemHealthService {
             server: self.server,
             database: self.repository.database().await?,
             queue: self.repository.queue(checked_at).await?,
+            backups: self.repository.backups().await?,
         })
     }
 

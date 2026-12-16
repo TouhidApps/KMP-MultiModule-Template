@@ -19,6 +19,7 @@ use app_domain::{
         AuthDeps, AuthService, EmailCodeService, PasswordResetService, ProfileService,
         RegistrationService, TwoFactorRepository, TwoFactorService,
     },
+    backups::BackupsService,
     banners::BannersService,
     captcha::{Captcha, SumCaptcha},
     devices::DevicesService,
@@ -47,6 +48,7 @@ use app_domain::{
     web_analytics::WebAnalyticsService,
 };
 use app_infrastructure::{
+    backups::PgDumpBackups,
     db::{self, Pool},
     fcm,
     id_tokens::JwksIdTokenVerifier,
@@ -55,12 +57,12 @@ use app_infrastructure::{
     postgres::{
         PgAccountRepository, PgAdminRepository, PgAppAnalyticsRepository, PgAppCodeRepository,
         PgAppErrorRepository, PgAppStatusRepository, PgAppTokenRepository, PgAuditRepository,
-        PgBannerRepository, PgDeviceRepository, PgEmailTemplateRepository, PgFaqRepository,
-        PgFeatureRepository, PgFeedbackRepository, PgFileRepository, PgJobRepository,
-        PgLegalRepository, PgLoginAnalyticsRepository, PgMediaRepository, PgMediaUsage,
-        PgNoticeRepository, PgOneTimeTokenRepository, PgOutgoingCallRepository, PgPageRepository,
-        PgPushRepository, PgPushTemplateRepository, PgRateLimitRepository, PgRoleRepository,
-        PgServerErrorRepository, PgSessionRepository, PgSettingsRepository,
+        PgBackupRepository, PgBannerRepository, PgDeviceRepository, PgEmailTemplateRepository,
+        PgFaqRepository, PgFeatureRepository, PgFeedbackRepository, PgFileRepository,
+        PgJobRepository, PgLegalRepository, PgLoginAnalyticsRepository, PgMediaRepository,
+        PgMediaUsage, PgNoticeRepository, PgOneTimeTokenRepository, PgOutgoingCallRepository,
+        PgPageRepository, PgPushRepository, PgPushTemplateRepository, PgRateLimitRepository,
+        PgRoleRepository, PgServerErrorRepository, PgSessionRepository, PgSettingsRepository,
         PgSignInHistoryRepository, PgSystemHealthRepository, PgTwoFactorRepository, PgUsedCaptchas,
         PgUserRepository, PgWebAnalyticsRepository,
     },
@@ -123,6 +125,7 @@ pub struct AppState {
     pub outgoing_calls: Arc<OutgoingCallsService>,
     pub rate_limits: Arc<RateLimitsService>,
     pub system_health: Arc<SystemHealthService>,
+    pub backups: Arc<BackupsService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -155,6 +158,7 @@ pub struct Features {
     pub outgoing_calls: Arc<OutgoingCallsService>,
     pub rate_limits: Arc<RateLimitsService>,
     pub system_health: Arc<SystemHealthService>,
+    pub backups: Arc<BackupsService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
@@ -272,6 +276,7 @@ impl AppState {
             outgoing_calls: features.outgoing_calls,
             rate_limits: features.rate_limits,
             system_health: features.system_health,
+            backups: features.backups,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -324,7 +329,7 @@ impl AppState {
             clock.clone(),
         ));
         let files = Arc::new(FilesService::new(
-            storage,
+            storage.clone(),
             Arc::new(PgFileRepository::new(pool.clone())),
             UrlSigner::new(config.files.signing_key.expose().as_bytes()),
             clock.clone(),
@@ -362,6 +367,7 @@ impl AppState {
             outgoing_calls: outgoing_calls_service(pool, &calls, &settings, &clock),
             rate_limits: rate_limits_service(pool, &settings, &clock),
             system_health: system_health_service(pool, checks, &clock),
+            backups: backups_service(config, pool, &storage, &jobs, &settings, &audit, &clock)?,
             settings,
             features: switches,
             pages: content.pages,
@@ -472,6 +478,26 @@ fn app_status_service(
         audit.clone(),
         clock.clone(),
     ))
+}
+
+fn backups_service(
+    config: &Config,
+    pool: &Pool,
+    storage: &ObjectFileStorage,
+    jobs: &Arc<JobsService>,
+    settings: &Arc<SettingsService>,
+    audit: &Arc<AuditService>,
+    clock: &Arc<dyn Clock>,
+) -> AppResult<Arc<BackupsService>> {
+    let store = PgDumpBackups::new(storage.clone(), &config.pg_dump, &config.database_url)?;
+    Ok(Arc::new(BackupsService::new(
+        Arc::new(PgBackupRepository::new(pool.clone())),
+        Arc::new(store),
+        jobs.clone(),
+        settings.clone(),
+        audit.clone(),
+        clock.clone(),
+    )))
 }
 
 fn system_health_service(

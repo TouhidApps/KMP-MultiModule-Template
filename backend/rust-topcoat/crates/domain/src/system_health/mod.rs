@@ -13,8 +13,8 @@ mod repository;
 mod service;
 
 pub use model::{
-    CheckedService, CheckedServices, DatabaseHealth, PoolHealth, QueueHealth, ServerInfo,
-    SystemReport, TableSize,
+    BackupHealth, CheckedService, CheckedServices, DatabaseHealth, PoolHealth, QueueHealth,
+    ServerInfo, SystemReport, TableSize,
 };
 pub use repository::{ServiceChecks, SystemHealthRepository};
 pub use service::SystemHealthService;
