@@ -50,10 +50,7 @@ impl Layer for RequestLog {
         if let Ok(value) = HeaderValue::from_str(&id.to_string()) {
             response_headers(cx).append(REQUEST_ID, value);
         }
-        let route = try_route(cx).map_or_else(
-            || "(no route)".to_owned(),
-            |route| pattern(route.path().as_str()),
-        );
+        let route = route_of(cx);
         let span = request_span(id, method(cx).as_str(), &route);
         Box::pin(answer(cx, id, next.run(cx, body)).instrument(span))
     }
@@ -65,6 +62,19 @@ fn request_id(cx: &Cx) -> Uuid {
         .and_then(|value| value.to_str().ok())
         .and_then(|id| Uuid::parse_str(id.trim()).ok())
         .unwrap_or_else(Uuid::now_v7)
+}
+
+fn route_of(cx: &Cx) -> String {
+    try_route(cx).map_or_else(
+        || "(no route)".to_owned(),
+        |route| pattern(route.path().as_str()),
+    )
+}
+
+/// `GET /api/v1/pages/{slug}`: the same for every slug.
+#[must_use]
+pub fn route_label(cx: &Cx) -> String {
+    format!("{} {}", method(cx), route_of(cx))
 }
 
 /// The route without its `(group)` segments, which are not in the address.

@@ -16,6 +16,7 @@ use app_core::{
 use app_domain::{
     access::BuiltinRole,
     auth::{AdminRepository, AdminStatus},
+    captcha::{Captcha, Challenge, SumCaptcha},
     jobs::{Enqueue, JobRepository, builtin},
     registry::job_catalog,
     testing::InMemory,
@@ -70,11 +71,12 @@ async fn main() {
         login_analytics: Arc::new(fakes.login_analytics_service(settings.clone())),
         app_errors: Arc::new(fakes.app_errors_service(settings.clone())),
         server_errors: Arc::new(fakes.server_errors_service(settings.clone())),
-        outgoing_calls: Arc::new(fakes.outgoing_calls_service(settings)),
+        outgoing_calls: Arc::new(fakes.outgoing_calls_service(settings.clone())),
+        rate_limits: Arc::new(fakes.rate_limits_service(settings)),
         features: fakes.shared_feature_service(),
         pages: Arc::new(fakes.pages_service()),
         legal: Arc::new(fakes.legal_service()),
-        captcha: Arc::new(fakes.captcha_service()),
+        captcha: preview_captcha(&fakes),
         faqs: Arc::new(fakes.faqs_service()),
         notices: Arc::new(fakes.notices_service()),
         banners: Arc::new(fakes.banners_service()),
@@ -121,6 +123,8 @@ async fn main() {
     seed_app_errors(&fakes).await;
     seed_server_errors(&fakes).await;
     seed_outgoing_calls(&fakes).await;
+    seed_rate_limits(&fakes, &demo_users).await;
+    tokio::spawn(app_web::jobs::save_api_calls(state.rate_limits.clone()));
 
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
     topcoat::start(router(state)).await.expect("server");
@@ -376,6 +380,79 @@ async fn seed_app_errors(fakes: &InMemory) {
                 .expect("in-memory");
         }
     }
+}
+
+/// With `PREVIEW_CAPTCHA=off` any answer is right, so that scripts and browser
+/// tools can sign in to the preview. The server has no such switch.
+struct AnyAnswer(SumCaptcha);
+
+#[async_trait::async_trait]
+impl Captcha for AnyAnswer {
+    fn new_challenge(&self) -> Challenge {
+        self.0.new_challenge()
+    }
+
+    async fn check(&self, _token: &str, _answer: &str) -> app_core::error::AppResult<bool> {
+        Ok(true)
+    }
+}
+
+fn preview_captcha(fakes: &InMemory) -> Arc<dyn Captcha> {
+    let sum = fakes.captcha_service();
+    if std::env::var("PREVIEW_CAPTCHA").is_ok_and(|value| value == "off") {
+        return Arc::new(AnyAnswer(sum));
+    }
+    Arc::new(sum)
+}
+
+/// A month of calls, with one address and one install that went too far.
+async fn seed_rate_limits(fakes: &InMemory, users: &[app_domain::users::AppUser]) {
+    use app_domain::{
+        rate_limits::{BlockedTimes, CallCounts, CallTally, Caller, RateLimitRepository},
+        shared::hour_of,
+    };
+    use chrono::Duration;
+    use uuid::Uuid;
+
+    let now = fakes.clock.now();
+    let mut counts = CallCounts::default();
+    let tally = |calls, blocked| CallTally { calls, blocked };
+    for day in 0..30_u32 {
+        let hour = hour_of(now - Duration::days(day.into()));
+        let calls = 4_000 + u64::from(day * 7_919 % 1_700);
+        let refused = if day == 2 {
+            1_840
+        } else {
+            u64::from(day % 5) * 3
+        };
+        counts.traffic.insert(hour, tally(calls + refused, refused));
+        for last in 2..9_u8 {
+            let caller = Caller::address([198, 51, 100, last].into());
+            counts.add_caller(hour, &caller, tally(900 / u64::from(last), 0));
+        }
+        for (user, share) in users.iter().zip(1..) {
+            counts.add_caller(hour, &Caller::user(user.id), tally(240 / share, 0));
+        }
+    }
+    let scraper = Caller::address([203, 0, 113, 7].into());
+    let install = Caller::install(Uuid::from_u128(0x8f0e_6f9c_2f53_4c8e_9d7a_5a1b_2c3d_4e5f));
+    let proxy = Caller::address([172, 18, 0, 1].into());
+    counts.add_caller(hour_of(now), &proxy, tally(2_100, 0));
+    for (caller, route, times, days) in [
+        (&scraper, "GET /api/v1/pages/{slug}", 1_520, 2),
+        (&scraper, "GET /api/v1/faqs", 320, 2),
+        (&install, "POST /api/v1/app-events", 12, 1),
+    ] {
+        let last_at = now - Duration::days(days);
+        counts.add_caller(hour_of(last_at), caller, tally(times * 2, times));
+        counts.add_blocked(
+            hour_of(last_at),
+            caller,
+            route,
+            BlockedTimes { times, last_at },
+        );
+    }
+    fakes.rate_limits.save(&counts).await.expect("in-memory");
 }
 
 /// A busy day with two refused emails and a push outage.
@@ -879,6 +956,7 @@ async fn seed_jobs(fakes: &InMemory) {
         app_errors: Arc::new(fakes.app_errors_service(Arc::new(fakes.settings_service()))),
         server_errors: Arc::new(fakes.server_errors_service(Arc::new(fakes.settings_service()))),
         outgoing_calls: Arc::new(fakes.outgoing_calls_service(Arc::new(fakes.settings_service()))),
+        rate_limits: Arc::new(fakes.rate_limits_service(Arc::new(fakes.settings_service()))),
         clock: fakes.clock(),
     }));
     runner.run_once(10).await.expect("in-memory");

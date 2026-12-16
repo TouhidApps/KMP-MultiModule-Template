@@ -50,7 +50,7 @@ Send the access token as `Authorization: Bearer <accessToken>`.
 | 403 | `account_suspended` | an admin suspended the user (after the right password only) | show the message |
 | 403 | `sign_up_closed` | an admin turned off **New sign-ups** (`users.sign_up`) and this would create an account: register, a first emailed-code sign-in, or a first Google/Apple sign-in | show the message; hide sign-up when `features["users.sign_up"]` is `false` in [remote config](remote-config.md) |
 | 422 | `validation_error` | `error.fields` names the field (`email`, `password`, `name`, `code`) | show under the field |
-| 429 | `too_many_requests` | 5 wrong passwords or 3 code emails per email in 15 minutes | wait |
+| 429 | `too_many_requests` | 5 wrong passwords or 3 code emails per email in 15 minutes, or over the [limits of the API](rate-limits.md) | wait |
 
 ## Rules
 

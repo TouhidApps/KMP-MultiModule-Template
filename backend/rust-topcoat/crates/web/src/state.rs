@@ -35,6 +35,7 @@ use app_domain::{
     outgoing_calls::{CallRecorder, OutgoingCallsService},
     pages::PagesService,
     push::{PushService, PushTemplateService},
+    rate_limits::RateLimitsService,
     registry::{feature_catalog, job_catalog, permission_catalog, settings_catalog},
     server_errors::ServerErrorsService,
     settings::SettingsService,
@@ -57,9 +58,10 @@ use app_infrastructure::{
         PgFeatureRepository, PgFeedbackRepository, PgFileRepository, PgJobRepository,
         PgLegalRepository, PgLoginAnalyticsRepository, PgMediaRepository, PgMediaUsage,
         PgNoticeRepository, PgOneTimeTokenRepository, PgOutgoingCallRepository, PgPageRepository,
-        PgPushRepository, PgPushTemplateRepository, PgRoleRepository, PgServerErrorRepository,
-        PgSessionRepository, PgSettingsRepository, PgSignInHistoryRepository,
-        PgTwoFactorRepository, PgUsedCaptchas, PgUserRepository, PgWebAnalyticsRepository,
+        PgPushRepository, PgPushTemplateRepository, PgRateLimitRepository, PgRoleRepository,
+        PgServerErrorRepository, PgSessionRepository, PgSettingsRepository,
+        PgSignInHistoryRepository, PgTwoFactorRepository, PgUsedCaptchas, PgUserRepository,
+        PgWebAnalyticsRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -117,6 +119,7 @@ pub struct AppState {
     pub app_errors: Arc<AppErrorsService>,
     pub server_errors: Arc<ServerErrorsService>,
     pub outgoing_calls: Arc<OutgoingCallsService>,
+    pub rate_limits: Arc<RateLimitsService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -147,6 +150,7 @@ pub struct Features {
     pub app_errors: Arc<AppErrorsService>,
     pub server_errors: Arc<ServerErrorsService>,
     pub outgoing_calls: Arc<OutgoingCallsService>,
+    pub rate_limits: Arc<RateLimitsService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
@@ -262,6 +266,7 @@ impl AppState {
             app_errors: features.app_errors,
             server_errors: features.server_errors,
             outgoing_calls: features.outgoing_calls,
+            rate_limits: features.rate_limits,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -348,12 +353,8 @@ impl AppState {
             captcha: captcha(config, pool, &clock),
             app_errors: app_errors_service(config, pool, &settings, &emails, &audit, &clock),
             server_errors: server_errors_service(pool, &settings, &audit, &clock),
-            outgoing_calls: Arc::new(OutgoingCallsService::new(
-                calls.clone(),
-                Arc::new(PgOutgoingCallRepository::new(pool.clone())),
-                settings.clone(),
-                clock.clone(),
-            )),
+            outgoing_calls: outgoing_calls_service(pool, &calls, &settings, &clock),
+            rate_limits: rate_limits_service(pool, &settings, &clock),
             settings,
             features: switches,
             pages: content.pages,
@@ -423,6 +424,32 @@ fn web_analytics_service(
 ) -> Arc<WebAnalyticsService> {
     Arc::new(WebAnalyticsService::new(
         Arc::new(PgWebAnalyticsRepository::new(pool.clone())),
+        settings.clone(),
+        clock.clone(),
+    ))
+}
+
+fn outgoing_calls_service(
+    pool: &Pool,
+    calls: &Arc<CallRecorder>,
+    settings: &Arc<SettingsService>,
+    clock: &Arc<dyn Clock>,
+) -> Arc<OutgoingCallsService> {
+    Arc::new(OutgoingCallsService::new(
+        calls.clone(),
+        Arc::new(PgOutgoingCallRepository::new(pool.clone())),
+        settings.clone(),
+        clock.clone(),
+    ))
+}
+
+fn rate_limits_service(
+    pool: &Pool,
+    settings: &Arc<SettingsService>,
+    clock: &Arc<dyn Clock>,
+) -> Arc<RateLimitsService> {
+    Arc::new(RateLimitsService::new(
+        Arc::new(PgRateLimitRepository::new(pool.clone())),
         settings.clone(),
         clock.clone(),
     ))

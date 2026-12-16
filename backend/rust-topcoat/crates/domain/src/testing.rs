@@ -69,6 +69,10 @@ use crate::{
         PushEventKind, PushFilter, PushRepository, PushSender, PushService, PushStats, PushStatus,
         Recipient, SendResult, SenderMode, TestDeviceCounts,
     },
+    rate_limits::{
+        BlockedCall, CallCounts, CallTally, Caller, CallerKind, RateLimitRepository,
+        RateLimitsService,
+    },
     registry::{feature_catalog, permission_catalog, settings_catalog},
     server_errors::{
         MAX_SAMPLES as MAX_SERVER_SAMPLES, ServerErrorFilter, ServerErrorGroup, ServerErrorReport,
@@ -122,6 +126,7 @@ pub struct InMemory {
     /// What the adapters would fill.
     pub calls: Arc<CallRecorder>,
     pub outgoing_calls: Arc<InMemoryOutgoingCalls>,
+    pub rate_limits: Arc<InMemoryRateLimits>,
     pub media_usage: Arc<InMemoryMediaUsage>,
     pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
@@ -203,6 +208,7 @@ impl InMemory {
             server_errors: Arc::default(),
             calls: Arc::default(),
             outgoing_calls: Arc::default(),
+            rate_limits: Arc::default(),
             media_usage: Arc::default(),
             legal: Arc::default(),
             shared_features: OnceLock::new(),
@@ -496,6 +502,12 @@ impl InMemory {
             settings,
             self.clock(),
         )
+    }
+
+    /// Pass the settings service the test changes: each one has its own cache.
+    #[must_use]
+    pub fn rate_limits_service(&self, settings: Arc<SettingsService>) -> RateLimitsService {
+        RateLimitsService::new(self.rate_limits.clone(), settings, self.clock())
     }
 
     #[must_use]
@@ -4550,5 +4562,100 @@ impl UsedCaptchas for InMemoryUsedCaptchas {
         let mut used = self.0.lock().expect("lock");
         used.retain(|_, expires_at| *expires_at >= now);
         Ok(used.insert(id, expires_at).is_none())
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryRateLimits {
+    rows: Mutex<CallCounts>,
+    away: std::sync::atomic::AtomicBool,
+}
+
+impl InMemoryRateLimits {
+    /// Whether saving fails from now on.
+    pub fn go_away(&self, away: bool) {
+        self.away.store(away, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[async_trait]
+impl RateLimitRepository for InMemoryRateLimits {
+    async fn save(&self, counts: &CallCounts) -> AppResult<()> {
+        if self.away.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(AppError::internal("the database is away"));
+        }
+        self.rows.lock().expect("lock").merge(counts.clone());
+        Ok(())
+    }
+
+    async fn days(&self, since: DateTime<Utc>) -> AppResult<Vec<(NaiveDate, CallTally)>> {
+        let rows = self.rows.lock().expect("lock");
+        let mut days = std::collections::BTreeMap::<NaiveDate, CallTally>::new();
+        for (hour, tally) in rows.traffic.range(since..) {
+            days.entry(hour.date_naive()).or_default().add(*tally);
+        }
+        Ok(days.into_iter().collect())
+    }
+
+    async fn top_callers(
+        &self,
+        kind: CallerKind,
+        since: DateTime<Utc>,
+        limit: u32,
+    ) -> AppResult<Vec<(Caller, CallTally)>> {
+        let rows = self.rows.lock().expect("lock");
+        let mut sums = std::collections::BTreeMap::<Caller, CallTally>::new();
+        for ((hour, caller), tally) in &rows.callers {
+            if *hour >= since && caller.kind == kind {
+                sums.entry(caller.clone()).or_default().add(*tally);
+            }
+        }
+        let mut top: Vec<_> = sums.into_iter().collect();
+        top.sort_by_key(|(_, tally)| std::cmp::Reverse(tally.calls));
+        top.truncate(limit as usize);
+        Ok(top)
+    }
+
+    async fn blocked(
+        &self,
+        kind: Option<CallerKind>,
+        page: &PageRequest,
+    ) -> AppResult<Page<BlockedCall>> {
+        let rows = self.rows.lock().expect("lock");
+        let mut found: Vec<BlockedCall> = (1_u128..)
+            .zip(&rows.blocked)
+            .map(|(number, ((_, caller, route), blocked))| BlockedCall {
+                id: Uuid::from_u128(number),
+                caller: caller.clone(),
+                route: route.clone(),
+                times: blocked.times,
+                last_at: blocked.last_at,
+            })
+            .filter(|row| kind.is_none_or(|kind| row.caller.kind == kind))
+            .filter(|row| {
+                page.after
+                    .is_none_or(|after| (row.last_at, row.id) < (after.created_at, after.id))
+            })
+            .collect();
+        found.sort_by_key(|row| std::cmp::Reverse((row.last_at, row.id)));
+        Ok(Page::from_rows(found, page))
+    }
+
+    async fn forget(&self, caller: &Caller) -> AppResult<()> {
+        let mut rows = self.rows.lock().expect("lock");
+        rows.callers.retain(|(_, other), _| other != caller);
+        rows.blocked.retain(|(_, other, _), _| other != caller);
+        Ok(())
+    }
+
+    async fn delete_before(&self, cutoff: DateTime<Utc>) -> AppResult<u64> {
+        let mut rows = self.rows.lock().expect("lock");
+        let count =
+            |rows: &CallCounts| rows.traffic.len() + rows.callers.len() + rows.blocked.len();
+        let before = count(&rows);
+        rows.traffic.retain(|hour, _| *hour >= cutoff);
+        rows.callers.retain(|(hour, _), _| *hour >= cutoff);
+        rows.blocked.retain(|(hour, _, _), _| *hour >= cutoff);
+        Ok((before - count(&rows)) as u64)
     }
 }

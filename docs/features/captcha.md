@@ -53,7 +53,7 @@ one.
 - **Blind people can't solve it.** The picture's text says only that it is a sum,
   or a script could read it. Give them another way in, such as an admin who
   creates the account, or add a spoken version.
-- The app's API (`/api/v1/auth/...`) has no sum. It has its own limits.
+- The app's API (`/api/v1/auth/...`) has no sum. It has [its own limits](rate-limits.md).
 
 ## Adding it to a form
 
@@ -96,6 +96,12 @@ calls the service, so put that type in `crates/infrastructure`.
 | The picture | `crates/web/src/ui/captcha_image.rs` |
 | The form field | `crates/web/src/ui/captcha.rs` |
 | Another picture | `crates/web/src/app/auth/captcha.rs` |
+
+## Off in the preview
+
+`PREVIEW_CAPTCHA=off cargo run -p app-web --example preview` accepts any answer, to
+look at the admin pages with a script or a browser tool. The server has no such
+switch.
 
 ## Tests
 

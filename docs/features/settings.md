@@ -33,6 +33,9 @@ Settings that every project needs come with the template, under **General**:
 | `web_analytics.keep_days` | number (90 to 730) | no | how long web analytics are kept |
 | `login_analytics.keep_days` | number (7 to 365) | no | how long [sign-in tries](login-analytics.md) are kept |
 | `outgoing_calls.keep_days` | number (2 to 90) | no | how long [outgoing calls](outgoing-calls.md) are kept |
+| `rate_limits.blocking` | on/off | no | refuse API calls over the [limits](rate-limits.md) |
+| `rate_limits.per_address`, `per_install`, `per_user` | number | no | API calls a minute ([rate limits](rate-limits.md)) |
+| `rate_limits.keep_days` | number (7 to 90) | no | how long API callers are kept |
 
 They replace the `TODO` constants in the app's `core/common/.../Const.kt` once
 [remote config](remote-config.md) sends them.

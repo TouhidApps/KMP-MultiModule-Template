@@ -338,6 +338,16 @@ impl AccountService {
         self.issue(&user, pair.family_id).await
     }
 
+    /// Whose access token this is, without loading the user. `None`: it is
+    /// unknown, expired or revoked. Only to count calls: an account that was
+    /// suspended is found too, so use [`Self::authenticate`] to let one in.
+    pub async fn user_id_of(&self, access_token: &str) -> AppResult<Option<Uuid>> {
+        let hash = token_hash(access_token);
+        let now = self.deps.clock.now();
+        let pair = self.deps.tokens.find_by_access(&hash, now).await?;
+        Ok(pair.map(|pair| pair.user_id))
+    }
+
     /// The user behind a `Bearer` access token.
     pub async fn authenticate(&self, access_token: &str) -> AppResult<AppUser> {
         let now = self.deps.clock.now();

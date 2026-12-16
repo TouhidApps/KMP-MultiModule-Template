@@ -29,6 +29,7 @@ use app_domain::{
     login_analytics::{CleanupLoginAnalytics, LOGIN_ANALYTICS_CLEANUP, LoginAnalyticsService},
     outgoing_calls::{CleanupOutgoingCalls, OUTGOING_CALLS_CLEANUP, OutgoingCallsService},
     push::{PushService, SEND_JOB, SendPushJob},
+    rate_limits::{CleanupRateLimits, RATE_LIMITS_CLEANUP, RateLimitsService},
     server_errors::{CleanupServerErrors, SERVER_ERRORS_CLEANUP, ServerErrorsService},
     users::account::{
         AppCodeRepository, AppTokenRepository, CleanupAppTokens, SignInHistoryRepository,
@@ -66,6 +67,7 @@ pub struct HandlerDeps {
     pub app_errors: Arc<AppErrorsService>,
     pub server_errors: Arc<ServerErrorsService>,
     pub outgoing_calls: Arc<OutgoingCallsService>,
+    pub rate_limits: Arc<RateLimitsService>,
     pub clock: Arc<dyn Clock>,
 }
 
@@ -134,6 +136,10 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
             OUTGOING_CALLS_CLEANUP.kind,
             Arc::new(CleanupOutgoingCalls(deps.outgoing_calls)),
         )
+        .with(
+            RATE_LIMITS_CLEANUP.kind,
+            Arc::new(CleanupRateLimits(deps.rate_limits)),
+        )
 }
 
 /// The runner and scheduler on PostgreSQL, for `main`.
@@ -164,6 +170,7 @@ pub fn postgres(
         app_errors: state.app_errors.clone(),
         server_errors: state.server_errors.clone(),
         outgoing_calls: state.outgoing_calls.clone(),
+        rate_limits: state.rate_limits.clone(),
         clock: clock.clone(),
     });
     (
@@ -267,6 +274,20 @@ pub async fn save_web_counts(service: Arc<WebAnalyticsService>) {
     }
 }
 
+/// Between two saves of the API's callers.
+const SAVE_API_CALLS_EVERY: Duration = Duration::from_secs(10);
+
+/// Saves who called the API, like [`save_web_counts`].
+pub async fn save_api_calls(service: Arc<RateLimitsService>) {
+    loop {
+        tokio::time::sleep(SAVE_API_CALLS_EVERY).await;
+        if let Err(error) = service.save_counted().await {
+            tracing::warn!(%error, "could not store API calls; trying again");
+            tokio::time::sleep(SAVE_WEB_COUNTS_PAUSE).await;
+        }
+    }
+}
+
 async fn schedule(scheduler: Arc<Scheduler>) {
     let mut interval = tokio::time::interval(SCHEDULER_INTERVAL);
     loop {
@@ -321,6 +342,7 @@ mod tests {
             outgoing_calls: Arc::new(
                 fakes.outgoing_calls_service(Arc::new(fakes.settings_service())),
             ),
+            rate_limits: Arc::new(fakes.rate_limits_service(Arc::new(fakes.settings_service()))),
             clock: fakes.clock(),
         });
 

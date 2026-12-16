@@ -26,6 +26,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(errors.save_to(state.server_errors.clone()));
     tokio::spawn(outgoing::save_to(state.outgoing_calls.clone()));
     tokio::spawn(jobs::save_web_counts(state.web_analytics.clone()));
+    tokio::spawn(jobs::save_api_calls(state.rate_limits.clone()));
     if let Some(seed) = &config.seed_admin
         && state.auth.ensure_seed_admin(seed).await?
     {

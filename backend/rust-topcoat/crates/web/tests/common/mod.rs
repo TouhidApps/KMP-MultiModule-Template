@@ -13,6 +13,7 @@ use app_domain::{
     access::{BuiltinRole, Role, RoleRepository},
     app_status::{Platform, ReleasePolicyInput},
     auth::{Admin, AdminRepository, AdminStatus, PasswordHasher},
+    rate_limits::RateLimitsService,
     shared::{Email, PermissionSet},
     testing::InMemory,
     web_analytics::WebAnalyticsService,
@@ -47,6 +48,8 @@ pub struct TestApp {
     /// The website's counts wait in this service's memory until a test
     /// saves them.
     pub web_analytics: Arc<WebAnalyticsService>,
+    #[allow(dead_code)]
+    pub rate_limits: Arc<RateLimitsService>,
 }
 
 pub struct TestResponse {
@@ -104,6 +107,7 @@ impl TestApp {
         let health = Arc::new(FakeHealth(AtomicBool::new(true)));
         let settings = Arc::new(fakes.settings_service());
         let web_analytics = Arc::new(fakes.web_analytics_service(settings.clone()));
+        let rate_limits = Arc::new(fakes.rate_limits_service(settings.clone()));
         let features = Features {
             users: Arc::new(fakes.users_service()),
             app_status: Arc::new(fakes.app_status_service()),
@@ -113,7 +117,8 @@ impl TestApp {
             app_analytics: Arc::new(fakes.app_analytics_service(settings.clone())),
             app_errors: Arc::new(fakes.app_errors_service(settings.clone())),
             server_errors: Arc::new(fakes.server_errors_service(settings.clone())),
-            outgoing_calls: Arc::new(fakes.outgoing_calls_service(settings)),
+            outgoing_calls: Arc::new(fakes.outgoing_calls_service(settings.clone())),
+            rate_limits: rate_limits.clone(),
             features: fakes.shared_feature_service(),
             pages: Arc::new(fakes.pages_service()),
             legal: Arc::new(fakes.legal_service()),
@@ -147,6 +152,7 @@ impl TestApp {
             fakes,
             health,
             web_analytics,
+            rate_limits,
         }
     }
 

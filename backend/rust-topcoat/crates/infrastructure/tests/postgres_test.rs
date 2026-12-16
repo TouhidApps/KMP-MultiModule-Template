@@ -2980,3 +2980,68 @@ async fn a_captcha_is_used_once_and_forgotten_when_it_expired(pool: PgPool) {
         .unwrap();
     assert_eq!(left, [next]);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn api_callers_are_counted_listed_and_forgotten(pool: PgPool) {
+    use app_domain::rate_limits::{
+        BlockedTimes, CallCounts, CallTally, Caller, CallerKind, RateLimitRepository,
+    };
+    use app_infrastructure::postgres::PgRateLimitRepository;
+    use chrono::{Duration, TimeZone, Utc};
+
+    let repository = PgRateLimitRepository::new(pool);
+    let hour = Utc.with_ymd_and_hms(2026, 12, 17, 23, 0, 0).unwrap();
+    let address = Caller::address("203.0.113.7".parse().unwrap());
+    let user = Caller::user(Uuid::from_u128(9));
+    let counts = |hour, calls, blocked| {
+        let tally = CallTally { calls, blocked };
+        let mut counts = CallCounts::default();
+        counts.traffic.insert(hour, tally);
+        counts.add_caller(hour, &address, tally);
+        counts.add_caller(hour, &user, tally);
+        for (caller, route, minute) in [(&address, "GET /a", 5), (&user, "GET /b", 7)] {
+            let times = BlockedTimes {
+                times: blocked,
+                last_at: hour + Duration::minutes(minute),
+            };
+            counts.add_blocked(hour, caller, route, times);
+        }
+        counts
+    };
+    repository.save(&counts(hour, 70, 3)).await.unwrap();
+    repository.save(&counts(hour, 30, 2)).await.unwrap();
+    let next = hour + Duration::hours(1);
+    repository.save(&counts(next, 10, 1)).await.unwrap();
+
+    let tally = |calls, blocked| CallTally { calls, blocked };
+    let days = repository.days(hour).await.unwrap();
+    let first = hour.date_naive();
+    assert_eq!(
+        days,
+        [
+            (first, tally(100, 5)),
+            (first.succ_opt().unwrap(), tally(10, 1))
+        ]
+    );
+    let top = repository.top_callers(CallerKind::Address, hour, 10);
+    assert_eq!(top.await.unwrap(), [(address.clone(), tally(110, 6))]);
+
+    let two = PageRequest::first(2);
+    let page = repository.blocked(None, &two).await.unwrap();
+    let times = |items: &[app_domain::rate_limits::BlockedCall]| -> Vec<u64> {
+        items.iter().map(|row| row.times).collect()
+    };
+    assert_eq!(times(&page.items), [1, 1]);
+    let rest = PageRequest::from_query(Some(2), page.next_cursor.as_deref()).unwrap();
+    let rest = repository.blocked(None, &rest).await.unwrap();
+    assert_eq!(times(&rest.items), [5, 5]);
+    assert_eq!(rest.items[0].caller, user);
+
+    repository.forget(&user).await.unwrap();
+    let users = Some(CallerKind::User);
+    assert_eq!(repository.blocked(users, &two).await.unwrap().items, []);
+    assert_eq!(repository.delete_before(next).await.unwrap(), 3);
+    let left = repository.blocked(None, &two).await.unwrap().items;
+    assert_eq!((left.len(), left[0].times), (1, 1));
+}

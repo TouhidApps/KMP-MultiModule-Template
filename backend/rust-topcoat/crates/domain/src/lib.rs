@@ -32,6 +32,7 @@ pub mod notices;
 pub mod outgoing_calls;
 pub mod pages;
 pub mod push;
+pub mod rate_limits;
 pub mod registry;
 pub mod server_errors;
 pub mod settings;

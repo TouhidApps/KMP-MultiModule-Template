@@ -5,6 +5,7 @@
 //! app.rs                      (root, no page)
 //! ├── health.rs               GET  /health
 //! ├── files/key.rs            GET  /files/{*key}           uploaded files (signed URL when private)
+//! ├── api.rs                  layer: rate limits of every /api call
 //! ├── api/v1/app/status.rs    GET  /api/v1/app/status      JSON for the KMP app
 //! ├── api/v1/notices.rs      GET  /api/v1/notices         live notices for the app
 //! ├── api/v1/banners.rs      GET  /api/v1/banners         live banners for the app
@@ -79,6 +80,8 @@
 //!     │   └── error_id.rs     GET  /admin/server-errors/{error_id}, POST ./status, ./delete
 //!     ├── outgoing_calls.rs   GET  /admin/outgoing-calls?show=&provider=&q=
 //!     │   └── rows.rs         GET  /admin/outgoing-calls/rows   htmx fragment
+//!     ├── rate_limits.rs      GET  /admin/rate-limits?days=&kind=
+//!     │   └── rows.rs         GET  /admin/rate-limits/rows   htmx fragment
 //!     ├── feedback.rs         GET  /admin/feedback?status=&category=&q=
 //!     │   ├── rows.rs         GET  /admin/feedback/rows     htmx fragment
 //!     │   └── feedback_id.rs  GET  /admin/feedback/{feedback_id}, POST ./status, ./notes, ./delete

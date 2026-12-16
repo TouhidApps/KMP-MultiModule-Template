@@ -124,6 +124,7 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/admin/app-errors?status=&platform=&q=`, `./{id}`; POST `./{id}/status`, `./{id}/delete` | App errors: grouped, with a chart, versions and stack traces ([docs](../../docs/features/app-errors.md)) |
 | GET | `/admin/server-errors?status=&source=&q=`, `./{id}`; POST `./{id}/status`, `./{id}/delete` | Server errors: grouped, found by request ID. Every answer has an `X-Request-Id` ([docs](../../docs/features/server-errors.md)) |
 | GET | `/admin/outgoing-calls?show=&provider=&q=` | Calls to push, email, sign-in and storage services: counts, speed and errors ([docs](../../docs/features/outgoing-calls.md)) |
+| GET | `/admin/rate-limits?days=&kind=` | API calls, top callers and refused calls. Every `/api/` call is limited per IP address, install and user ([docs](../../docs/features/rate-limits.md)) |
 | GET | `/admin/devices?test=1`; POST `./rows/mark` | App installs, search, platform and test device filters, mark test devices ([docs](../../docs/features/devices.md)) |
 | GET | `/api/v1/me`; POST `./delete-code`, `./delete` | The signed-in app user; delete account ([docs](../../docs/features/app-auth.md)) |
 | GET/POST | `/auth/login` | Branded sign-in with a password |

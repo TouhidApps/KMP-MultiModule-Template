@@ -19,5 +19,5 @@ pub use datetime_local::{datetime_local_value, parse_datetime_local};
 pub use error::{ResultExt, to_http};
 pub use etag::{etag_of, not_modified};
 pub use media_urls::{absolute_html, absolute_image, absolute_markdown};
-pub use request_log::RequestLog;
+pub use request_log::{RequestLog, route_label};
 pub use respond::{fragment, navigate};
