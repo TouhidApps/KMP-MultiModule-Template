@@ -11,6 +11,7 @@
 
 pub mod access;
 pub mod admins;
+pub mod app_errors;
 pub mod app_status;
 pub mod audit;
 pub mod auth;

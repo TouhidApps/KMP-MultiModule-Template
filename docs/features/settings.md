@@ -21,6 +21,11 @@ Settings that every project needs come with the template, under **General**:
 | `settings.show_disclaimer` | on/off | yes | shows the disclaimer |
 | `settings.disclaimer` | translated long text (1000 per language) | yes | About screen |
 | `feedback.contact_form` | on/off | no | the website's `/contact` form ([feedback](feedback.md#contact-form)) |
+| `app_errors.reporting` | on/off | yes | collect [app errors](app-errors.md) |
+| `app_errors.alert_email` | email | no | gets app error alerts; empty sends none |
+| `app_errors.spike_threshold` | number | no | errors per hour that count as a spike |
+| `app_errors.daily_summary` | on/off | no | daily email about app errors |
+| `app_errors.keep_days` | number (7 to 365) | no | how long app errors are kept |
 
 They replace the `TODO` constants in the app's `core/common/.../Const.kt` once
 [remote config](remote-config.md) sends them.

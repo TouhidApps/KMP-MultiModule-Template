@@ -11,6 +11,7 @@ use app_core::{
 use app_domain::{
     access::RolesService,
     admins::AdminsService,
+    app_errors::AppErrorsService,
     app_status::AppStatusService,
     audit::AuditService,
     auth::{
@@ -44,13 +45,14 @@ use app_infrastructure::{
     mail,
     password::Argon2Hasher,
     postgres::{
-        PgAccountRepository, PgAdminRepository, PgAppCodeRepository, PgAppStatusRepository,
-        PgAppTokenRepository, PgAuditRepository, PgBannerRepository, PgDeviceRepository,
-        PgEmailTemplateRepository, PgFaqRepository, PgFeatureRepository, PgFeedbackRepository,
-        PgFileRepository, PgJobRepository, PgLegalRepository, PgMediaRepository, PgMediaUsage,
-        PgNoticeRepository, PgOneTimeTokenRepository, PgPageRepository, PgPushRepository,
-        PgPushTemplateRepository, PgRoleRepository, PgSessionRepository, PgSettingsRepository,
-        PgSignInHistoryRepository, PgTwoFactorRepository, PgUserRepository,
+        PgAccountRepository, PgAdminRepository, PgAppCodeRepository, PgAppErrorRepository,
+        PgAppStatusRepository, PgAppTokenRepository, PgAuditRepository, PgBannerRepository,
+        PgDeviceRepository, PgEmailTemplateRepository, PgFaqRepository, PgFeatureRepository,
+        PgFeedbackRepository, PgFileRepository, PgJobRepository, PgLegalRepository,
+        PgMediaRepository, PgMediaUsage, PgNoticeRepository, PgOneTimeTokenRepository,
+        PgPageRepository, PgPushRepository, PgPushTemplateRepository, PgRoleRepository,
+        PgSessionRepository, PgSettingsRepository, PgSignInHistoryRepository,
+        PgTwoFactorRepository, PgUserRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -101,6 +103,7 @@ pub struct AppState {
     pub push: Arc<PushService>,
     pub push_templates: Arc<PushTemplateService>,
     pub feedback: Arc<FeedbackService>,
+    pub app_errors: Arc<AppErrorsService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -124,6 +127,7 @@ pub struct Features {
     pub push: Arc<PushService>,
     pub push_templates: Arc<PushTemplateService>,
     pub feedback: Arc<FeedbackService>,
+    pub app_errors: Arc<AppErrorsService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
@@ -232,6 +236,7 @@ impl AppState {
             push: features.push,
             push_templates: features.push_templates,
             feedback: features.feedback,
+            app_errors: features.app_errors,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -284,6 +289,13 @@ impl AppState {
             clock.clone(),
         ));
         let (push, push_templates) = push_services(config, pool, &jobs, &audit, &clock)?;
+        let settings = Arc::new(SettingsService::new(
+            Arc::new(PgSettingsRepository::new(pool.clone())),
+            audit.clone(),
+            Arc::new(settings_catalog()),
+            clock.clone(),
+            config.site.locales.clone(),
+        ));
         let features = Features {
             users: Arc::new(UsersService::new(
                 Arc::new(PgUserRepository::new(pool.clone())),
@@ -296,7 +308,7 @@ impl AppState {
                 sign_ins: Arc::new(PgSignInHistoryRepository::new(pool.clone())),
                 audit: audit.clone(),
                 hasher: Arc::new(Argon2Hasher),
-                emails,
+                emails: emails.clone(),
                 secrets: Arc::new(OsSecrets),
                 id_tokens: Arc::new(JwksIdTokenVerifier::new(&config.sign_in)?),
                 features: switches.clone(),
@@ -313,13 +325,8 @@ impl AppState {
                 audit.clone(),
                 clock.clone(),
             )),
-            settings: Arc::new(SettingsService::new(
-                Arc::new(PgSettingsRepository::new(pool.clone())),
-                audit.clone(),
-                Arc::new(settings_catalog()),
-                clock.clone(),
-                config.site.locales.clone(),
-            )),
+            app_errors: app_errors_service(config, pool, &settings, &emails, &audit, &clock),
+            settings,
             features: switches,
             pages: content.pages,
             legal: content.legal,
@@ -343,6 +350,24 @@ impl AppState {
 #[must_use]
 pub fn state(cx: &Cx) -> &AppState {
     context::<AppState>(cx)
+}
+
+fn app_errors_service(
+    config: &Config,
+    pool: &Pool,
+    settings: &Arc<SettingsService>,
+    emails: &Arc<EmailService>,
+    audit: &Arc<AuditService>,
+    clock: &Arc<dyn Clock>,
+) -> Arc<AppErrorsService> {
+    Arc::new(AppErrorsService::new(
+        Arc::new(PgAppErrorRepository::new(pool.clone())),
+        settings.clone(),
+        emails.clone(),
+        audit.clone(),
+        clock.clone(),
+        &config.site.base_url,
+    ))
 }
 
 fn feedback_service(

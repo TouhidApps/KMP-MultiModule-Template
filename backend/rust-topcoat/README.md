@@ -115,6 +115,8 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | POST | `/api/v1/feedback` | The app sends feedback as multipart: category, message, optional email, phone details and screenshot; works signed out ([docs](../../docs/features/feedback.md)) |
 | GET/POST | `/contact`, `/bn/contact` | The website's contact form; messages arrive as feedback ([docs](../../docs/features/feedback.md#contact-form)) |
 | GET | `/admin/feedback?status=&category=&q=`, `./{id}`; POST `./{id}/status`, `./{id}/notes`, `./{id}/delete` | Feedback: status tabs with counts, search, screenshot, private notes, reply by email ([docs](../../docs/features/feedback.md)) |
+| POST | `/api/v1/app-errors` | The app reports up to 20 errors or crashes; works signed out ([docs](../../docs/features/app-errors.md)) |
+| GET | `/admin/app-errors?status=&platform=&q=`, `./{id}`; POST `./{id}/status`, `./{id}/delete` | App errors: grouped, with a chart, versions and stack traces ([docs](../../docs/features/app-errors.md)) |
 | GET | `/admin/devices?test=1`; POST `./rows/mark` | App installs, search, platform and test device filters, mark test devices ([docs](../../docs/features/devices.md)) |
 | GET | `/api/v1/me`; POST `./delete-code`, `./delete` | The signed-in app user; delete account ([docs](../../docs/features/app-auth.md)) |
 | GET/POST | `/auth/login` | Branded sign-in with a password |

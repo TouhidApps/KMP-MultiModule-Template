@@ -59,10 +59,12 @@ async fn main() {
 
     let mut deps = fakes.auth_deps();
     deps.emails = Arc::new(fakes.email_service_with(Arc::new(LogMailer)));
+    let settings = Arc::new(fakes.settings_service());
     let features = Features {
         users: Arc::new(fakes.users_service()),
         app_status: Arc::new(fakes.app_status_service()),
-        settings: Arc::new(fakes.settings_service()),
+        settings: settings.clone(),
+        app_errors: Arc::new(fakes.app_errors_service(settings)),
         features: fakes.shared_feature_service(),
         pages: Arc::new(fakes.pages_service()),
         legal: Arc::new(fakes.legal_service()),
@@ -105,9 +107,85 @@ async fn main() {
     seed_pushes(&fakes).await;
     seed_push_templates(&fakes).await;
     seed_feedback(&fakes, &demo_users).await;
+    seed_app_errors(&fakes).await;
 
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
     topcoat::start(router(state)).await.expect("server");
+}
+
+/// Three errors over the last two weeks: a crash, a bad response that two
+/// platforms share, and a small one.
+async fn seed_app_errors(fakes: &InMemory) {
+    use app_domain::app_errors::{AppErrorRepository, ErrorInput};
+
+    const CRASH: &str = "kotlin.IllegalStateException: No user in state\n\
+        \tat bd.kmp.profile.ProfileViewModel.save(ProfileViewModel.kt:64)\n\
+        \tat bd.kmp.profile.ProfileViewModel.onEvent(ProfileViewModel.kt:31)\n\
+        \tat bd.kmp.profile.ProfileScreenKt.ProfileScreen(ProfileScreen.kt:88)";
+    let error = |platform: &str, version: &str, class: &str, tag: &str, message: &str| ErrorInput {
+        platform: platform.into(),
+        app_version: version.into(),
+        build: Some(12),
+        os_version: Some(if platform == "ios" { "19.1" } else { "16" }.into()),
+        model: Some(
+            if platform == "ios" {
+                "iPhone 17"
+            } else {
+                "Pixel 9"
+            }
+            .into(),
+        ),
+        tag: Some(tag.into()),
+        message: message.into(),
+        exception_class: Some(class.into()),
+        screen: Some("profile".into()),
+        ..ErrorInput::default()
+    };
+    let now = fakes.clock.now();
+    for days_ago in (0..14_u32).rev() {
+        let at = now - chrono::Duration::days(days_ago.into());
+        let mut reports = Vec::new();
+        for _ in 0..(3 + days_ago * 7 % 11) {
+            reports.push(error(
+                if days_ago % 2 == 0 { "ios" } else { "android" },
+                if days_ago > 6 { "1.1.0" } else { "1.2.0" },
+                "kotlinx.serialization.SerializationException",
+                "profile.data",
+                "load failed for ada@example.com: expected 'name' at offset 120",
+            ));
+        }
+        if days_ago < 4 {
+            for _ in 0..(9 - days_ago * 2) {
+                reports.push(ErrorInput {
+                    fatal: true,
+                    stack_trace: Some(CRASH.into()),
+                    ..error(
+                        "android",
+                        "1.2.0",
+                        "kotlin.IllegalStateException",
+                        "crash",
+                        "No user in state",
+                    )
+                });
+            }
+        }
+        if days_ago == 9 {
+            reports.push(error(
+                "desktop",
+                "1.1.0",
+                "java.io.IOException",
+                "preferences",
+                "Can't write /Users/ada/.kmp/settings.json",
+            ));
+        }
+        for report in reports.into_iter().filter_map(|report| report.clean(at)) {
+            fakes
+                .app_errors
+                .record(&report, at, 100)
+                .await
+                .expect("in-memory");
+        }
+    }
 }
 
 /// Four messages: one with a screenshot and a note, one resolved.
@@ -461,6 +539,7 @@ async fn seed_jobs(fakes: &InMemory) {
         sign_ins: fakes.sign_ins.clone(),
         push: Arc::new(fakes.push_service()),
         feedback: Arc::new(fakes.feedback_service()),
+        app_errors: Arc::new(fakes.app_errors_service(Arc::new(fakes.settings_service()))),
         clock: fakes.clock(),
     }));
     runner.run_once(10).await.expect("in-memory");

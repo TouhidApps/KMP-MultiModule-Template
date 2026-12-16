@@ -81,10 +81,12 @@ pub enum AuditAction {
     EmailTemplateReset,
     FeedbackStatusChanged,
     FeedbackDeleted,
+    AppErrorStatusChanged,
+    AppErrorDeleted,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 72] = [
+    pub const ALL: [Self; 74] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -157,6 +159,8 @@ impl AuditAction {
         Self::EmailTemplateReset,
         Self::FeedbackStatusChanged,
         Self::FeedbackDeleted,
+        Self::AppErrorStatusChanged,
+        Self::AppErrorDeleted,
     ];
 
     /// The value stored in the database and used in filters.
@@ -235,6 +239,8 @@ impl AuditAction {
             Self::EmailTemplateReset => "email_template.reset",
             Self::FeedbackStatusChanged => "feedback.status_changed",
             Self::FeedbackDeleted => "feedback.deleted",
+            Self::AppErrorStatusChanged => "app_error.status_changed",
+            Self::AppErrorDeleted => "app_error.deleted",
         }
     }
 
@@ -313,6 +319,8 @@ impl AuditAction {
             Self::EmailTemplateReset => "Reset an email to its built-in text",
             Self::FeedbackStatusChanged => "Changed the status of feedback",
             Self::FeedbackDeleted => "Deleted feedback",
+            Self::AppErrorStatusChanged => "Changed the status of an app error",
+            Self::AppErrorDeleted => "Deleted an app error",
         }
     }
 }

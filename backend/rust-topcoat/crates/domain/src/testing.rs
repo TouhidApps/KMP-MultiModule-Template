@@ -21,6 +21,10 @@ use uuid::Uuid;
 use crate::{
     access::{BuiltinRole, PermissionCatalog, Role, RoleRepository, RoleSummary, RolesService},
     admins::AdminsService,
+    app_errors::{
+        AppErrorRepository, AppErrorsService, ErrorCount, ErrorFilter, ErrorGroup, ErrorReport,
+        ErrorSample, ErrorStatus, ErrorTotals, MAX_SAMPLES, SpikeQuery, hour_of,
+    },
     app_status::{AppStatusRepository, AppStatusService, Maintenance, Platform, ReleasePolicy},
     audit::{AuditEntry, AuditFilter, AuditRepository, AuditService},
     auth::{
@@ -91,6 +95,7 @@ pub struct InMemory {
     pub push_templates: Arc<InMemoryPushTemplates>,
     pub email_templates: Arc<InMemoryEmailTemplates>,
     pub feedback: Arc<InMemoryFeedback>,
+    pub app_errors: Arc<InMemoryAppErrors>,
     pub media_usage: Arc<InMemoryMediaUsage>,
     pub legal: Arc<InMemoryLegal>,
     /// One switch service for the account service and the web state, so an
@@ -161,6 +166,7 @@ impl InMemory {
                 rows: Mutex::default(),
                 notes: Mutex::default(),
             }),
+            app_errors: Arc::default(),
             media_usage: Arc::default(),
             legal: Arc::default(),
             shared_features: OnceLock::new(),
@@ -400,6 +406,19 @@ impl InMemory {
             Arc::new(self.files_service()),
             Arc::new(self.audit_service()),
             self.clock(),
+        )
+    }
+
+    /// Pass the settings service the test changes: each one has its own cache.
+    #[must_use]
+    pub fn app_errors_service(&self, settings: Arc<SettingsService>) -> AppErrorsService {
+        AppErrorsService::new(
+            self.app_errors.clone(),
+            settings,
+            Arc::new(self.email_service()),
+            Arc::new(self.audit_service()),
+            self.clock(),
+            &self.site.base_url,
         )
     }
 
@@ -3447,5 +3466,307 @@ impl FeedbackRepository for InMemoryFeedback {
             .filter(|row| row.from_account && row.user_id.is_none())
             .take(limit as usize)
             .collect())
+    }
+}
+
+/// One stored report: the group and everything counted about it.
+#[derive(Clone)]
+struct AppErrorRow {
+    group: ErrorGroup,
+    fingerprint: [u8; 32],
+    alerted_at: Option<DateTime<Utc>>,
+    samples: Vec<ErrorSample>,
+}
+
+impl AppErrorRow {
+    fn joined(&self, since: DateTime<Utc>, counts: &[AppErrorHour]) -> ErrorGroup {
+        let own = || counts.iter().filter(|count| count.group == self.group.id);
+        ErrorGroup {
+            recent: own()
+                .filter(|count| count.hour >= since)
+                .map(|count| count.count)
+                .sum(),
+            platforms: Platform::ALL
+                .into_iter()
+                .filter(|platform| own().any(|count| count.platform == *platform))
+                .collect(),
+            ..self.group.clone()
+        }
+    }
+}
+
+#[derive(Clone)]
+struct AppErrorHour {
+    group: Uuid,
+    hour: DateTime<Utc>,
+    platform: Platform,
+    app_version: String,
+    count: u64,
+}
+
+#[derive(Default)]
+pub struct InMemoryAppErrors {
+    rows: Mutex<Vec<AppErrorRow>>,
+    counts: Mutex<Vec<AppErrorHour>>,
+}
+
+impl InMemoryAppErrors {
+    fn groups(&self, since: DateTime<Utc>) -> Vec<ErrorGroup> {
+        let counts = self.counts.lock().expect("lock");
+        let rows = self.rows.lock().expect("lock");
+        rows.iter().map(|row| row.joined(since, &counts)).collect()
+    }
+
+    fn versions(&self, id: Uuid) -> Vec<String> {
+        let counts = self.counts.lock().expect("lock");
+        counts
+            .iter()
+            .filter(|count| count.group == id)
+            .map(|count| count.app_version.clone())
+            .collect()
+    }
+}
+
+#[async_trait]
+impl AppErrorRepository for InMemoryAppErrors {
+    async fn record(
+        &self,
+        report: &ErrorReport,
+        at: DateTime<Utc>,
+        max_groups: u32,
+    ) -> AppResult<bool> {
+        let mut counts = self.counts.lock().expect("lock");
+        let mut rows = self.rows.lock().expect("lock");
+        let found = rows
+            .iter()
+            .position(|row| row.fingerprint == report.fingerprint);
+        let index = match found {
+            Some(index) => index,
+            None if rows.len() >= max_groups as usize => return Ok(false),
+            None => {
+                rows.push(AppErrorRow {
+                    group: ErrorGroup {
+                        id: Uuid::now_v7(),
+                        status: ErrorStatus::Open,
+                        exception_class: report.exception_class.clone(),
+                        tag: report.tag.clone(),
+                        message: String::new(),
+                        fatal: false,
+                        total: 0,
+                        recent: 0,
+                        platforms: Vec::new(),
+                        first_seen_at: at,
+                        last_seen_at: at,
+                        status_changed_at: None,
+                        status_changed_by: None,
+                    },
+                    fingerprint: report.fingerprint,
+                    alerted_at: None,
+                    samples: Vec::new(),
+                });
+                rows.len() - 1
+            }
+        };
+        let row = &mut rows[index];
+        let group = &mut row.group;
+        let same = |count: &AppErrorHour| {
+            count.group == group.id
+                && count.platform == report.platform
+                && count.app_version == report.app_version
+        };
+        let had_it = counts
+            .iter()
+            .any(|count| same(count) && group.status_changed_at.is_some_and(|at| count.hour <= at));
+        if group.status == ErrorStatus::Resolved && !had_it {
+            group.status = ErrorStatus::Open;
+            group.status_changed_at = Some(at);
+            group.status_changed_by = None;
+        }
+        let hour = hour_of(at);
+        match counts
+            .iter_mut()
+            .find(|count| same(count) && count.hour == hour)
+        {
+            Some(count) => count.count += 1,
+            None => counts.push(AppErrorHour {
+                group: group.id,
+                hour,
+                platform: report.platform,
+                app_version: report.app_version.clone(),
+                count: 1,
+            }),
+        }
+        group.message.clone_from(&report.message);
+        group.fatal |= report.fatal;
+        group.total += 1;
+        group.last_seen_at = at;
+        row.samples.insert(
+            0,
+            ErrorSample {
+                id: Uuid::now_v7(),
+                received_at: at,
+                report: report.clone(),
+            },
+        );
+        row.samples.truncate(MAX_SAMPLES);
+        Ok(true)
+    }
+
+    async fn list(
+        &self,
+        filter: &ErrorFilter,
+        page: &PageRequest,
+        recent_since: DateTime<Utc>,
+    ) -> AppResult<Page<ErrorGroup>> {
+        let search = filter.search.as_deref().map(str::to_lowercase);
+        let mut rows = self.groups(recent_since);
+        rows.retain(|row| {
+            filter.status.is_none_or(|status| row.status == status)
+                && filter
+                    .platform
+                    .is_none_or(|platform| row.platforms.contains(&platform))
+                && page
+                    .after
+                    .is_none_or(|after| (row.last_seen_at, row.id) < (after.created_at, after.id))
+                && search.as_deref().is_none_or(|search| {
+                    [
+                        Some(row.message.clone()),
+                        row.tag.clone(),
+                        row.exception_class.clone(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .chain(self.versions(row.id))
+                    .any(|text| text.to_lowercase().contains(search))
+                })
+        });
+        rows.sort_by_key(|row| std::cmp::Reverse((row.last_seen_at, row.id)));
+        Ok(Page::from_rows(rows, page))
+    }
+
+    async fn totals(&self, since: DateTime<Utc>) -> AppResult<ErrorTotals> {
+        let groups = self.groups(since);
+        let count = |keep: &dyn Fn(&ErrorGroup) -> bool| {
+            groups.iter().filter(|group| keep(group)).count() as u64
+        };
+        Ok(ErrorTotals {
+            errors: groups.iter().map(|group| group.recent).sum(),
+            new_groups: count(&|group| group.first_seen_at >= since),
+            by_status: ErrorStatus::ALL.map(|status| count(&|group| group.status == status)),
+        })
+    }
+
+    async fn get(&self, id: Uuid, recent_since: DateTime<Utc>) -> AppResult<Option<ErrorGroup>> {
+        Ok(self
+            .groups(recent_since)
+            .into_iter()
+            .find(|row| row.id == id))
+    }
+
+    async fn counts(&self, id: Uuid, since: DateTime<Utc>) -> AppResult<Vec<ErrorCount>> {
+        let counts = self.counts.lock().expect("lock");
+        Ok(counts
+            .iter()
+            .filter(|count| count.group == id && count.hour >= since)
+            .map(|count| ErrorCount {
+                day: count.hour.date_naive(),
+                platform: count.platform,
+                app_version: count.app_version.clone(),
+                count: count.count,
+            })
+            .collect())
+    }
+
+    async fn samples(&self, id: Uuid) -> AppResult<Vec<ErrorSample>> {
+        let rows = self.rows.lock().expect("lock");
+        Ok(rows
+            .iter()
+            .find(|row| row.group.id == id)
+            .map(|row| row.samples.clone())
+            .unwrap_or_default())
+    }
+
+    async fn set_status(
+        &self,
+        id: Uuid,
+        status: ErrorStatus,
+        at: DateTime<Utc>,
+        by: &str,
+    ) -> AppResult<bool> {
+        let mut rows = self.rows.lock().expect("lock");
+        let Some(row) = rows.iter_mut().find(|row| row.group.id == id) else {
+            return Ok(false);
+        };
+        row.group.status = status;
+        row.group.status_changed_at = Some(at);
+        row.group.status_changed_by = Some(by.to_owned());
+        Ok(true)
+    }
+
+    async fn delete(&self, id: Uuid) -> AppResult<bool> {
+        self.counts
+            .lock()
+            .expect("lock")
+            .retain(|count| count.group != id);
+        let mut rows = self.rows.lock().expect("lock");
+        let before = rows.len();
+        rows.retain(|row| row.group.id != id);
+        Ok(rows.len() < before)
+    }
+
+    async fn spiking(&self, query: &SpikeQuery) -> AppResult<Vec<(ErrorGroup, u64)>> {
+        let counts = self.counts.lock().expect("lock");
+        let rows = self.rows.lock().expect("lock");
+        let hours = (query.since - query.usual_since).num_hours().unsigned_abs();
+        let mut found: Vec<(ErrorGroup, u64)> = rows
+            .iter()
+            .filter(|row| row.group.status == ErrorStatus::Open)
+            .filter(|row| row.alerted_at.is_none_or(|at| at < query.alerted_before))
+            .filter_map(|row| {
+                let mut recent: HashMap<DateTime<Utc>, u64> = HashMap::new();
+                let mut usual = 0;
+                for count in counts.iter().filter(|count| count.group == row.group.id) {
+                    if count.hour >= query.since {
+                        *recent.entry(count.hour).or_default() += count.count;
+                    } else if count.hour >= query.usual_since {
+                        usual += count.count;
+                    }
+                }
+                let worst = recent.into_values().max()?;
+                (worst >= u64::from(query.threshold)
+                    && worst * hours >= usual * u64::from(query.factor))
+                .then(|| (row.joined(query.since, &counts), worst))
+            })
+            .collect();
+        found.sort_by_key(|(_, worst)| std::cmp::Reverse(*worst));
+        found.truncate(query.limit as usize);
+        Ok(found)
+    }
+
+    async fn mark_alerted(&self, ids: &[Uuid], at: DateTime<Utc>) -> AppResult<()> {
+        let mut rows = self.rows.lock().expect("lock");
+        for row in rows.iter_mut().filter(|row| ids.contains(&row.group.id)) {
+            row.alerted_at = Some(at);
+        }
+        Ok(())
+    }
+
+    async fn top(&self, since: DateTime<Utc>, limit: u32) -> AppResult<Vec<ErrorGroup>> {
+        let mut groups = self.groups(since);
+        groups.retain(|group| group.recent > 0 && group.status != ErrorStatus::Ignored);
+        groups.sort_by_key(|group| std::cmp::Reverse(group.recent));
+        groups.truncate(limit as usize);
+        Ok(groups)
+    }
+
+    async fn delete_before(&self, cutoff: DateTime<Utc>) -> AppResult<u64> {
+        let mut counts = self.counts.lock().expect("lock");
+        let mut rows = self.rows.lock().expect("lock");
+        let before = rows.len();
+        rows.retain(|row| row.group.last_seen_at >= cutoff);
+        counts.retain(|count| {
+            count.hour >= cutoff && rows.iter().any(|row| row.group.id == count.group)
+        });
+        Ok((before - rows.len()) as u64)
     }
 }

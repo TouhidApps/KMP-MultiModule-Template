@@ -19,6 +19,8 @@ there are no newsletters or bulk emails.
 | `admin.email_changed` | sent to the old address | `new_email` (required) | en |
 | `admin.password_changed` | an admin changed their password | | en |
 | `admin.two_factor_on`, `admin.two_factor_off` | two-step sign-in changed | | en |
+| `app_errors.spike` | an app error suddenly happens often ([app errors](app-errors.md)) | `errors`, `link` (both required) | en |
+| `app_errors.daily_summary` | every day with app errors | `errors`, `link` (both required), `total`, `new` | en |
 
 Every email can also use `app_name` and `site_url`.
 

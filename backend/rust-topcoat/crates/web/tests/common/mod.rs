@@ -97,10 +97,12 @@ impl TestApp {
     async fn with(mut fakes: InMemory) -> Self {
         fakes.site.app_name = "KMP.BD".into();
         let health = Arc::new(FakeHealth(AtomicBool::new(true)));
+        let settings = Arc::new(fakes.settings_service());
         let features = Features {
             users: Arc::new(fakes.users_service()),
             app_status: Arc::new(fakes.app_status_service()),
-            settings: Arc::new(fakes.settings_service()),
+            settings: settings.clone(),
+            app_errors: Arc::new(fakes.app_errors_service(settings)),
             features: fakes.shared_feature_service(),
             pages: Arc::new(fakes.pages_service()),
             legal: Arc::new(fakes.legal_service()),

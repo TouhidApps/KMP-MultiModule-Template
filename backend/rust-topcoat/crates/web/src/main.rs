@@ -31,7 +31,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     // Expired sessions and codes are cleaned by the scheduled
     // `admins.cleanup_sessions` job (docs/features/jobs.md).
-    let (runner, scheduler) = jobs::postgres(&pool, state.push.clone(), state.feedback.clone());
+    let (runner, scheduler) = jobs::postgres(
+        &pool,
+        state.push.clone(),
+        state.feedback.clone(),
+        state.app_errors.clone(),
+    );
     jobs::spawn(&runner, scheduler, config.job_workers);
 
     // Reads HOST and PORT (default 127.0.0.1:3000).

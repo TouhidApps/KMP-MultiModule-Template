@@ -9,6 +9,7 @@
 //! ├── api/v1/notices.rs      GET  /api/v1/notices         live notices for the app
 //! ├── api/v1/banners.rs      GET  /api/v1/banners         live banners for the app
 //! │   └── banner_id.rs        POST /api/v1/banners/{banner_id}/clicks
+//! ├── api/v1/app_errors.rs   POST /api/v1/app-errors      errors and crashes of the app
 //! ├── api/v1/feedback.rs     POST /api/v1/feedback        multipart: text and screenshot
 //! ├── api/v1/push/events.rs  POST /api/v1/push/events     pushes received and opened
 //! ├── api/v1/push/inbox.rs   GET  /api/v1/push/inbox, ./unread, POST ./read, ./read-all
@@ -62,6 +63,9 @@
 //!     │   └── push_id.rs      GET  /admin/push/{push_id}, POST ./save, ./test, ./send, ./unschedule, ./stop, ./duplicate, ./delete, ./template
 //!     ├── emails.rs           GET  /admin/emails
 //!     │   └── email_key.rs    GET  /admin/emails/{email_key}, POST ./save, ./preview, ./test, ./reset
+//!     ├── app_errors.rs       GET  /admin/app-errors?status=&platform=&q=
+//!     │   ├── rows.rs         GET  /admin/app-errors/rows   htmx fragment
+//!     │   └── error_id.rs     GET  /admin/app-errors/{error_id}, POST ./status, ./delete
 //!     ├── feedback.rs         GET  /admin/feedback?status=&category=&q=
 //!     │   ├── rows.rs         GET  /admin/feedback/rows     htmx fragment
 //!     │   └── feedback_id.rs  GET  /admin/feedback/{feedback_id}, POST ./status, ./notes, ./delete

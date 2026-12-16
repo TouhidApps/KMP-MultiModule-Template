@@ -30,6 +30,7 @@ pub fn catalog() -> Vec<&'static EmailDef> {
     crate::users::account::EMAILS
         .iter()
         .chain(crate::auth::EMAILS)
+        .chain(crate::app_errors::EMAILS)
         .copied()
         .collect()
 }

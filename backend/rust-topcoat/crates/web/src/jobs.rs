@@ -15,6 +15,10 @@ use std::{sync::Arc, time::Duration};
 
 use app_core::clock::Clock;
 use app_domain::{
+    app_errors::{
+        APP_ERRORS_CLEANUP, APP_ERRORS_SPIKES, APP_ERRORS_SUMMARY, AppErrorsService, CheckSpikes,
+        CleanupAppErrors, SendSummary,
+    },
     auth::{OneTimeTokenRepository, SessionRepository},
     feedback::{CleanupFeedback, FEEDBACK_CLEANUP, FeedbackService},
     jobs::{
@@ -47,6 +51,7 @@ pub struct HandlerDeps {
     pub sign_ins: Arc<dyn SignInHistoryRepository>,
     pub push: Arc<PushService>,
     pub feedback: Arc<FeedbackService>,
+    pub app_errors: Arc<AppErrorsService>,
     pub clock: Arc<dyn Clock>,
 }
 
@@ -83,6 +88,18 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
             FEEDBACK_CLEANUP.kind,
             Arc::new(CleanupFeedback(deps.feedback)),
         )
+        .with(
+            APP_ERRORS_SPIKES.kind,
+            Arc::new(CheckSpikes(deps.app_errors.clone())),
+        )
+        .with(
+            APP_ERRORS_SUMMARY.kind,
+            Arc::new(SendSummary(deps.app_errors.clone())),
+        )
+        .with(
+            APP_ERRORS_CLEANUP.kind,
+            Arc::new(CleanupAppErrors(deps.app_errors)),
+        )
 }
 
 /// The runner and scheduler on PostgreSQL, for `main`.
@@ -91,6 +108,7 @@ pub fn postgres(
     pool: &app_infrastructure::db::Pool,
     push: Arc<PushService>,
     feedback: Arc<FeedbackService>,
+    app_errors: Arc<AppErrorsService>,
 ) -> (Arc<JobRunner>, Arc<Scheduler>) {
     use app_infrastructure::postgres::{
         PgAppCodeRepository, PgAppTokenRepository, PgJobRepository, PgOneTimeTokenRepository,
@@ -108,6 +126,7 @@ pub fn postgres(
         sign_ins: Arc::new(PgSignInHistoryRepository::new(pool.clone())),
         push,
         feedback,
+        app_errors,
         clock: clock.clone(),
     });
     (
@@ -205,6 +224,9 @@ mod tests {
             sign_ins: fakes.sign_ins.clone(),
             push: std::sync::Arc::new(fakes.push_service()),
             feedback: std::sync::Arc::new(fakes.feedback_service()),
+            app_errors: std::sync::Arc::new(
+                fakes.app_errors_service(std::sync::Arc::new(fakes.settings_service())),
+            ),
             clock: fakes.clock(),
         });
 

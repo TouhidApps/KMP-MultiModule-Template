@@ -61,6 +61,8 @@ hmac = "0.12"
 # Markdown for CMS pages: a safe subset is checked in the domain and
 # rendered to HTML in the web crate.
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# Masks personal data in app error reports.
+regex = { version = "1", default-features = false, features = ["std", "unicode-case", "unicode-perl", "perf"] }
 # Cron patterns for scheduled jobs.
 croner = "5"
 # TOTP two-step sign-in (RFC 6238 uses HMAC-SHA1).

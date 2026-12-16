@@ -2374,3 +2374,120 @@ async fn feedback_round_trips_filters_notes_and_finds_orphans(pool: PgPool) {
     assert!(!repository.delete(crash.id).await.unwrap());
     assert_eq!(repository.notes(crash.id).await.unwrap(), []);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn app_errors_are_grouped_counted_and_cleaned(pool: PgPool) {
+    use app_domain::app_errors::{
+        AppErrorRepository, ErrorFilter, ErrorInput, ErrorStatus, MAX_SAMPLES, SpikeQuery,
+    };
+    use app_infrastructure::postgres::PgAppErrorRepository;
+    use chrono::Duration;
+
+    let repository = PgAppErrorRepository::new(pool);
+    let start = now();
+    let report = |message: &str, version: &str| {
+        ErrorInput {
+            platform: "android".into(),
+            app_version: version.into(),
+            build: Some(12),
+            model: Some("Pixel 9".into()),
+            tag: Some("profile".into()),
+            message: message.into(),
+            exception_class: Some("IllegalStateException".into()),
+            screen: Some("profile".into()),
+            ..ErrorInput::default()
+        }
+        .clean(start)
+        .unwrap()
+    };
+    let page = PageRequest::from_query(Some(1), None).unwrap();
+    let by = |search: &str| ErrorFilter {
+        search: Some(search.into()),
+        platform: Some(Platform::Android),
+        ..ErrorFilter::default()
+    };
+    let week_ago = start - Duration::days(7);
+
+    // Grouping, counts, the sample limit and the group limit.
+    let save = report("100% of saves failed", "1.0");
+    for _ in 0..=MAX_SAMPLES {
+        assert!(repository.record(&save, start, 2).await.unwrap());
+    }
+    let load = report("load failed", "1.0");
+    let later = start + Duration::minutes(1);
+    assert!(repository.record(&load, later, 2).await.unwrap());
+    let third = report("a third", "1.0");
+    assert!(!repository.record(&third, start, 2).await.unwrap());
+
+    let first = repository
+        .list(&ErrorFilter::default(), &page, week_ago)
+        .await
+        .unwrap();
+    assert_eq!(first.items[0].message, "load failed");
+    let next = PageRequest::from_query(Some(1), first.next_cursor.as_deref()).unwrap();
+    let group = repository
+        .list(&by("100%"), &next, week_ago)
+        .await
+        .unwrap()
+        .items
+        .remove(0);
+    assert_eq!((group.total, group.recent), (21, 21));
+    assert_eq!(group.platforms, [Platform::Android]);
+    let samples = repository.samples(group.id).await.unwrap();
+    assert_eq!(samples.len(), MAX_SAMPLES);
+    assert_eq!(samples[0].report, save);
+    let counts = repository.counts(group.id, week_ago).await.unwrap();
+    assert_eq!((counts.len(), counts[0].count), (1, 21));
+    assert_eq!(counts[0].day, start.date_naive());
+
+    // Spikes: alerted once, and not when that is the usual rate.
+    let spike = SpikeQuery {
+        since: start - Duration::hours(1),
+        usual_since: start - Duration::hours(1) - Duration::days(7),
+        threshold: 21,
+        factor: 3,
+        alerted_before: start,
+        limit: 10,
+    };
+    let spiking = repository.spiking(&spike).await.unwrap();
+    assert_eq!((spiking.len(), spiking[0].1), (1, 21));
+    let usual = SpikeQuery {
+        since: start + Duration::hours(1),
+        usual_since: start - Duration::hours(1),
+        threshold: 1,
+        ..spike
+    };
+    let soon = start + Duration::hours(2);
+    assert!(repository.record(&load, soon, 2).await.unwrap());
+    assert_eq!(repository.spiking(&usual).await.unwrap().len(), 0);
+    repository.mark_alerted(&[group.id], start).await.unwrap();
+    assert_eq!(repository.spiking(&spike).await.unwrap(), []);
+
+    // Resolved: the old version only counts, a new one opens it again.
+    let set = repository.set_status(group.id, ErrorStatus::Resolved, later, "dev@example.com");
+    assert!(set.await.unwrap());
+    let old = repository.record(&save, soon, 2).await.unwrap();
+    let status = repository.get(group.id, week_ago).await.unwrap().unwrap();
+    assert!(old && status.status == ErrorStatus::Resolved);
+    let newer = report("100% of saves failed", "1.1");
+    assert!(repository.record(&newer, soon, 2).await.unwrap());
+    let opened = repository.get(group.id, week_ago).await.unwrap().unwrap();
+    assert_eq!(opened.status, ErrorStatus::Open);
+    assert_eq!(opened.status_changed_by, None);
+
+    let totals = repository.totals(week_ago).await.unwrap();
+    assert_eq!((totals.errors, totals.new_groups), (25, 2));
+    assert_eq!(totals.by_status, [2, 0, 0]);
+    let top = repository.top(week_ago, 1).await.unwrap();
+    assert_eq!((top[0].id, top[0].recent), (group.id, 23));
+
+    // Old counts go, groups still seen stay; deleting removes everything.
+    let cutoff = start + Duration::hours(1);
+    assert_eq!(repository.delete_before(cutoff).await.unwrap(), 0);
+    assert_eq!(repository.totals(week_ago).await.unwrap().errors, 3);
+    assert!(repository.delete(group.id).await.unwrap());
+    assert_eq!(repository.samples(group.id).await.unwrap(), []);
+    let everything = soon + Duration::hours(1);
+    assert_eq!(repository.delete_before(everything).await.unwrap(), 1);
+}
