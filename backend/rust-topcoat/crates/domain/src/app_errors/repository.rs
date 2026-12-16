@@ -6,9 +6,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use super::model::{
-    ErrorCount, ErrorFilter, ErrorGroup, ErrorReport, ErrorSample, ErrorStatus, ErrorTotals,
-};
+use super::model::{ErrorCount, ErrorFilter, ErrorGroup, ErrorReport, ErrorSample, ErrorTotals};
+use crate::shared::ErrorStatus;
 
 /// Which open errors are spiking.
 #[derive(Debug, Clone, Copy)]

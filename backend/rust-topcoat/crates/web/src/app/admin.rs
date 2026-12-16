@@ -23,6 +23,7 @@ pub mod pages;
 pub mod profile;
 pub mod push;
 pub mod roles;
+pub mod server_errors;
 pub mod settings;
 pub mod users;
 

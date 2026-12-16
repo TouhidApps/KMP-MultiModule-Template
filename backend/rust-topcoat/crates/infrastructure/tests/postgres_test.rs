@@ -2491,3 +2491,92 @@ async fn app_errors_are_grouped_counted_and_cleaned(pool: PgPool) {
     let everything = soon + Duration::hours(1);
     assert_eq!(repository.delete_before(everything).await.unwrap(), 1);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn server_errors_are_grouped_found_by_request_and_cleaned(pool: PgPool) {
+    use app_domain::{
+        server_errors::{
+            CapturedError, MAX_SAMPLES, ServerErrorFilter, ServerErrorReport,
+            ServerErrorRepository, ServerErrorSource,
+        },
+        shared::ErrorStatus,
+    };
+    use app_infrastructure::postgres::PgServerErrorRepository;
+    use chrono::Duration;
+
+    let repository = PgServerErrorRepository::new(pool);
+    let start = now();
+    let request = Uuid::now_v7();
+    let report = |error: &str, minutes: i64| -> ServerErrorReport {
+        CapturedError {
+            occurred_at: start + Duration::minutes(minutes),
+            source: ServerErrorSource::Request,
+            place: Some("GET /admin/users/{user_id}".into()),
+            request_id: Some(request),
+            event: "request failed".into(),
+            error: Some(error.into()),
+            file: "crates/web/src/http/error.rs".into(),
+            line: Some(22),
+            context: "attempt=1".into(),
+            panic: true,
+            backtrace: Some("0: main".into()),
+        }
+        .clean()
+    };
+    let filter = ServerErrorFilter::default;
+    let page = PageRequest::from_query(Some(1), None).unwrap();
+    let week_ago = start - Duration::days(7);
+
+    // A burst is one group, with all counted and the newest kept.
+    let burst: Vec<_> = (0..25).map(|_| report("100% of rows gone", 0)).collect();
+    assert!(repository.record(&burst, 2).await.unwrap());
+    assert!(repository.record(&[report("timeout", 1)], 2).await.unwrap());
+    assert!(!repository.record(&[report("third", 1)], 2).await.unwrap());
+
+    let first = repository.list(&filter(), &page, week_ago).await.unwrap();
+    assert_eq!(first.items[0].message, "timeout");
+    let next = PageRequest::from_query(Some(1), first.next_cursor.as_deref()).unwrap();
+    let by_text = filter().searching("100%");
+    let found = repository.list(&by_text, &next, week_ago).await.unwrap();
+    let group = &found.items[0];
+    assert_eq!((group.total, group.recent, group.panic), (25, 25, true));
+    let samples = repository.samples(group.id).await.unwrap();
+    assert_eq!(samples.len(), MAX_SAMPLES);
+    assert_eq!(samples[0].request_id, Some(request));
+    assert_eq!(samples[0].location, "crates/web/src/http/error.rs:22");
+    let days = repository.days(group.id, week_ago).await.unwrap();
+    assert_eq!(days, [(start.date_naive(), 25)]);
+
+    // By request, and with a source that has none.
+    let many = PageRequest::from_query(None, None).unwrap();
+    let by_request = filter().searching(&request.to_string());
+    let of_request = repository.list(&by_request, &many, week_ago).await.unwrap();
+    assert_eq!(of_request.items.len(), 2);
+    let of_jobs = ServerErrorFilter {
+        source: Some(ServerErrorSource::Job),
+        ..filter()
+    };
+    let of_jobs = repository.list(&of_jobs, &many, week_ago).await.unwrap();
+    assert_eq!(of_jobs.items, []);
+
+    // Resolved: a late report from before keeps it closed, a new one opens it.
+    let resolved = start + Duration::minutes(5);
+    let set = repository.set_status(group.id, ErrorStatus::Resolved, resolved, "dev@example.com");
+    assert!(set.await.unwrap());
+    for (minutes, status) in [(4, ErrorStatus::Resolved), (6, ErrorStatus::Open)] {
+        let again = [report("100% of rows gone", minutes)];
+        assert!(repository.record(&again, 2).await.unwrap());
+        let stored = repository.get(group.id, week_ago).await.unwrap().unwrap();
+        assert_eq!(stored.status, status);
+    }
+    let totals = repository.totals(week_ago).await.unwrap();
+    assert_eq!((totals.errors, totals.new_groups), (28, 2));
+    assert_eq!(totals.by_status, [2, 0, 0]);
+
+    // Only the group not seen since the cutoff goes.
+    let cutoff = start + Duration::minutes(2);
+    assert_eq!(repository.delete_before(cutoff).await.unwrap(), 1);
+    assert!(repository.delete(group.id).await.unwrap());
+    assert_eq!(repository.samples(group.id).await.unwrap(), []);
+}

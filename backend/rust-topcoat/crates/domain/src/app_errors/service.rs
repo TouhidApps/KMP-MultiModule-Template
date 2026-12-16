@@ -11,8 +11,7 @@ use uuid::Uuid;
 use super::{
     emails,
     model::{
-        ErrorFilter, ErrorGroup, ErrorInput, ErrorSample, ErrorSender, ErrorStatus, ErrorTotals,
-        MAX_PER_REQUEST, hour_of,
+        ErrorFilter, ErrorGroup, ErrorInput, ErrorSample, ErrorSender, ErrorTotals, MAX_PER_REQUEST,
     },
     permissions::{MANAGE, VIEW},
     repository::{AppErrorRepository, SpikeQuery},
@@ -24,7 +23,7 @@ use crate::{
     auth::LoginThrottle,
     emails::{EmailDef, EmailService},
     settings::SettingsService,
-    shared::Actor,
+    shared::{Actor, ErrorStatus, hour_of},
 };
 
 /// Requests per hour from one install.

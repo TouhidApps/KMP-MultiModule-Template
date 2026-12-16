@@ -28,6 +28,9 @@ Admins see it all on **Monitoring → Background jobs** (`/admin/jobs`).
   (doubling, at most 1 hour) until `max_attempts` runs have started; then it
   is **Failed** (`dead`). `JobFailure::permanent` (a bad payload) fails at
   once. A kind with no handler fails at once too.
+- **Logging:** a failure that will be retried is a warning in the log output.
+  Only the last one is an error, shown under [Server errors](server-errors.md).
+- **Panics:** a job that panics counts as a failed run. Its worker goes on.
 - **Unique keys:** `enqueue` with `unique_key` skips the job when one with the
   same key is waiting or running (a partial unique index enforces it).
   Scheduled runs use `schedule:<kind>`, so a slow job never piles up.
@@ -71,6 +74,7 @@ The Admin role gets both permissions and the Viewer role `jobs.view`
 | `app_errors.spikes` | every 15 minutes | emails app errors that suddenly happen often ([app errors](app-errors.md)) |
 | `app_errors.daily_summary` | daily 03:05 UTC | emails the app errors of the last 24 hours |
 | `app_errors.cleanup` | daily 03:35 UTC | deletes app errors not seen for the set number of days |
+| `server_errors.cleanup` | daily 03:45 UTC | deletes [server errors](server-errors.md) not seen for the set number of days |
 
 ## Adding a job
 

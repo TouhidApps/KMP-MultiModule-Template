@@ -95,16 +95,6 @@ impl ErrorsQuery {
     }
 }
 
-/// The badge tone of a status.
-#[must_use]
-pub fn status_tone(status: ErrorStatus) -> Tone {
-    match status {
-        ErrorStatus::Open => Tone::Warning,
-        ErrorStatus::Resolved => Tone::Success,
-        ErrorStatus::Ignored => Tone::Neutral,
-    }
-}
-
 /// "Open (3)", "Resolved (1)", …, "All (5)", keeping the other filters.
 fn tabs(
     cx: &Cx,

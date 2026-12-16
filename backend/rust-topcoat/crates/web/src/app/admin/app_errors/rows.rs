@@ -9,12 +9,12 @@ use topcoat::{
     view::{View, component, view},
 };
 
-use super::{ErrorsQuery, HEADERS, error_id, status_tone};
+use super::{ErrorsQuery, HEADERS, error_id};
 use crate::{
     auth::signed_in,
     http::{ResultExt, fragment},
     state::state,
-    ui::{PHONE_ONLY, SECONDARY_CELL, Tone, badge, date_time, load_more_row},
+    ui::{PHONE_ONLY, SECONDARY_CELL, Tone, badge, date_time, error_tone, load_more_row},
 };
 
 /// Characters of the message shown in the list.
@@ -89,12 +89,12 @@ pub async fn error_rows(cx: &Cx, query: &ErrorsQuery) -> Result<impl View> {
                     <p class="mt-0.5 text-sm break-words text-slate-600">(excerpt(&group.message))</p>
                     <p class="mt-0.5 text-xs break-all text-slate-500">(details(group))</p>
                     <div class=(format!("mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 {PHONE_ONLY}"))>
-                        badge(label: group.status.label(), tone: status_tone(group.status))
+                        badge(label: group.status.label(), tone: error_tone(group.status))
                         <span>(group.recent.to_string()) " in 24 h · " (group.total.to_string()) " in all"</span>
                         <span>(seen.as_str())</span>
                     </div>
                 </td>
-                <td class=(format!("px-4 py-3 whitespace-nowrap {SECONDARY_CELL}"))>badge(label: group.status.label(), tone: status_tone(group.status))</td>
+                <td class=(format!("px-4 py-3 whitespace-nowrap {SECONDARY_CELL}"))>badge(label: group.status.label(), tone: error_tone(group.status))</td>
                 <td class=(format!("px-4 py-3 tabular-nums text-slate-600 {SECONDARY_CELL}"))>(group.recent.to_string())</td>
                 <td class=(format!("px-4 py-3 tabular-nums text-slate-600 {SECONDARY_CELL}"))>(group.total.to_string())</td>
                 <td class=(format!("px-4 py-3 whitespace-nowrap text-slate-500 {SECONDARY_CELL}"))>(seen.as_str())</td>

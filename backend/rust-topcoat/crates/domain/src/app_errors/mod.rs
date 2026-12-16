@@ -2,7 +2,7 @@
 //! one bug is one line however often it happens.
 //!
 //! - Anyone can call the endpoint, so reports are limited, masked
-//!   ([`mask`]) and never linked to a user or an install.
+//!   ([`crate::shared::masked_text`]) and never linked to a user or an install.
 //! - Stored per group: hourly counts by platform and version, and the newest
 //!   [`MAX_SAMPLES`] samples. A crash loop therefore stays small.
 //! - Jobs email spikes and a daily summary, and delete old data.
@@ -14,7 +14,6 @@
 mod emails;
 mod fingerprint;
 mod jobs;
-mod mask;
 mod model;
 pub mod permissions;
 mod repository;
@@ -28,10 +27,12 @@ pub use jobs::{
 };
 pub use model::{
     ErrorCount, ErrorFilter, ErrorGroup, ErrorInput, ErrorReport, ErrorSample, ErrorSender,
-    ErrorStatus, ErrorTotals, MAX_PER_REQUEST, MAX_SAMPLES, hour_of,
+    ErrorTotals, MAX_PER_REQUEST, MAX_SAMPLES,
 };
 pub use repository::{AppErrorRepository, SpikeQuery};
 pub use service::{AppErrorsService, CHART_DAYS, ErrorDetails, Recorded};
+
+pub use crate::shared::{ErrorStatus, hour_of};
 
 /// This feature in [`crate::registry::modules`].
 pub const MODULE: crate::registry::Module = crate::registry::Module {

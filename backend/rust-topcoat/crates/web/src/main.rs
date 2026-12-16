@@ -16,13 +16,14 @@ async fn main() {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env()?;
-    telemetry::init(config.env);
+    let errors = telemetry::init(config.env);
     tracing::info!(env = %config.env, "starting");
 
     let pool = db::connect(&config).await?;
     db::migrate(&pool).await?;
 
     let state = AppState::postgres(&config, &pool)?;
+    tokio::spawn(errors.save_to(state.server_errors.clone()));
     if let Some(seed) = &config.seed_admin
         && state.auth.ensure_seed_admin(seed).await?
     {
@@ -36,6 +37,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         state.push.clone(),
         state.feedback.clone(),
         state.app_errors.clone(),
+        state.server_errors.clone(),
     );
     jobs::spawn(&runner, scheduler, config.job_workers);
 

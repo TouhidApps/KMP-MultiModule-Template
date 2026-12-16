@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::shared::sha256;
+use crate::shared::{sha256, without_numbers};
 
 /// Frames compared. The top ones say where it broke; the rest say how the
 /// app got there, which differs between screens.
@@ -15,9 +15,6 @@ const FRAMES: usize = 3;
 static FRAME_NOISE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\([^()]*:[^()]*\)\s*$|0x[0-9a-fA-F]+|\+ \d+|:\d+|\d+").expect("valid pattern")
 });
-/// Words with a number: ids, offsets, sizes, dates.
-static NUMBERED: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\S*\d\S*").expect("valid pattern"));
 
 fn frames(stack_trace: &str) -> Vec<String> {
     stack_trace
@@ -41,7 +38,7 @@ pub(super) fn fingerprint(
 ) -> [u8; 32] {
     let frames = stack_trace.map(frames).unwrap_or_default();
     let place = if frames.is_empty() {
-        NUMBERED.replace_all(message, "#").into_owned()
+        without_numbers(message)
     } else {
         frames.join("\n")
     };

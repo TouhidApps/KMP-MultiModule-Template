@@ -99,7 +99,7 @@ Status changes and deletions are in the audit log.
 | Piece | Path (in `backend/rust-topcoat`) |
 |---|---|
 | Service, limits, alerts | `crates/domain/src/app_errors/service.rs` |
-| Masking, grouping | `crates/domain/src/app_errors/mask.rs`, `fingerprint.rs` |
+| Masking, grouping | `crates/domain/src/shared/redact.rs` (also used by [server errors](server-errors.md)), `crates/domain/src/app_errors/fingerprint.rs` |
 | Jobs, emails, settings | `crates/domain/src/app_errors/jobs.rs`, `emails.rs`, `settings.rs` |
 | Tables `app_error_groups`, `app_error_counts`, `app_error_samples` | `migrations/20260101000028_create_app_errors.sql`, `crates/infrastructure/src/postgres/app_errors.rs` |
 | App API | `crates/web/src/app/api/v1/app_errors.rs` |
@@ -126,5 +126,6 @@ Not built yet. Follow the skill `kmp-analytics-logging`, section 8
 
 ## Removing it
 
-Follow "Removing a module" in [the guide](../guides/add-backend-module.md). The
-`regex` dependency is only used here.
+Follow "Removing a module" in [the guide](../guides/add-backend-module.md). Keep
+`shared/redact.rs`, `shared/error_log.rs` and `ui/error_log.rs`: the
+[server error log](server-errors.md) uses them too.

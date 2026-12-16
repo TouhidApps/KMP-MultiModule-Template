@@ -15,6 +15,7 @@ use lettre::{
     message::header::ContentType,
 };
 use std::sync::Arc;
+use tracing::Instrument;
 
 /// Builds the mailer for this environment.
 pub fn mailer(config: &MailConfig, env: AppEnv) -> AppResult<Arc<dyn Mailer>> {
@@ -64,11 +65,15 @@ impl Mailer for SmtpMailer {
     async fn send(&self, email: OutgoingEmail) -> AppResult<()> {
         let message = self.message(&email)?;
         let transport = self.transport.clone();
-        tokio::spawn(async move {
+        // In the span of the request, so a failure shows its ID.
+        let sending = async move {
             if let Err(error) = transport.send(message).await {
-                tracing::error!(%error, subject = %email.subject, "sending email failed");
+                // Not the subject: sign-in codes are in it, and admins can
+                // read this in the server error log.
+                tracing::error!(%error, "sending email failed");
             }
-        });
+        };
+        tokio::spawn(sending.in_current_span());
         Ok(())
     }
 }

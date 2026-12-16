@@ -1,14 +1,12 @@
-use std::str::FromStr;
-
-use app_core::{
-    error::AppError,
-    pagination::{Cursor, Keyed},
-};
-use chrono::{DateTime, Duration, DurationRound, NaiveDate, Utc};
+use app_core::pagination::{Cursor, Keyed};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use uuid::Uuid;
 
-use super::{fingerprint::fingerprint, mask::mask};
-use crate::app_status::Platform;
+use super::fingerprint::fingerprint;
+use crate::{
+    app_status::Platform,
+    shared::{ErrorStatus, masked_text as text},
+};
 
 /// Errors read from one request; the rest are dropped.
 pub const MAX_PER_REQUEST: usize = 20;
@@ -19,54 +17,6 @@ const MAX_STACK_CHARS: usize = 8_000;
 const MAX_NAME_CHARS: usize = 200;
 /// A report older than this has a wrong clock or is of no use any more.
 const MAX_AGE_DAYS: i64 = 30;
-
-/// The start of the hour: counts are kept per hour.
-#[must_use]
-pub fn hour_of(at: DateTime<Utc>) -> DateTime<Utc> {
-    at.duration_trunc(Duration::hours(1)).unwrap_or(at)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ErrorStatus {
-    Open,
-    /// Fixed. Opens again when a new version still has it.
-    Resolved,
-    /// Known and accepted: counted, but never alerted.
-    Ignored,
-}
-
-impl ErrorStatus {
-    pub const ALL: [Self; 3] = [Self::Open, Self::Resolved, Self::Ignored];
-
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Open => "open",
-            Self::Resolved => "resolved",
-            Self::Ignored => "ignored",
-        }
-    }
-
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Open => "Open",
-            Self::Resolved => "Resolved",
-            Self::Ignored => "Ignored",
-        }
-    }
-}
-
-impl FromStr for ErrorStatus {
-    type Err = AppError;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        Self::ALL
-            .into_iter()
-            .find(|status| status.as_str() == value)
-            .ok_or_else(|| AppError::field("status", "Unknown status."))
-    }
-}
 
 /// Who sends reports. Used for the limits only, never stored.
 #[derive(Debug, Clone, Default)]
@@ -110,17 +60,6 @@ pub struct ErrorReport {
     pub exception_class: Option<String>,
     pub stack_trace: Option<String>,
     pub screen: Option<String>,
-}
-
-/// Masked text without control characters, cut to `max` characters.
-fn text(value: &str, max: usize) -> Option<String> {
-    let clean: String = value
-        .replace("\r\n", "\n")
-        .chars()
-        .filter(|character| !character.is_control() || matches!(character, '\n' | '\t'))
-        .collect();
-    let cut: String = mask(clean.trim()).chars().take(max).collect();
-    (!cut.is_empty()).then_some(cut)
 }
 
 /// A class, tag, screen or version: no spaces, so it can't hold a sentence.
@@ -353,6 +292,5 @@ mod tests {
         };
 
         assert_eq!(group.email_line(2), "- IOException (www/evil/com): 2 times");
-        assert_eq!(hour_of(now() + Duration::minutes(59)), now());
     }
 }

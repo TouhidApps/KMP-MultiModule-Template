@@ -13,7 +13,6 @@ use app_domain::{
     },
     app_status::Platform,
 };
-use chrono::NaiveDate;
 use topcoat::{
     Result,
     context::Cx,
@@ -22,12 +21,12 @@ use topcoat::{
 };
 use uuid::Uuid;
 
-use super::{index, status_tone};
+use super::index;
 use crate::{
     auth::{can, signed_in},
     http::{ResultExt, fragment, navigate, to_http},
     state::state,
-    ui::{Tone, badge, date_time, page_header},
+    ui::{Tone, badge, bar_percent, date_time, day_chart, error_status_card, page_header},
 };
 
 module_param!(pub error_id: Uuid else not_found);
@@ -78,7 +77,7 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                     </div>
                     <p class="mt-2 text-sm leading-6 break-words whitespace-pre-wrap">(group.message.as_str())</p>
                 </section>
-                chart(days: &days)
+                day_chart(title: "Errors per day", days: &days)
                 reports(samples: &samples)
             </div>
             <div class="min-w-0 space-y-6">
@@ -117,62 +116,6 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
     })
 }
 
-/// `count` as a whole percentage of `most`; at least 1 when there is any,
-/// so a small bar stays visible.
-fn percent(count: u64, most: u64) -> u64 {
-    if count == 0 {
-        0
-    } else {
-        (count * 100 / most.max(1)).max(1)
-    }
-}
-
-/// One bar per day. Each column is the hover target of its tooltip, and a
-/// screen reader gets the same numbers as a table.
-#[component]
-async fn chart(cx: &Cx, days: &[(NaiveDate, u64)]) -> Result<impl View> {
-    let most = days.iter().map(|(_, count)| *count).max().unwrap_or(0);
-    let total: u64 = days.iter().map(|(_, count)| *count).sum();
-    let label = |day: Option<&(NaiveDate, u64)>| {
-        day.map(|(day, _)| day.format("%-d %b").to_string())
-            .unwrap_or_default()
-    };
-    let (first, last) = (label(days.first()), label(days.last()));
-    Ok(view! {
-        <section class=(CARD)>
-            <div class="flex items-baseline justify-between gap-2">
-                <h2 class="text-sm font-semibold">"Errors per day"</h2>
-                <p class="text-xs text-slate-500">(total.to_string()) " in " (CHART_DAYS.to_string()) " days · most in a day " (most.to_string())</p>
-            </div>
-            <div aria-hidden="true">
-                <div class="mt-4 flex h-32 items-end border-b border-slate-200">
-                    for (day, count) in days {
-                        <div class="group relative flex h-full flex-1 items-end justify-center px-px">
-                            <div class="w-full max-w-6 rounded-t bg-brand-600 group-hover:bg-brand-700" style=(format!("height: {}%", percent(*count, most)))></div>
-                            <div class="pointer-events-none absolute bottom-full z-10 mb-1 hidden rounded bg-slate-900 px-2 py-1 text-xs whitespace-nowrap text-white group-hover:block">
-                                (day.format("%-d %b").to_string()) ": " (count.to_string())
-                            </div>
-                        </div>
-                    }
-                </div>
-                <div class="mt-1 flex justify-between text-xs text-slate-500">
-                    <span>(first)</span>
-                    <span>(last)</span>
-                </div>
-            </div>
-            <table class="sr-only">
-                <caption>"Errors per day (UTC)"</caption>
-                <thead><tr><th>"Day"</th><th>"Errors"</th></tr></thead>
-                <tbody>
-                    for (day, count) in days {
-                        <tr><td>(day.to_string())</td><td>(count.to_string())</td></tr>
-                    }
-                </tbody>
-            </table>
-        </section>
-    })
-}
-
 /// Names with their counts and a bar each, for the days of the chart.
 #[component]
 async fn shares(cx: &Cx, title: &str, rows: &[(String, u64)]) -> Result<impl View> {
@@ -192,7 +135,7 @@ async fn shares(cx: &Cx, title: &str, rows: &[(String, u64)]) -> Result<impl Vie
                             <span class="tabular-nums text-slate-600">(count.to_string())</span>
                         </div>
                         <div class="mt-1 h-1.5 rounded-full bg-slate-100" aria-hidden="true">
-                            <div class="h-full rounded-full bg-brand-600" style=(format!("width: {}%", percent(*count, most)))></div>
+                            <div class="h-full rounded-full bg-brand-600" style=(format!("width: {}%", bar_percent(*count, most)))></div>
                         </div>
                     </li>
                 }
@@ -251,43 +194,19 @@ async fn reports(cx: &Cx, samples: &[ErrorSample]) -> Result<impl View> {
     })
 }
 
-/// What a button does, from the status it moves to.
-fn action(status: ErrorStatus) -> &'static str {
-    match status {
-        ErrorStatus::Open => "Open again",
-        ErrorStatus::Resolved => "Resolve",
-        ErrorStatus::Ignored => "Ignore",
-    }
-}
-
-/// The status and one button per other status.
 #[component]
 async fn status_card(cx: &Cx, group: &ErrorGroup) -> Result<impl View> {
     let url = href!(set_status, error_id: group.id).resolve(cx);
-    let can_manage = can(cx, MANAGE);
-    let changed = match (group.status_changed_at, &group.status_changed_by) {
-        (Some(at), Some(by)) => format!("Changed {} by {by}", date_time(at)),
-        (Some(at), None) => format!("Opened again {}: a new version still has it", date_time(at)),
-        _ => "Not handled yet".to_owned(),
-    };
     Ok(view! {
-        <section id="app-error-status" class=(CARD)>
-            <div class="flex items-center justify-between gap-2">
-                <h2 class="text-sm font-semibold">"Status"</h2>
-                badge(label: group.status.label(), tone: status_tone(group.status))
-            </div>
-            <p class="mt-2 text-xs break-words text-slate-500">(changed)</p>
-            if can_manage {
-                <form method="post" action=(url.as_str()) hx-post=(url.as_str()) hx-target="#app-error-status" hx-swap="outerHTML" class="mt-4 grid gap-2">
-                    for status in ErrorStatus::ALL {
-                        if status != group.status {
-                            <button type="submit" name="status" value=(status.as_str()) class="rounded-lg px-4 py-3 text-sm font-semibold ring-1 ring-slate-300 hover:bg-slate-50 sm:py-2">(action(status))</button>
-                        }
-                    }
-                </form>
-                <p class="mt-3 text-xs text-slate-500">"A resolved error opens again when a new app version has it. An ignored one is still counted, but sends no alerts."</p>
-            }
-        </section>
+        error_status_card(
+            status: group.status,
+            changed_at: group.status_changed_at,
+            changed_by: group.status_changed_by.as_deref(),
+            opened_again: "a new version still has it",
+            url: url.as_str(),
+            can_manage: can(cx, MANAGE),
+            note: "A resolved error opens again when a new app version has it. An ignored one is still counted, but sends no alerts."
+        )
     })
 }
 
@@ -327,17 +246,4 @@ pub async fn delete(cx: &Cx) -> Result<Response> {
         .await
         .or_http()?;
     navigate(cx, &href!(index).resolve(cx))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::percent;
-
-    #[test]
-    fn small_bars_stay_visible() {
-        assert_eq!(percent(0, 1_000), 0);
-        assert_eq!(percent(1, 1_000), 1);
-        assert_eq!(percent(1_000, 1_000), 100);
-        assert_eq!(percent(0, 0), 0);
-    }
 }

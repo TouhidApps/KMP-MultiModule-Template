@@ -22,15 +22,18 @@ use app_domain::{
     auth::{OneTimeTokenRepository, SessionRepository},
     feedback::{CleanupFeedback, FEEDBACK_CLEANUP, FeedbackService},
     jobs::{
-        JOB_TIMEOUT_SECONDS, JobFailure, JobHandlers, JobRepository, JobRunner, Scheduler,
+        JOB_TIMEOUT_SECONDS, Job, JobFailure, JobHandlers, JobRepository, JobRunner, Scheduler,
         builtin::{CLEANUP, CleanupJobs, CleanupSessions, SESSIONS_CLEANUP},
     },
     push::{PushService, SEND_JOB, SendPushJob},
+    server_errors::{CleanupServerErrors, SERVER_ERRORS_CLEANUP, ServerErrorsService},
     users::account::{
         AppCodeRepository, AppTokenRepository, CleanupAppTokens, SignInHistoryRepository,
         TOKENS_CLEANUP,
     },
 };
+use app_infrastructure::telemetry::job_span;
+use tracing::Instrument;
 
 /// How often an idle worker looks for due jobs.
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -52,6 +55,7 @@ pub struct HandlerDeps {
     pub push: Arc<PushService>,
     pub feedback: Arc<FeedbackService>,
     pub app_errors: Arc<AppErrorsService>,
+    pub server_errors: Arc<ServerErrorsService>,
     pub clock: Arc<dyn Clock>,
 }
 
@@ -100,6 +104,10 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
             APP_ERRORS_CLEANUP.kind,
             Arc::new(CleanupAppErrors(deps.app_errors)),
         )
+        .with(
+            SERVER_ERRORS_CLEANUP.kind,
+            Arc::new(CleanupServerErrors(deps.server_errors)),
+        )
 }
 
 /// The runner and scheduler on PostgreSQL, for `main`.
@@ -109,6 +117,7 @@ pub fn postgres(
     push: Arc<PushService>,
     feedback: Arc<FeedbackService>,
     app_errors: Arc<AppErrorsService>,
+    server_errors: Arc<ServerErrorsService>,
 ) -> (Arc<JobRunner>, Arc<Scheduler>) {
     use app_infrastructure::postgres::{
         PgAppCodeRepository, PgAppTokenRepository, PgJobRepository, PgOneTimeTokenRepository,
@@ -127,6 +136,7 @@ pub fn postgres(
         push,
         feedback,
         app_errors,
+        server_errors,
         clock: clock.clone(),
     });
     (
@@ -167,29 +177,47 @@ async fn work(runner: Arc<JobRunner>, worker: u32) {
             continue;
         }
         for job in jobs {
-            let timeout = Duration::from_secs(JOB_TIMEOUT_SECONDS.unsigned_abs());
-            let outcome = tokio::time::timeout(timeout, runner.run(&job))
-                .await
-                .unwrap_or_else(|_| {
-                    Err(JobFailure::retry(format!(
-                        "Stopped after {JOB_TIMEOUT_SECONDS} seconds."
-                    )))
-                });
-            match &outcome {
-                Ok(()) => tracing::info!(worker, kind = %job.kind, id = %job.id, "job succeeded"),
-                Err(failure) => tracing::warn!(
-                    worker,
-                    kind = %job.kind,
-                    id = %job.id,
-                    attempt = job.attempts,
-                    error = %failure.message,
-                    "job failed"
-                ),
-            }
-            if let Err(error) = runner.finish(&job, outcome).await {
-                // The lease runs out and another worker retries the job.
-                tracing::warn!(worker, id = %job.id, %error, "could not record a job's outcome");
-            }
+            let span = job_span(job.id, &job.kind);
+            run(&runner, worker, job).instrument(span).await;
+        }
+    }
+}
+
+/// Runs one job and records how it ended. Only the last failed attempt is an
+/// error: the ones before are tried again.
+async fn run(runner: &Arc<JobRunner>, worker: u32, job: Job) {
+    let outcome = attempt(runner, &job).await;
+    match &outcome {
+        Ok(()) => tracing::info!(worker, "job succeeded"),
+        Err(failure) if failure.retry && job.attempts < job.max_attempts => {
+            tracing::warn!(worker, attempt = job.attempts, error = %failure.message, "job failed; it will run again");
+        }
+        Err(failure) => {
+            tracing::error!(worker, attempt = job.attempts, error = %failure.message, "job failed");
+        }
+    }
+    if let Err(error) = runner.finish(&job, outcome).await {
+        // The lease runs out and another worker retries the job.
+        tracing::warn!(worker, %error, "could not record a job's outcome");
+    }
+}
+
+/// In its own task, so a panic fails the job and not the worker.
+async fn attempt(runner: &Arc<JobRunner>, job: &Job) -> Result<(), JobFailure> {
+    let task = {
+        let (runner, job) = (runner.clone(), job.clone());
+        tokio::spawn(async move { runner.run(&job).await }.in_current_span())
+    };
+    let stop = task.abort_handle();
+    let timeout = Duration::from_secs(JOB_TIMEOUT_SECONDS.unsigned_abs());
+    match tokio::time::timeout(timeout, task).await {
+        Ok(Ok(outcome)) => outcome,
+        Ok(Err(_)) => Err(JobFailure::retry("The job panicked.".to_owned())),
+        Err(_) => {
+            stop.abort();
+            Err(JobFailure::retry(format!(
+                "Stopped after {JOB_TIMEOUT_SECONDS} seconds."
+            )))
         }
     }
 }
@@ -208,7 +236,13 @@ async fn schedule(scheduler: Arc<Scheduler>) {
 
 #[cfg(test)]
 mod tests {
-    use app_domain::{registry::job_catalog, testing::InMemory};
+    use std::sync::Arc;
+
+    use app_domain::{
+        jobs::{Enqueue, Job, JobFailure, JobHandler, JobHandlers, JobRunner, builtin::CLEANUP},
+        registry::job_catalog,
+        testing::InMemory,
+    };
 
     use super::{HandlerDeps, handlers};
 
@@ -227,6 +261,9 @@ mod tests {
             app_errors: std::sync::Arc::new(
                 fakes.app_errors_service(std::sync::Arc::new(fakes.settings_service())),
             ),
+            server_errors: std::sync::Arc::new(
+                fakes.server_errors_service(std::sync::Arc::new(fakes.settings_service())),
+            ),
             clock: fakes.clock(),
         });
 
@@ -237,5 +274,31 @@ mod tests {
                 job.kind
             );
         }
+    }
+
+    struct Panics;
+
+    #[async_trait::async_trait]
+    impl JobHandler for Panics {
+        async fn run(&self, _job: &Job) -> Result<(), JobFailure> {
+            panic!("a bug")
+        }
+    }
+
+    #[tokio::test]
+    async fn a_panicking_job_fails_and_the_worker_goes_on() {
+        let fakes = InMemory::new();
+        let handlers = JobHandlers::default().with(CLEANUP.kind, Arc::new(Panics));
+        let runner = Arc::new(JobRunner::new(fakes.jobs.clone(), handlers, fakes.clock()));
+        fakes
+            .jobs_service()
+            .enqueue(CLEANUP.kind, serde_json::Value::Null, Enqueue::default())
+            .await
+            .unwrap();
+        let job = runner.claim(1).await.unwrap().remove(0);
+
+        let outcome = super::attempt(&runner, &job).await;
+
+        assert_eq!(outcome.unwrap_err().message, "The job panicked.");
     }
 }

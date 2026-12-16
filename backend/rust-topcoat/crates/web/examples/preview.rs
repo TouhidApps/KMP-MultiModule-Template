@@ -38,7 +38,8 @@ impl HealthCheck for AlwaysHealthy {
 
 #[tokio::main]
 async fn main() {
-    telemetry::init(AppEnv::Uat);
+    // Dropped: the preview shows made-up server errors, not its own.
+    drop(telemetry::init(AppEnv::Uat));
     let mut fakes = InMemory::new();
     fakes.site.app_name = "KMP.BD".into();
     let mut demo_users = Vec::new();
@@ -64,7 +65,8 @@ async fn main() {
         users: Arc::new(fakes.users_service()),
         app_status: Arc::new(fakes.app_status_service()),
         settings: settings.clone(),
-        app_errors: Arc::new(fakes.app_errors_service(settings)),
+        app_errors: Arc::new(fakes.app_errors_service(settings.clone())),
+        server_errors: Arc::new(fakes.server_errors_service(settings)),
         features: fakes.shared_feature_service(),
         pages: Arc::new(fakes.pages_service()),
         legal: Arc::new(fakes.legal_service()),
@@ -108,6 +110,7 @@ async fn main() {
     seed_push_templates(&fakes).await;
     seed_feedback(&fakes, &demo_users).await;
     seed_app_errors(&fakes).await;
+    seed_server_errors(&fakes).await;
 
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
     topcoat::start(router(state)).await.expect("server");
@@ -184,6 +187,74 @@ async fn seed_app_errors(fakes: &InMemory) {
                 .record(&report, at, 100)
                 .await
                 .expect("in-memory");
+        }
+    }
+}
+
+/// A failing page, a failing job and a panic.
+async fn seed_server_errors(fakes: &InMemory) {
+    use app_domain::server_errors::{CapturedError, ServerErrorRepository, ServerErrorSource};
+
+    let now = fakes.clock.now();
+    let page = CapturedError {
+        source: ServerErrorSource::Request,
+        place: Some("GET /admin/users/{user_id}".into()),
+        event: "request failed".into(),
+        error: Some("pool timed out while waiting for an open connection".into()),
+        file: "crates/web/src/http/error.rs".into(),
+        line: Some(22),
+        ..CapturedError::default()
+    };
+    let job = CapturedError {
+        source: ServerErrorSource::Job,
+        place: Some("push.send".into()),
+        event: "job failed".into(),
+        error: Some("FCM answered 401: the service account was refused".into()),
+        file: "crates/web/src/jobs.rs".into(),
+        line: Some(195),
+        context: "worker=0\nattempt=5\njob=0190a0a0-0000-7000-8000-000000000009".into(),
+        ..CapturedError::default()
+    };
+    let panic = CapturedError {
+        source: ServerErrorSource::Request,
+        place: Some("POST /api/v1/feedback".into()),
+        event: "panicked".into(),
+        error: Some("index out of bounds: the len is 3 but the index is 3".into()),
+        file: "crates/domain/src/feedback/service.rs".into(),
+        line: Some(88),
+        panic: true,
+        backtrace: Some(
+            "   0: app_domain::feedback::service::FeedbackService::submit\n             \
+             at ./crates/domain/src/feedback/service.rs:88:21\n   \
+             1: app_web::app::api::v1::feedback::submit\n             \
+             at ./crates/web/src/app/api/v1/feedback.rs:74:10"
+                .into(),
+        ),
+        ..CapturedError::default()
+    };
+    for (error, times) in [
+        (job, [0, 0, 0, 0, 1, 2]),
+        (panic, [0, 0, 0, 0, 0, 1]),
+        (page, [2, 0, 5, 1, 0, 14]),
+    ] {
+        for (days_ago, times) in (0..6_i64).rev().zip(times) {
+            for minute in 0..times {
+                let at = now
+                    - chrono::Duration::days(days_ago)
+                    - chrono::Duration::minutes(i64::from(times - minute));
+                let report = CapturedError {
+                    occurred_at: at,
+                    request_id: (error.source == ServerErrorSource::Request)
+                        .then(uuid::Uuid::now_v7),
+                    ..error.clone()
+                }
+                .clean();
+                fakes
+                    .server_errors
+                    .record(&[report], 100)
+                    .await
+                    .expect("in-memory");
+            }
         }
     }
 }
@@ -540,6 +611,7 @@ async fn seed_jobs(fakes: &InMemory) {
         push: Arc::new(fakes.push_service()),
         feedback: Arc::new(fakes.feedback_service()),
         app_errors: Arc::new(fakes.app_errors_service(Arc::new(fakes.settings_service()))),
+        server_errors: Arc::new(fakes.server_errors_service(Arc::new(fakes.settings_service()))),
         clock: fakes.clock(),
     }));
     runner.run_once(10).await.expect("in-memory");

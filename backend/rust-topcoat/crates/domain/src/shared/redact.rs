@@ -32,7 +32,30 @@ static RULES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     .collect()
 });
 
-pub(super) fn mask(text: &str) -> String {
+/// Words with a number: ids, offsets, sizes, dates.
+static NUMBERED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\S*\d\S*").expect("valid pattern"));
+
+/// The text with every word that holds a number as `#`, so the same error
+/// about another record compares equal.
+#[must_use]
+pub fn without_numbers(text: &str) -> String {
+    NUMBERED.replace_all(text, "#").into_owned()
+}
+
+/// Masked text without control characters, cut to `max` characters.
+#[must_use]
+pub fn masked_text(value: &str, max: usize) -> Option<String> {
+    let clean: String = value
+        .replace("\r\n", "\n")
+        .chars()
+        .filter(|character| !character.is_control() || matches!(character, '\n' | '\t'))
+        .collect();
+    let cut: String = mask(clean.trim()).chars().take(max).collect();
+    (!cut.is_empty()).then_some(cut)
+}
+
+fn mask(text: &str) -> String {
     RULES.iter().fold(text.to_owned(), |text, (pattern, with)| {
         pattern.replace_all(&text, *with).into_owned()
     })

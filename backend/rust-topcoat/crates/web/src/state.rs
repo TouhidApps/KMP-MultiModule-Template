@@ -32,6 +32,7 @@ use app_domain::{
     pages::PagesService,
     push::{PushService, PushTemplateService},
     registry::{feature_catalog, job_catalog, permission_catalog, settings_catalog},
+    server_errors::ServerErrorsService,
     settings::SettingsService,
     users::{
         UsersService,
@@ -51,8 +52,8 @@ use app_infrastructure::{
         PgFeedbackRepository, PgFileRepository, PgJobRepository, PgLegalRepository,
         PgMediaRepository, PgMediaUsage, PgNoticeRepository, PgOneTimeTokenRepository,
         PgPageRepository, PgPushRepository, PgPushTemplateRepository, PgRoleRepository,
-        PgSessionRepository, PgSettingsRepository, PgSignInHistoryRepository,
-        PgTwoFactorRepository, PgUserRepository,
+        PgServerErrorRepository, PgSessionRepository, PgSettingsRepository,
+        PgSignInHistoryRepository, PgTwoFactorRepository, PgUserRepository,
     },
     secrets::OsSecrets,
     storage::ObjectFileStorage,
@@ -104,6 +105,7 @@ pub struct AppState {
     pub push_templates: Arc<PushTemplateService>,
     pub feedback: Arc<FeedbackService>,
     pub app_errors: Arc<AppErrorsService>,
+    pub server_errors: Arc<ServerErrorsService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     pub health: Arc<dyn HealthCheck>,
@@ -128,6 +130,7 @@ pub struct Features {
     pub push_templates: Arc<PushTemplateService>,
     pub feedback: Arc<FeedbackService>,
     pub app_errors: Arc<AppErrorsService>,
+    pub server_errors: Arc<ServerErrorsService>,
     pub files: Arc<FilesService>,
     pub jobs: Arc<JobsService>,
     /// Account data with no service of its own outside accounts.
@@ -237,6 +240,7 @@ impl AppState {
             push_templates: features.push_templates,
             feedback: features.feedback,
             app_errors: features.app_errors,
+            server_errors: features.server_errors,
             files: features.files,
             jobs: features.jobs,
             health: features.health,
@@ -326,6 +330,7 @@ impl AppState {
                 clock.clone(),
             )),
             app_errors: app_errors_service(config, pool, &settings, &emails, &audit, &clock),
+            server_errors: server_errors_service(pool, &settings, &audit, &clock),
             settings,
             features: switches,
             pages: content.pages,
@@ -367,6 +372,20 @@ fn app_errors_service(
         audit.clone(),
         clock.clone(),
         &config.site.base_url,
+    ))
+}
+
+fn server_errors_service(
+    pool: &Pool,
+    settings: &Arc<SettingsService>,
+    audit: &Arc<AuditService>,
+    clock: &Arc<dyn Clock>,
+) -> Arc<ServerErrorsService> {
+    Arc::new(ServerErrorsService::new(
+        Arc::new(PgServerErrorRepository::new(pool.clone())),
+        settings.clone(),
+        audit.clone(),
+        clock.clone(),
     ))
 }
 

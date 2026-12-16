@@ -43,6 +43,8 @@ pub fn router_behind(state: AppState, trusted_proxies: &[String]) -> Router {
         .trusted_proxies(TrustedProxies::new().networks(trusted_proxies.iter().map(String::as_str)))
         .with(state)
         .layer(CookieLayer::new())
+        // Last, so it runs around everything else.
+        .layer(http::RequestLog)
         .route(static_files::stylesheet)
         .route(static_files::htmx_script)
         .route(static_files::logo)

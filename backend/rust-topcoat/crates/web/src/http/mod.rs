@@ -7,6 +7,7 @@ mod datetime_local;
 mod error;
 mod etag;
 mod media_urls;
+mod request_log;
 mod respond;
 
 pub use api::{
@@ -18,4 +19,5 @@ pub use datetime_local::{datetime_local_value, parse_datetime_local};
 pub use error::{ResultExt, to_http};
 pub use etag::{etag_of, not_modified};
 pub use media_urls::{absolute_html, absolute_image, absolute_markdown};
+pub use request_log::RequestLog;
 pub use respond::{fragment, navigate};

@@ -29,6 +29,7 @@ pub mod notices;
 pub mod pages;
 pub mod push;
 pub mod registry;
+pub mod server_errors;
 pub mod settings;
 pub mod shared;
 pub mod users;
