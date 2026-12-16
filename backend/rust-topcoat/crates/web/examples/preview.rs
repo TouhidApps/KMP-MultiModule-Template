@@ -65,6 +65,7 @@ async fn main() {
         users: Arc::new(fakes.users_service()),
         app_status: Arc::new(fakes.app_status_service()),
         settings: settings.clone(),
+        app_analytics: Arc::new(fakes.app_analytics_service(settings.clone())),
         app_errors: Arc::new(fakes.app_errors_service(settings.clone())),
         server_errors: Arc::new(fakes.server_errors_service(settings.clone())),
         outgoing_calls: Arc::new(fakes.outgoing_calls_service(settings)),
@@ -110,12 +111,68 @@ async fn main() {
     seed_pushes(&fakes).await;
     seed_push_templates(&fakes).await;
     seed_feedback(&fakes, &demo_users).await;
+    seed_app_analytics(&fakes).await;
     seed_app_errors(&fakes).await;
     seed_server_errors(&fakes).await;
     seed_outgoing_calls(&fakes).await;
 
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
     topcoat::start(router(state)).await.expect("server");
+}
+
+/// A growing app: 90 days, more phones each week, most on the new version.
+async fn seed_app_analytics(fakes: &InMemory) {
+    use app_domain::app_analytics::{AppAnalyticsRepository, EventBatch, EventInput};
+    use app_domain::app_status::Platform;
+
+    let event = |name: &str, screen: &str, element: &str| EventInput {
+        name: name.into(),
+        screen: Some(screen.into()),
+        element: Some(element.into()),
+    };
+    let installs: Vec<_> = (0..160).map(|_| uuid::Uuid::now_v7()).collect();
+    let today = fakes.clock.now().date_naive();
+    for days_ago in (0..90_usize).rev() {
+        let day = today - chrono::Days::new(days_ago as u64);
+        let known = installs.len() - days_ago;
+        for (number, install) in installs.iter().take(known).enumerate() {
+            // Not everyone opens the app every day.
+            if (number * 7 + days_ago * 3) % 5 > 2 {
+                continue;
+            }
+            let platform = match number % 10 {
+                0..=5 => Platform::Android,
+                6..=8 => Platform::Ios,
+                _ => Platform::Web,
+            };
+            let version = match (number % 4, days_ago) {
+                (0, 0..=20) | (1 | 2, 0..=12) => "1.2.0",
+                (3, _) => "1.0.3",
+                _ => "1.1.0",
+            };
+            let mut events = vec![event("screen_view", "home", "")];
+            events.extend(
+                ["profile", "settings", "notification", "about", "language"]
+                    .into_iter()
+                    .take(number % 6)
+                    .map(|screen| event("screen_view", screen, "")),
+            );
+            events.push(event("ui_click", "home", "tab_profile"));
+            if number % 3 == 0 {
+                events.push(event("ui_click", "profile", "save_button"));
+                events.push(event("profile_saved", "", ""));
+            }
+            if number % 11 == 0 {
+                events.push(event("profile_save_failed", "", ""));
+            }
+            let batch = EventBatch::new(platform, version, Some(*install), &events);
+            fakes
+                .app_analytics
+                .record(&batch, day, 10_000)
+                .await
+                .expect("in-memory");
+        }
+    }
 }
 
 /// Three errors over the last two weeks: a crash, a bad response that two
@@ -686,6 +743,7 @@ async fn seed_jobs(fakes: &InMemory) {
         sign_ins: fakes.sign_ins.clone(),
         push: Arc::new(fakes.push_service()),
         feedback: Arc::new(fakes.feedback_service()),
+        app_analytics: Arc::new(fakes.app_analytics_service(Arc::new(fakes.settings_service()))),
         app_errors: Arc::new(fakes.app_errors_service(Arc::new(fakes.settings_service()))),
         server_errors: Arc::new(fakes.server_errors_service(Arc::new(fakes.settings_service()))),
         outgoing_calls: Arc::new(fakes.outgoing_calls_service(Arc::new(fakes.settings_service()))),

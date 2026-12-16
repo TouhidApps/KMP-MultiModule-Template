@@ -37,6 +37,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         &pool,
         state.push.clone(),
         state.feedback.clone(),
+        state.app_analytics.clone(),
         state.app_errors.clone(),
         state.server_errors.clone(),
         state.outgoing_calls.clone(),

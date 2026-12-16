@@ -29,6 +29,20 @@ pub fn file_size(bytes: i64) -> String {
     format!("{size:.1} {}", UNITS[unit])
 }
 
+/// `1,234,567`.
+#[must_use]
+pub fn number(value: u64) -> String {
+    let digits = value.to_string();
+    let mut text = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -38,6 +52,18 @@ mod tests {
         assert_eq!(file_size(850), "850 B");
         assert_eq!(file_size(12_698), "12.4 KB");
         assert_eq!(file_size(3_250_586), "3.1 MB");
+    }
+
+    #[test]
+    fn big_numbers_are_grouped() {
+        for (value, text) in [
+            (0, "0"),
+            (999, "999"),
+            (1_000, "1,000"),
+            (1_234_567, "1,234,567"),
+        ] {
+            assert_eq!(number(value), text);
+        }
     }
 
     #[test]

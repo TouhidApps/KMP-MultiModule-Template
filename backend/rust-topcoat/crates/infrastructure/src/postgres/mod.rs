@@ -18,6 +18,7 @@ macro_rules! schedule_status_matches {
 
 mod accounts;
 mod admins;
+mod app_analytics;
 mod app_errors;
 mod app_status;
 mod audit;
@@ -48,6 +49,7 @@ pub use accounts::{
     PgAccountRepository, PgAppCodeRepository, PgAppTokenRepository, PgSignInHistoryRepository,
 };
 pub use admins::PgAdminRepository;
+pub use app_analytics::PgAppAnalyticsRepository;
 pub use app_errors::PgAppErrorRepository;
 pub use app_status::PgAppStatusRepository;
 pub use audit::PgAuditRepository;

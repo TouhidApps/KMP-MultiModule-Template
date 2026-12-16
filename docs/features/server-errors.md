@@ -79,7 +79,8 @@ Status changes and deletions are in the audit log.
 | Masking | `crates/domain/src/shared/redact.rs` |
 | Tables `server_error_groups`, `server_error_counts`, `server_error_samples` | `migrations/20260101000029_create_server_errors.sql`, `crates/infrastructure/src/postgres/server_errors.rs` |
 | Admin pages | `crates/web/src/app/admin/server_errors.rs`, `server_errors/rows.rs`, `server_errors/error_id.rs` |
-| Chart and status card, shared with app errors | `crates/web/src/ui/error_log.rs` |
+| Status card, shared with app errors | `crates/web/src/ui/error_log.rs` |
+| Chart | `crates/web/src/ui/charts.rs` |
 
 The log output and the capturing share **one** filter. With one filter per layer,
 an error logged right after a database query is lost

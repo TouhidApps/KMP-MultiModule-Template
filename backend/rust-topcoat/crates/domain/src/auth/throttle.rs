@@ -10,8 +10,18 @@ use chrono::{DateTime, Duration, Utc};
 pub struct LoginThrottle {
     max_failures: usize,
     window: Duration,
-    failures: Mutex<HashMap<String, Vec<DateTime<Utc>>>>,
+    failures: Mutex<Failures>,
 }
+
+#[derive(Debug)]
+struct Failures {
+    by_key: HashMap<String, Vec<DateTime<Utc>>>,
+    /// Old keys are dropped when there are this many.
+    clean_at: usize,
+}
+
+/// Fewer keys than this are never worth a clean-up.
+const MIN_KEYS: usize = 1_024;
 
 impl LoginThrottle {
     #[must_use]
@@ -19,13 +29,16 @@ impl LoginThrottle {
         Self {
             max_failures,
             window,
-            failures: Mutex::new(HashMap::new()),
+            failures: Mutex::new(Failures {
+                by_key: HashMap::new(),
+                clean_at: MIN_KEYS,
+            }),
         }
     }
 
     pub fn is_locked(&self, key: &str, now: DateTime<Utc>) -> bool {
         let mut failures = self.failures.lock().expect("throttle lock poisoned");
-        let Some(attempts) = failures.get_mut(key) else {
+        let Some(attempts) = failures.by_key.get_mut(key) else {
             return false;
         };
         attempts.retain(|at| now - *at < self.window);
@@ -34,13 +47,22 @@ impl LoginThrottle {
 
     pub fn record_failure(&self, key: &str, now: DateTime<Utc>) {
         let mut failures = self.failures.lock().expect("throttle lock poisoned");
-        failures.entry(key.to_owned()).or_default().push(now);
+        // Without this, every key ever seen would stay in memory. Doubling the
+        // limit keeps the cost per call small.
+        if failures.by_key.len() >= failures.clean_at {
+            failures
+                .by_key
+                .retain(|_, attempts| attempts.last().is_some_and(|at| now - *at < self.window));
+            failures.clean_at = MIN_KEYS.max(failures.by_key.len() * 2);
+        }
+        failures.by_key.entry(key.to_owned()).or_default().push(now);
     }
 
     pub fn reset(&self, key: &str) {
         self.failures
             .lock()
             .expect("throttle lock poisoned")
+            .by_key
             .remove(key);
     }
 }
@@ -72,6 +94,19 @@ mod tests {
         assert!(!throttle.is_locked("grace", now));
 
         assert!(!throttle.is_locked("ada", now + Duration::minutes(16)));
+    }
+
+    #[test]
+    fn keys_of_past_windows_do_not_stay_in_memory() {
+        let throttle = LoginThrottle::new(1, Duration::minutes(15));
+        for number in 0..MIN_KEYS {
+            throttle.record_failure(&number.to_string(), start());
+        }
+        let later = start() + Duration::minutes(16);
+        throttle.record_failure("ada", later);
+
+        assert_eq!(throttle.failures.lock().unwrap().by_key.len(), 1);
+        assert!(throttle.is_locked("ada", later));
     }
 
     #[test]

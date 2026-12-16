@@ -21,6 +21,10 @@ use uuid::Uuid;
 use crate::{
     access::{BuiltinRole, PermissionCatalog, Role, RoleRepository, RoleSummary, RolesService},
     admins::AdminsService,
+    app_analytics::{
+        AppAnalyticsRepository, AppAnalyticsService, EventBatch, EventCount, EventKey, EventKind,
+        VersionCount,
+    },
     app_errors::{
         AppErrorRepository, AppErrorsService, ErrorCount, ErrorFilter, ErrorGroup, ErrorReport,
         ErrorSample, ErrorStatus, ErrorTotals, MAX_SAMPLES, SpikeQuery, hour_of,
@@ -103,6 +107,7 @@ pub struct InMemory {
     pub push_templates: Arc<InMemoryPushTemplates>,
     pub email_templates: Arc<InMemoryEmailTemplates>,
     pub feedback: Arc<InMemoryFeedback>,
+    pub app_analytics: Arc<InMemoryAppAnalytics>,
     pub app_errors: Arc<InMemoryAppErrors>,
     pub server_errors: Arc<InMemoryServerErrors>,
     /// What the adapters would fill.
@@ -178,6 +183,7 @@ impl InMemory {
                 rows: Mutex::default(),
                 notes: Mutex::default(),
             }),
+            app_analytics: Arc::default(),
             app_errors: Arc::default(),
             server_errors: Arc::default(),
             calls: Arc::default(),
@@ -422,6 +428,12 @@ impl InMemory {
             Arc::new(self.audit_service()),
             self.clock(),
         )
+    }
+
+    /// Pass the settings service the test changes: each one has its own cache.
+    #[must_use]
+    pub fn app_analytics_service(&self, settings: Arc<SettingsService>) -> AppAnalyticsService {
+        AppAnalyticsService::new(self.app_analytics.clone(), settings, self.clock())
     }
 
     /// Pass the settings service the test changes: each one has its own cache.
@@ -4121,5 +4133,153 @@ impl OutgoingCallRepository for InMemoryOutgoingCalls {
         rows.calls.retain(|call| call.started_at >= cutoff);
         rows.tallies.retain(|(hour, _), _| *hour >= cutoff);
         Ok((before - rows.calls.len()) as u64)
+    }
+}
+
+/// One install on one day, with the platform and version it ran last.
+struct ActiveInstall {
+    day: NaiveDate,
+    install: [u8; 32],
+    platform: Platform,
+    app_version: String,
+}
+
+#[derive(Default)]
+pub struct InMemoryAppAnalytics {
+    counts: Mutex<std::collections::BTreeMap<(NaiveDate, Platform, EventKey), u64>>,
+    installs: Mutex<Vec<ActiveInstall>>,
+}
+
+impl InMemoryAppAnalytics {
+    fn counted(
+        &self,
+        kind: EventKind,
+        since: NaiveDate,
+        platform: Option<Platform>,
+    ) -> Vec<EventCount> {
+        let mut found = std::collections::BTreeMap::<EventKey, u64>::new();
+        for ((day, on, key), count) in self.counts.lock().expect("lock").iter() {
+            if *day >= since
+                && platform.is_none_or(|platform| platform == *on)
+                && EventKind::of(&key.name) == kind
+            {
+                *found.entry(key.clone()).or_default() += count;
+            }
+        }
+        let mut found: Vec<_> = found
+            .into_iter()
+            .map(|(key, count)| EventCount { key, count })
+            .collect();
+        found.sort_by_key(|row| std::cmp::Reverse(row.count));
+        found
+    }
+}
+
+#[async_trait]
+impl AppAnalyticsRepository for InMemoryAppAnalytics {
+    async fn record(&self, batch: &EventBatch, day: NaiveDate, max_names: u32) -> AppResult<()> {
+        let mut counts = self.counts.lock().expect("lock");
+        let full = counts.keys().filter(|(on, ..)| *on == day).count() >= max_names as usize;
+        for (key, count) in &batch.counts {
+            let row = (day, batch.platform, key.clone());
+            if !full || counts.contains_key(&row) {
+                *counts.entry(row).or_default() += u64::from(*count);
+            }
+        }
+        if let Some(install) = batch.install {
+            let mut installs = self.installs.lock().expect("lock");
+            installs.retain(|row| (row.day, row.install) != (day, install));
+            installs.push(ActiveInstall {
+                day,
+                install,
+                platform: batch.platform,
+                app_version: batch.app_version.clone(),
+            });
+        }
+        Ok(())
+    }
+
+    async fn active(&self, since: NaiveDate, platform: Option<Platform>) -> AppResult<u64> {
+        let installs = self.installs.lock().expect("lock");
+        let found: std::collections::HashSet<_> = installs
+            .iter()
+            .filter(|row| row.day >= since && platform.is_none_or(|on| on == row.platform))
+            .map(|row| row.install)
+            .collect();
+        Ok(found.len() as u64)
+    }
+
+    async fn active_per_day(
+        &self,
+        since: NaiveDate,
+        platform: Option<Platform>,
+    ) -> AppResult<Vec<(NaiveDate, u64)>> {
+        let mut days = std::collections::BTreeMap::new();
+        for row in self.installs.lock().expect("lock").iter() {
+            if row.day >= since && platform.is_none_or(|on| on == row.platform) {
+                *days.entry(row.day).or_default() += 1;
+            }
+        }
+        Ok(days.into_iter().collect())
+    }
+
+    async fn versions(
+        &self,
+        since: NaiveDate,
+        platform: Option<Platform>,
+    ) -> AppResult<Vec<VersionCount>> {
+        let installs = self.installs.lock().expect("lock");
+        let mut latest = std::collections::HashMap::new();
+        // Rows are in the order they arrived, so the last one wins.
+        for row in installs.iter() {
+            if row.day >= since && platform.is_none_or(|on| on == row.platform) {
+                latest.insert(row.install, (row.platform, row.app_version.clone()));
+            }
+        }
+        let mut versions = std::collections::BTreeMap::<_, u64>::new();
+        for key in latest.into_values() {
+            *versions.entry(key).or_default() += 1;
+        }
+        let mut versions: Vec<_> = versions
+            .into_iter()
+            .map(|((platform, app_version), installs)| VersionCount {
+                platform,
+                app_version,
+                installs,
+            })
+            .collect();
+        versions.sort_by_key(|row| std::cmp::Reverse(row.installs));
+        Ok(versions)
+    }
+
+    async fn total(
+        &self,
+        kind: EventKind,
+        since: NaiveDate,
+        platform: Option<Platform>,
+    ) -> AppResult<u64> {
+        let found = self.counted(kind, since, platform);
+        Ok(found.iter().map(|row| row.count).sum())
+    }
+
+    async fn top(
+        &self,
+        kind: EventKind,
+        since: NaiveDate,
+        platform: Option<Platform>,
+        limit: u32,
+    ) -> AppResult<Vec<EventCount>> {
+        let mut found = self.counted(kind, since, platform);
+        found.truncate(limit as usize);
+        Ok(found)
+    }
+
+    async fn delete_before(&self, day: NaiveDate) -> AppResult<u64> {
+        let mut counts = self.counts.lock().expect("lock");
+        let mut installs = self.installs.lock().expect("lock");
+        let before = counts.len() + installs.len();
+        counts.retain(|(on, ..), _| *on >= day);
+        installs.retain(|row| row.day >= day);
+        Ok((before - counts.len() - installs.len()) as u64)
     }
 }

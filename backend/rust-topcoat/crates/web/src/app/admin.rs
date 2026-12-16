@@ -6,6 +6,7 @@
 //! - [`layout`] wraps pages in the sidebar shell.
 
 pub mod admins;
+pub mod app_analytics;
 pub mod app_errors;
 pub mod app_status;
 pub mod audit_logs;

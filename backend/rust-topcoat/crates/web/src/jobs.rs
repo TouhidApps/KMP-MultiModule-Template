@@ -15,6 +15,7 @@ use std::{sync::Arc, time::Duration};
 
 use app_core::clock::Clock;
 use app_domain::{
+    app_analytics::{APP_ANALYTICS_CLEANUP, AppAnalyticsService, CleanupAppAnalytics},
     app_errors::{
         APP_ERRORS_CLEANUP, APP_ERRORS_SPIKES, APP_ERRORS_SUMMARY, AppErrorsService, CheckSpikes,
         CleanupAppErrors, SendSummary,
@@ -55,6 +56,7 @@ pub struct HandlerDeps {
     pub sign_ins: Arc<dyn SignInHistoryRepository>,
     pub push: Arc<PushService>,
     pub feedback: Arc<FeedbackService>,
+    pub app_analytics: Arc<AppAnalyticsService>,
     pub app_errors: Arc<AppErrorsService>,
     pub server_errors: Arc<ServerErrorsService>,
     pub outgoing_calls: Arc<OutgoingCallsService>,
@@ -95,6 +97,10 @@ pub fn handlers(deps: HandlerDeps) -> JobHandlers {
             Arc::new(CleanupFeedback(deps.feedback)),
         )
         .with(
+            APP_ANALYTICS_CLEANUP.kind,
+            Arc::new(CleanupAppAnalytics(deps.app_analytics)),
+        )
+        .with(
             APP_ERRORS_SPIKES.kind,
             Arc::new(CheckSpikes(deps.app_errors.clone())),
         )
@@ -122,6 +128,7 @@ pub fn postgres(
     pool: &app_infrastructure::db::Pool,
     push: Arc<PushService>,
     feedback: Arc<FeedbackService>,
+    app_analytics: Arc<AppAnalyticsService>,
     app_errors: Arc<AppErrorsService>,
     server_errors: Arc<ServerErrorsService>,
     outgoing_calls: Arc<OutgoingCallsService>,
@@ -142,6 +149,7 @@ pub fn postgres(
         sign_ins: Arc::new(PgSignInHistoryRepository::new(pool.clone())),
         push,
         feedback,
+        app_analytics,
         app_errors,
         server_errors,
         outgoing_calls,
@@ -266,6 +274,9 @@ mod tests {
             sign_ins: fakes.sign_ins.clone(),
             push: std::sync::Arc::new(fakes.push_service()),
             feedback: std::sync::Arc::new(fakes.feedback_service()),
+            app_analytics: Arc::new(
+                fakes.app_analytics_service(Arc::new(fakes.settings_service())),
+            ),
             app_errors: std::sync::Arc::new(
                 fakes.app_errors_service(std::sync::Arc::new(fakes.settings_service())),
             ),

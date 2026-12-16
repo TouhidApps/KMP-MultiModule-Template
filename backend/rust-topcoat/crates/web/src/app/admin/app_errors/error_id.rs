@@ -26,7 +26,7 @@ use crate::{
     auth::{can, signed_in},
     http::{ResultExt, fragment, navigate, to_http},
     state::state,
-    ui::{Tone, badge, bar_percent, date_time, day_chart, error_status_card, page_header},
+    ui::{Tone, badge, date_time, day_chart, error_status_card, page_header, share_list},
 };
 
 module_param!(pub error_id: Uuid else not_found);
@@ -60,6 +60,7 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
         date_time(group.first_seen_at),
         date_time(group.last_seen_at)
     );
+    let note = format!("Last {CHART_DAYS} days");
     let can_manage = can(cx, MANAGE);
 
     Ok(view! {
@@ -82,8 +83,8 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
             </div>
             <div class="min-w-0 space-y-6">
                 status_card(group: &group)
-                shares(title: "Platforms", rows: &platforms)
-                shares(title: "App versions", rows: &versions)
+                share_list(title: "Platforms", note: &note, rows: &platforms)
+                share_list(title: "App versions", note: &note, rows: &versions)
                 <section class=(CARD)>
                     <h2 class="text-sm font-semibold">"Where"</h2>
                     <dl class="mt-3 space-y-3 text-sm">
@@ -113,34 +114,6 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                 }
             </div>
         </div>
-    })
-}
-
-/// Names with their counts and a bar each, for the days of the chart.
-#[component]
-async fn shares(cx: &Cx, title: &str, rows: &[(String, u64)]) -> Result<impl View> {
-    let most = rows.first().map_or(0, |(_, count)| *count);
-    Ok(view! {
-        <section class=(CARD)>
-            <h2 class="text-sm font-semibold">(title)</h2>
-            <p class="mt-1 text-xs text-slate-500">"Last " (CHART_DAYS.to_string()) " days"</p>
-            if rows.is_empty() {
-                <p class="mt-3 text-sm text-slate-500">"None in these days."</p>
-            }
-            <ul class="mt-3 space-y-3">
-                for (name, count) in rows {
-                    <li>
-                        <div class="flex justify-between gap-2 text-sm">
-                            <span class="break-all">(name.as_str())</span>
-                            <span class="tabular-nums text-slate-600">(count.to_string())</span>
-                        </div>
-                        <div class="mt-1 h-1.5 rounded-full bg-slate-100" aria-hidden="true">
-                            <div class="h-full rounded-full bg-brand-600" style=(format!("width: {}%", bar_percent(*count, most)))></div>
-                        </div>
-                    </li>
-                }
-            </ul>
-        </section>
     })
 }
 

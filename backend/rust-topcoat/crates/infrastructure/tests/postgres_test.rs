@@ -2659,3 +2659,100 @@ async fn outgoing_calls_are_counted_listed_and_cleaned(pool: PgPool) {
     assert_eq!(repository.delete_before(everything).await.unwrap(), 1);
     assert_eq!(repository.stats(week_ago).await.unwrap(), []);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn app_events_are_counted_per_day_and_installs_once(pool: PgPool) {
+    use app_domain::{
+        app_analytics::{AppAnalyticsRepository, EventBatch, EventInput, EventKind},
+        app_status::Platform,
+    };
+    use app_infrastructure::postgres::PgAppAnalyticsRepository;
+    use chrono::Days;
+
+    let repository = PgAppAnalyticsRepository::new(pool);
+    let today = now().date_naive();
+    let yesterday = today - Days::new(1);
+    let event = |name: &str, screen: &str, element: &str| EventInput {
+        name: name.into(),
+        screen: Some(screen.into()),
+        element: Some(element.into()),
+    };
+    let home = || event("screen_view", "home", "");
+    let batch =
+        |platform, version: &str, id, events: &[_]| EventBatch::new(platform, version, id, events);
+    let ada = Some(Uuid::now_v7());
+    let bob = Some(Uuid::now_v7());
+
+    for (batch, day) in [
+        (batch(Platform::Android, "1.0", ada, &[home()]), yesterday),
+        // Updated during the day, and sent twice.
+        (batch(Platform::Android, "1.0", ada, &[home()]), today),
+        (
+            batch(
+                Platform::Android,
+                "1.1",
+                ada,
+                &[home(), home(), event("ui_click", "home", "save")],
+            ),
+            today,
+        ),
+        (
+            batch(
+                Platform::Ios,
+                "1.1",
+                bob,
+                &[
+                    event("order_paid", "", ""),
+                    event("screen_view", "cart", ""),
+                ],
+            ),
+            today,
+        ),
+        (batch(Platform::Web, "1.1", None, &[home()]), today),
+    ] {
+        repository.record(&batch, day, 100).await.unwrap();
+    }
+
+    assert_eq!(repository.active(yesterday, None).await.unwrap(), 2);
+    assert_eq!(
+        repository.active_per_day(yesterday, None).await.unwrap(),
+        [(yesterday, 1), (today, 2)]
+    );
+    let ios = Some(Platform::Ios);
+    assert_eq!(repository.active(yesterday, ios).await.unwrap(), 1);
+    let versions = repository.versions(yesterday, None).await.unwrap();
+    assert_eq!(versions.len(), 2);
+    assert!(versions.iter().all(|row| row.app_version == "1.1"));
+
+    let top = |kind| repository.top(kind, yesterday, None, 10);
+    let screens = top(EventKind::ScreenView).await.unwrap();
+    assert_eq!(
+        (screens[0].key.screen.as_str(), screens[0].count),
+        ("home", 5)
+    );
+    assert_eq!(screens.len(), 2);
+    assert_eq!(top(EventKind::Click).await.unwrap()[0].key.element, "save");
+    assert_eq!(
+        top(EventKind::Business).await.unwrap()[0].key.name,
+        "order_paid"
+    );
+    for (kind, total) in [(EventKind::ScreenView, 1), (EventKind::Click, 0)] {
+        let found = repository.total(kind, yesterday, ios).await.unwrap();
+        assert_eq!(found, total, "{kind:?}");
+    }
+
+    // A full day still counts what it knows, and nothing new.
+    let known_and_new = batch(
+        Platform::Android,
+        "1.1",
+        ada,
+        &[home(), event("made_up", "", "")],
+    );
+    repository.record(&known_and_new, today, 1).await.unwrap();
+    assert_eq!(top(EventKind::ScreenView).await.unwrap()[0].count, 6);
+    assert_eq!(top(EventKind::Business).await.unwrap().len(), 1);
+
+    assert_eq!(repository.delete_before(today).await.unwrap(), 2);
+    assert_eq!(repository.active(yesterday, None).await.unwrap(), 2);
+}

@@ -1,5 +1,6 @@
 pub mod app;
 pub mod app_errors;
+pub mod app_events;
 pub mod auth;
 pub mod banners;
 pub mod devices;

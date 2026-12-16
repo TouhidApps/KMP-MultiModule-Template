@@ -33,6 +33,7 @@
 
 mod auth_layout;
 mod banner_view;
+mod charts;
 mod components;
 mod contact_view;
 mod error_log;
@@ -52,18 +53,19 @@ mod table;
 
 pub use auth_layout::{CARD, SignInMethod, TEXT_LINK, auth_page, sign_in_tabs, welcome};
 pub use banner_view::{banner_card, banner_link_text, banner_thumb};
+pub use charts::{bar_percent, day_chart, share_list};
 pub use components::{Tone, alert, badge, empty_state, page_header, stat_card};
 pub use contact_view::{
     ContactForm, TRAP_FIELD, contact_form_on, contact_page, contact_path, contact_translations,
 };
-pub use error_log::{bar_percent, day_chart, error_status_card, error_tone};
+pub use error_log::{error_status_card, error_tone};
 pub use faq_view::{faq_list, faq_page, faq_path, faq_translations, shown_faqs};
 pub use form::{
     checkbox_field, first_error, localized_field, select_field, submit_button, text_field,
     textarea_field,
 };
 pub use form_feedback::{FormNotice, form_outcome, form_status};
-pub use format::{date_time, file_size, relative_or_never};
+pub use format::{date_time, file_size, number, relative_or_never};
 pub use layout::{Seo, document};
 pub use legal_view::{legal_document, legal_or_builtin, legal_path, legal_version_path};
 pub use library_picker::{media_picker, picked_input};
