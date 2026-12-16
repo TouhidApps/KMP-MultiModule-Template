@@ -139,12 +139,55 @@ page. Work top to bottom: later phases depend on earlier ones.
 
 | # | Step | What | Status |
 |---|---|---|---|
-| 6.1 | Content from admin | Hero, features, screenshots, how-it-works and FAQ edited in the admin (settings + pages + FAQs) | ☐ |
+| 6.1 | Content from admin | `/admin/landing`: announcement bar, hero, main button, features, screenshots, how-it-works and closing section, translated, with preview; FAQs stay in their own module. See [the plan](#landing-page-plan-61) | ☐ |
+| 6.1b | Page cache | `/` served from memory as ready HTML, with no database query per visitor; a save is live at once. See [the plan](#landing-page-plan-61) | ☐ |
 | 6.2 | Languages | `/{locale}/...` URLs, `hreflang`, language switcher | ☐ |
 | 6.3 | Metadata | Title/description per page, canonical, Open Graph and Twitter cards, OG image, **JSON-LD** (`Organization`, `MobileApplication`, `FAQPage`) | ☐ |
 | 6.4 | Crawl files | `sitemap.xml` from published pages and locales, `robots.txt`, `site.webmanifest`, optional `app-ads.txt` | ☐ |
 | 6.5 | Consent | Cookie banner (reject by default for non-essential), stored choice | ☐ |
 | 6.6 | Quality gates | Tests for meta tags, one `h1`, alt text, no render-blocking JS; size budget for CSS and JS | ☐ |
+
+#### Landing page plan (6.1)
+
+Today `/` works, but its text is written in `app/_site.rs` and every visit reads
+the store links and FAQs from the database. The plan:
+
+**Content**, one `landing_page` row with a version. Texts are `jsonb` per language
+(`Localized`), and a missing row or empty field shows the built-in text:
+
+| Field | Notes |
+|---|---|
+| Announcement | text and optional link; the bar above the menu shows only when filled |
+| Hero | title, subtitle, image; without an image, the phone drawn with CSS stays |
+| Main button | text and address; by default it goes to the download section |
+| Features | up to 6: icon, title, text; can be reordered |
+| Screenshots, how-it-works | hidden while empty |
+| Closing section | title and text above the store buttons, whose links still come from App status |
+
+**Admin:** one form with the existing widgets (`localized_field`, `media_picker`),
+permissions `landing.view` and `landing.manage`, a preview before saving, a
+warning when someone else saved in between, and an audit entry.
+
+**Cache:**
+
+- `GET /` reads ready HTML from memory, one copy per language, with `Cache-Control`
+  and an `ETag`. Nothing on the page may depend on the visitor.
+- It is rendered at startup. If the database can't be read then, the built-in
+  texts are shown and it tries again.
+- A save renders the new page first and then swaps it in, so it is live at once
+  and a failed render keeps the old page.
+- Everything else shown on the page refreshes it too: FAQs, store links and the
+  contact form switch.
+- **Several servers:** a save reaches only the memory of the server that handled
+  it. The others compare versions in the background every 15 seconds, as settings do.
+
+**Safety:** `view!` escapes every text. Images follow the template's rule (media
+library or `https://`; `http://` is refused because browsers block or flag it on
+a secure page). Button links may be `https://`, a path on this site or `#section`,
+so `javascript:` and `//other-site` are refused.
+
+**Tests first:** no repository call on a visit, a save shows on the next visit,
+another server catches up, the fallback without a row, escaping, refused links.
 
 ### Phase 7: Mobile app (KMP, Amper)
 
