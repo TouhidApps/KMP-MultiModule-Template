@@ -9,6 +9,7 @@ modules:
   - core/firebase
   - core/network
   - core/preferences
+  - core/security
   - core/ui
   - feature/about
   - feature/alertWelcome

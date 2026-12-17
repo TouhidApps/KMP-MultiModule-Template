@@ -1,0 +1,12 @@
+product:
+  type: kmp/lib
+  platforms: [ jvm, android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+# Secrets and tokens (docs/features/app-tokens.md). Depends on core/common
+# only; app/shared joins it to core/network (SecureTokenStore).
+dependencies:
+  - //core/common
+  - $libs.kotlinx.coroutines.core
+
+test-dependencies:
+  - $libs.kotlinx.coroutines.test

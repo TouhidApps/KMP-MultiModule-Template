@@ -3,6 +3,7 @@ product: android/app
 dependencies:
   - //app/shared
   - //core/common
+  - //core/security
   - //core/database
   - //core/firebase
   - $libs.androidx.activity.compose

@@ -3,6 +3,7 @@ product: ios/app
 dependencies:
   - //app/shared
   - //core/common
+  - //core/security
   - //core/database
   - $compose.ui
   - $libs.koin.core

@@ -5,6 +5,9 @@ import bd.kmp.core.common.NoOpAnalytics
 import bd.kmp.core.database.AppDatabase
 import bd.kmp.core.database.buildDatabase
 import bd.kmp.core.database.iosDatabaseBuilder
+import bd.kmp.security.KeychainSecureStorage
+import bd.kmp.security.SecureStorage
+import platform.Foundation.NSBundle
 import org.koin.core.module.Module
 import org.koin.dsl.module
 
@@ -13,6 +16,8 @@ import org.koin.dsl.module
  * Combined with it in [ViewController].
  */
 val iosKoinModule: Module = module {
+    // Tokens in the Keychain, one service per app (UAT and PROD apart).
+    single<SecureStorage> { KeychainSecureStorage(service = NSBundle.mainBundle.bundleIdentifier ?: "bd.kmp.app") }
     single<AppDatabase> { buildDatabase(iosDatabaseBuilder()) }
 
     // core/firebase is Android-only (see its module.yaml) — GitLive's iOS

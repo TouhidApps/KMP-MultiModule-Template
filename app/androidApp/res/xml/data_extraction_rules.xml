@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer. Sign-in tokens are left out of cloud backups and
+     transfers to a new phone (core/security's AndroidSecureStorage). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="secure_store.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="secure_store.xml" />
+    </device-transfer>
+</data-extraction-rules>

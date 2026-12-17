@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Sign-in tokens never leave the phone:
+     core/security's AndroidSecureStorage keeps them in secure_store.xml. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="secure_store.xml" />
+</full-backup-content>

@@ -3,6 +3,7 @@ product: wasm-js/app
 dependencies:
   - //app/shared
   - //core/common
+  - //core/security
   - $compose.ui
   - $libs.koin.core
 

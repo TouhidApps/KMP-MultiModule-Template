@@ -8,6 +8,8 @@ import bd.kmp.core.database.buildDatabase
 import bd.kmp.core.firebase.FirebaseAnalytics
 import bd.kmp.core.firebase.generatedFirebaseConfig
 import org.koin.android.ext.koin.androidContext
+import bd.kmp.security.AndroidSecureStorage
+import bd.kmp.security.SecureStorage
 import org.koin.core.module.Module
 import org.koin.dsl.module
 
@@ -16,6 +18,8 @@ import org.koin.dsl.module
  * they can't live in [appModules]. Combined with them in [MyApp.onCreate].
  */
 val androidKoinModule: Module = module {
+    // Tokens encrypted with a key kept in the Android Keystore.
+    single<SecureStorage> { AndroidSecureStorage(androidContext()) }
     single<AppDatabase> { buildDatabase(androidDatabaseBuilder(androidContext())) }
 
     // Real analytics only when this environment has a Firebase project.

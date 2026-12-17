@@ -116,6 +116,6 @@ Send the access token as `Authorization: Bearer <accessToken>`.
 
 ## Next
 
-- The KMP app's `feature/auth` on these endpoints, with tokens in
-  `core/security`'s secure storage and one refresh at a time.
+- The KMP app's `feature/auth` on these endpoints (step 7.2). Token storage
+  and one-at-a-time refresh are done: [app sign-in tokens](app-tokens.md).
 - The admin user page (step 1.4): linked providers, sign-in history.

@@ -3,6 +3,7 @@ product: jvm/app
 dependencies:
   - //app/shared
   - //core/common
+  - //core/security
   - //core/database
   - $libs.androidx.room.runtime
   - $compose.desktop.currentOs

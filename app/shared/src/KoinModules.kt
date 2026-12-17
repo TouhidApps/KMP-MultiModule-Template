@@ -17,17 +17,25 @@ import bd.kmp.core.preferences.SettingsKeyValueStore
 import bd.kmp.feature.alertwelcome.alertWelcomeModule
 import bd.kmp.language.di.languageModule
 import bd.kmp.more.di.moreModule
+import bd.kmp.network.ApiTokenRefresher
 import bd.kmp.network.MaintenanceSignal
 import bd.kmp.network.NetworkConfig
 import bd.kmp.network.NoTokenProvider
+import bd.kmp.network.RefreshingTokenProvider
+import bd.kmp.network.SessionSignal
 import bd.kmp.network.TokenProvider
+import bd.kmp.network.TokenStore
 import bd.kmp.network.createHttpClient
 import bd.kmp.notification.di.notificationModule
 import bd.kmp.settings.di.settingsModule
 import bd.kmp.ui.LocalizationManager
 import io.ktor.client.HttpClient
 import org.koin.core.module.Module
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
+
+/** The client that refreshes tokens; it never sends one itself. */
+private val RefreshClient = named("refresh")
 
 /**
  * Shared infrastructure, provided once. Platform-only bindings (a Room
@@ -38,9 +46,14 @@ val coreModule: Module = module {
     single<AppLogger> { if (get<AppEnvironment>().isDebug) ConsoleLogger else NoOpLogger }
 
     single { get<AppEnvironment>().let { NetworkConfig(baseUrl = it.baseUrl, isDebug = it.isDebug) } }
-    // Replace with a SecureStorage-backed provider once the app has sign-in.
-    single<TokenProvider> { NoTokenProvider }
     single { MaintenanceSignal() }
+    single { SessionSignal() }
+    // Sign-in tokens (docs/features/app-tokens.md). SecureStorage is bound
+    // by each platform's Koin module.
+    single<TokenStore> { SecureTokenStore(get()) }
+    // Sends no token, so a refresh can never start another refresh.
+    single<HttpClient>(RefreshClient) { createHttpClient(get(), NoTokenProvider, get(), get()) }
+    single<TokenProvider> { RefreshingTokenProvider(get(), ApiTokenRefresher(get(RefreshClient)), get()) }
     single<HttpClient> { createHttpClient(get(), get(), get(), get()) }
 
     single<AppPreferences> { AppPreferencesImpl() }

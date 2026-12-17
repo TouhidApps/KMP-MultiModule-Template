@@ -124,7 +124,7 @@ class CreateHttpClientTest {
         }
         val tokens = object : TokenProvider {
             override suspend fun current() = AuthTokens(access = "abc", refresh = "def")
-            override suspend fun refresh(): AuthTokens? = null
+            override suspend fun refresh(expired: AuthTokens?): AuthTokens? = null
         }
         client(engine, tokens = tokens).get("api/v1/x")
         assertEquals("Bearer abc", auth)
@@ -139,5 +139,66 @@ class CreateHttpClientTest {
         }
         client(engine).get("api/v1/x")
         assertTrue(!platform.isNullOrBlank())
+    }
+
+    private class RotatingTokens(var tokens: AuthTokens) : TokenProvider {
+        var refreshes = 0
+        override suspend fun current() = tokens
+        override suspend fun refresh(expired: AuthTokens?): AuthTokens {
+            refreshes++
+            tokens = AuthTokens(access = "access-${refreshes + 1}", refresh = "refresh-${refreshes + 1}")
+            return tokens
+        }
+    }
+
+    @Test
+    fun anExpiredAccessTokenIsRefreshedAndTheRequestSentAgain() = runTest {
+        val seen = mutableListOf<String?>()
+        val engine = MockEngine { request ->
+            val auth = request.headers[HttpHeaders.Authorization]
+            seen += auth
+            if (auth == "Bearer access-1") respond("expired", HttpStatusCode.Unauthorized) else respond("ok")
+        }
+        val tokens = RotatingTokens(AuthTokens("access-1", "refresh-1"))
+
+        val body = client(engine, tokens = tokens).post("api/v1/x").bodyAsText()
+
+        assertEquals("ok", body)
+        assertEquals(listOf<String?>("Bearer access-1", "Bearer access-2"), seen)
+        assertEquals(1, tokens.refreshes)
+    }
+
+    @Test
+    fun aSecond401AfterTheRefreshIsNotRetriedAgain() = runTest {
+        var calls = 0
+        val engine = MockEngine {
+            calls++
+            respond("no", HttpStatusCode.Unauthorized)
+        }
+        val tokens = RotatingTokens(AuthTokens("access-1", "refresh-1"))
+
+        val error = assertFailsWith<HttpStatusException> { client(engine, tokens = tokens).get("api/v1/x") }
+
+        assertEquals(401, error.code)
+        assertEquals(2, calls)
+        assertEquals(1, tokens.refreshes)
+    }
+
+    @Test
+    fun forgettingCachedTokensReadsThemAgain() = runTest {
+        val seen = mutableListOf<String?>()
+        val engine = MockEngine { request ->
+            seen += request.headers[HttpHeaders.Authorization]
+            respond("ok")
+        }
+        val tokens = RotatingTokens(AuthTokens("access-1", "refresh-1"))
+        val client = client(engine, tokens = tokens)
+
+        client.get("api/v1/x")
+        tokens.tokens = AuthTokens("signed-in-again", "r")
+        client.forgetCachedTokens()
+        client.get("api/v1/x")
+
+        assertEquals(listOf<String?>("Bearer access-1", "Bearer signed-in-again"), seen)
     }
 }

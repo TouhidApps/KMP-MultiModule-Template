@@ -11,6 +11,8 @@ import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpResponseValidator
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.auth.Auth
+import io.ktor.client.plugins.auth.authProvider
+import io.ktor.client.plugins.auth.providers.BearerAuthProvider
 import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -100,7 +102,12 @@ private fun HttpClientConfig<*>.installAppDefaults(
     install(Auth) {
         bearer {
             loadTokens { tokens.current()?.let { BearerTokens(it.access, it.refresh) } }
-            refreshTokens { tokens.refresh()?.let { BearerTokens(it.access, it.refresh) } }
+            // Ktor sends the failed request once more with the new token; a
+            // second 401 is returned as is, so a refresh never loops.
+            refreshTokens {
+                val expired = oldTokens?.let { AuthTokens(it.accessToken, it.refreshToken) }
+                tokens.refresh(expired)?.let { BearerTokens(it.access, it.refresh) }
+            }
             // Never send our tokens to a third-party host.
             sendWithoutRequest { request -> request.url.host == Url(config.baseUrl).host }
         }
@@ -132,3 +139,11 @@ private fun HttpClientConfig<*>.installAppDefaults(
 }
 
 private fun HttpMethod.isIdempotentRead() = this == HttpMethod.Get || this == HttpMethod.Head
+
+/**
+ * Drops the tokens the client keeps in memory, so the next request reads
+ * the [TokenStore] again. Call it after sign-in and sign-out.
+ */
+fun HttpClient.forgetCachedTokens() {
+    authProvider<BearerAuthProvider>()?.clearToken()
+}
