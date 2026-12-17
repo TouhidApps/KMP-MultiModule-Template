@@ -4,8 +4,8 @@
 //!   save over someone else's is refused and the text stays in the form.
 //! - `POST /landing/preview`: the form as the real page, per language,
 //!   without saving.
-//! - `POST /landing/move`: the form again with one feature moved up or down;
-//!   nothing is saved.
+//! - `POST /landing/move`: the form again with one feature, screenshot or
+//!   step moved up or down; nothing is saved.
 //!
 //! The form opens with the text the website shows now, built-in texts
 //! included. Emptying a field brings its built-in text back.
@@ -15,7 +15,7 @@ use app_core::{
     locale::Localized,
 };
 use app_domain::landing::{
-    Feature, Landing, LandingContent, MAX_FEATURES,
+    Feature, Landing, LandingContent, MAX_FEATURES, MAX_SCREENSHOTS, MAX_STEPS, Screenshot, Step,
     permissions::{MANAGE, VIEW},
 };
 use topcoat::{
@@ -57,7 +57,8 @@ const MOVE_BUTTON: &str = "rounded-lg px-3 py-3 text-xs font-medium text-slate-6
 /// What the form holds, kept as typed so a failed submit shows it again.
 #[derive(Debug, Clone)]
 struct Values {
-    /// Always [`MAX_FEATURES`] features; unused ones are empty.
+    /// Always [`MAX_FEATURES`] features, [`MAX_SCREENSHOTS`] screenshots and
+    /// [`MAX_STEPS`] steps; unused ones are empty.
     content: LandingContent,
     /// The save the admin started from.
     revision: u32,
@@ -91,6 +92,20 @@ impl Values {
                     text: text(&format!("feature_{slot}_text")),
                 })
                 .collect(),
+            screenshots_title: text("screenshots_title"),
+            screenshots: (0..MAX_SCREENSHOTS)
+                .map(|slot| Screenshot {
+                    image_url: value(&format!("screenshot_{slot}_image_url")),
+                    alt: text(&format!("screenshot_{slot}_alt")),
+                })
+                .collect(),
+            steps_title: text("steps_title"),
+            steps: (0..MAX_STEPS)
+                .map(|slot| Step {
+                    title: text(&format!("step_{slot}_title")),
+                    text: text(&format!("step_{slot}_text")),
+                })
+                .collect(),
             closing_title: text("closing_title"),
             closing_text: text("closing_text"),
             seo_title: text("seo_title"),
@@ -104,9 +119,12 @@ impl Values {
         }
     }
 
-    /// Follows `1-up` or `3-down`; anything else changes nothing.
-    fn move_feature(&mut self, step: &str) {
-        let Some((slot, direction)) = step.split_once('-') else {
+    /// Follows `feature-1-up`, `screenshot-0-down` or `step-3-up`; anything
+    /// else changes nothing.
+    fn move_item(&mut self, step: &str) {
+        let mut parts = step.splitn(3, '-');
+        let (Some(list), Some(slot), Some(direction)) = (parts.next(), parts.next(), parts.next())
+        else {
             return;
         };
         let Ok(slot) = slot.parse::<usize>() else {
@@ -117,10 +135,20 @@ impl Values {
             "down" => slot.checked_add(1),
             _ => None,
         };
-        let count = self.content.features.len();
-        if let Some(other) = other.filter(|other| slot < count && *other < count) {
-            self.content.features.swap(slot, other);
+        let content = &mut self.content;
+        match list {
+            "feature" => swap(&mut content.features, slot, other),
+            "screenshot" => swap(&mut content.screenshots, slot, other),
+            "step" => swap(&mut content.steps, slot, other),
+            _ => {}
         }
+    }
+}
+
+/// Swaps `slot` with `other` when both are in `items`.
+fn swap<T>(items: &mut [T], slot: usize, other: Option<usize>) {
+    if let Some(other) = other.filter(|other| slot < items.len() && *other < items.len()) {
+        items.swap(slot, other);
     }
 }
 
@@ -128,6 +156,10 @@ impl From<Landing> for Values {
     fn from(landing: Landing) -> Self {
         let mut content = landing.content;
         content.features.resize_with(MAX_FEATURES, Feature::default);
+        content
+            .screenshots
+            .resize_with(MAX_SCREENSHOTS, Screenshot::default);
+        content.steps.resize_with(MAX_STEPS, Step::default);
         Self {
             content,
             revision: landing.revision,
@@ -176,10 +208,10 @@ pub async fn save(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Result<R
 }
 
 #[route(POST "./move")]
-pub async fn move_feature(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Result<Response> {
+pub async fn move_item(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Result<Response> {
     let mut values = Values::from_pairs(&pairs);
     if let Some((_, step)) = pairs.iter().find(|(key, _)| key == "move") {
-        values.move_feature(step);
+        values.move_item(step);
     }
     let errors = FieldErrors::new();
     Box::pin(fragment(
@@ -213,6 +245,10 @@ pub async fn preview(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Resul
     let app = state(cx);
     let mut content = Values::from_pairs(&pairs).content;
     content.features.retain(|feature| !feature.is_empty());
+    content
+        .screenshots
+        .retain(|screenshot| !screenshot.is_empty());
+    content.steps.retain(|step| !step.is_empty());
     let mut data = app.landing_cache.load().await.or_http()?;
     data.content = app.landing.filled(content);
     let mut pages = Vec::new();
@@ -248,7 +284,7 @@ async fn landing_form(
     errors: &FieldErrors,
     notice: FormNotice,
     #[default] read_only: bool,
-    /// A feature was just moved, which is not saved yet.
+    /// Something was just moved, which is not saved yet.
     #[default]
     moved: bool,
 ) -> Result<impl View> {
@@ -261,6 +297,8 @@ async fn landing_form(
             <fieldset disabled=(read_only) class="min-w-0 space-y-6">
                 top_fields(content: &values.content, errors: errors)
                 features_fields(content: &values.content, errors: errors, moved: moved)
+                steps_fields(content: &values.content, errors: errors)
+                screenshots_fields(content: &values.content, errors: errors)
                 closing_fields(content: &values.content, errors: errors)
                 search_fields(content: &values.content, errors: errors)
                 <div class=(CARD)>
@@ -346,38 +384,133 @@ async fn feature_fields(
     errors: &FieldErrors,
 ) -> Result<impl View> {
     let locales = &state(cx).site.locales;
-    let move_url = href!(move_feature).resolve(cx);
-    let number = slot + 1;
     let icon = format!("feature_{slot}_icon");
     let title = format!("feature_{slot}_title");
     let text = format!("feature_{slot}_text");
-    let moves = [
-        ("Up", "up", slot == 0),
-        ("Down", "down", number == MAX_FEATURES),
-    ];
     Ok(view! {
         <div class="grid min-w-0 content-start gap-4 rounded-lg border border-slate-200 p-4">
-            <div class="flex items-center justify-between gap-3">
-                <h3 class="text-sm font-semibold">(format!("Feature {number}"))</h3>
-                <div class="flex gap-2">
-                    for (label, direction, at_end) in moves {
-                        <button
-                            type="button"
-                            hx-post=(move_url.as_str())
-                            hx-include="closest form"
-                            hx-vals=(format!("{{\"move\": \"{slot}-{direction}\"}}"))
-                            hx-target="closest form"
-                            hx-swap="outerHTML"
-                            disabled=(at_end)
-                            aria-label=(format!("Move feature {number} {direction}"))
-                            class=(MOVE_BUTTON)
-                        >(label)</button>
-                    }
-                </div>
-            </div>
+            item_header(list: "feature", label: "Feature", slot: slot, count: MAX_FEATURES)
             text_field(label: "Icon", name: icon.as_str(), value: feature.icon.as_str(), error: first_error(errors, &icon), hint: Some("One emoji."))
             localized_field(label: "Title", name: title.as_str(), locales: locales, value: &feature.title, errors: errors)
             localized_field(label: "Text", name: text.as_str(), locales: locales, value: &feature.text, errors: errors, multiline: true, rows: Some(2))
+        </div>
+    })
+}
+
+/// The title of one card in a list, with its Up and Down buttons.
+#[component]
+async fn item_header(
+    cx: &Cx,
+    list: &str,
+    label: &str,
+    slot: usize,
+    count: usize,
+) -> Result<impl View> {
+    let move_url = href!(move_item).resolve(cx);
+    let number = slot + 1;
+    let moves = [("Up", "up", slot == 0), ("Down", "down", number == count)];
+    let lower = label.to_lowercase();
+    Ok(view! {
+        <div class="flex items-center justify-between gap-3">
+            <h3 class="text-sm font-semibold">(format!("{label} {number}"))</h3>
+            <div class="flex gap-2">
+                for (text, direction, at_end) in moves {
+                    <button
+                        type="button"
+                        hx-post=(move_url.as_str())
+                        hx-include="closest form"
+                        hx-vals=(format!("{{\"move\": \"{list}-{slot}-{direction}\"}}"))
+                        hx-target="closest form"
+                        hx-swap="outerHTML"
+                        disabled=(at_end)
+                        aria-label=(format!("Move {lower} {number} {direction}"))
+                        class=(MOVE_BUTTON)
+                    >(text)</button>
+                }
+            </div>
+        </div>
+    })
+}
+
+/// "How it works": numbered steps. Hidden on the page while empty.
+#[component]
+async fn steps_fields(
+    cx: &Cx,
+    content: &LandingContent,
+    errors: &FieldErrors,
+) -> Result<impl View> {
+    let locales = &state(cx).site.locales;
+    Ok(view! {
+        <section class=(CARD)>
+            <div>
+                <h2 class="font-semibold">"How it works"</h2>
+                <p class="text-xs text-slate-500">(format!("Up to {MAX_STEPS} numbered steps, in this order. The section shows once a step is written."))</p>
+            </div>
+            localized_field(label: "Heading", name: "steps_title", locales: locales, value: &content.steps_title, errors: errors, hint: Some("80 characters."))
+            <div class="grid gap-4 lg:grid-cols-2">
+                #[key(slot)]
+                for (slot, step) in content.steps.iter().enumerate() {
+                    step_fields(slot: slot, step: step, errors: errors)
+                }
+            </div>
+        </section>
+    })
+}
+
+#[component]
+async fn step_fields(cx: &Cx, slot: usize, step: &Step, errors: &FieldErrors) -> Result<impl View> {
+    let locales = &state(cx).site.locales;
+    let title = format!("step_{slot}_title");
+    let text = format!("step_{slot}_text");
+    Ok(view! {
+        <div class="grid min-w-0 content-start gap-4 rounded-lg border border-slate-200 p-4">
+            item_header(list: "step", label: "Step", slot: slot, count: MAX_STEPS)
+            localized_field(label: "Title", name: title.as_str(), locales: locales, value: &step.title, errors: errors, hint: Some("60 characters."))
+            localized_field(label: "Text", name: text.as_str(), locales: locales, value: &step.text, errors: errors, multiline: true, rows: Some(2), hint: Some("200 characters."))
+        </div>
+    })
+}
+
+/// Pictures of the app. Hidden on the page while empty.
+#[component]
+async fn screenshots_fields(
+    cx: &Cx,
+    content: &LandingContent,
+    errors: &FieldErrors,
+) -> Result<impl View> {
+    let locales = &state(cx).site.locales;
+    Ok(view! {
+        <section class=(CARD)>
+            <div>
+                <h2 class="font-semibold">"Screenshots"</h2>
+                <p class="text-xs text-slate-500">(format!("Up to {MAX_SCREENSHOTS}, in this order. Upright phone screenshots fit best; phones scroll through them sideways. The section shows once a screenshot is added."))</p>
+            </div>
+            localized_field(label: "Heading", name: "screenshots_title", locales: locales, value: &content.screenshots_title, errors: errors, hint: Some("80 characters."))
+            <div class="grid gap-4 lg:grid-cols-2">
+                #[key(slot)]
+                for (slot, screenshot) in content.screenshots.iter().enumerate() {
+                    screenshot_fields(slot: slot, screenshot: screenshot, errors: errors)
+                }
+            </div>
+        </section>
+    })
+}
+
+#[component]
+async fn screenshot_fields(
+    cx: &Cx,
+    slot: usize,
+    screenshot: &Screenshot,
+    errors: &FieldErrors,
+) -> Result<impl View> {
+    let locales = &state(cx).site.locales;
+    let image = format!("screenshot_{slot}_image_url");
+    let alt = format!("screenshot_{slot}_alt");
+    Ok(view! {
+        <div class="grid min-w-0 content-start gap-4 rounded-lg border border-slate-200 p-4">
+            item_header(list: "screenshot", label: "Screenshot", slot: slot, count: MAX_SCREENSHOTS)
+            text_field(label: "Picture", name: image.as_str(), value: screenshot.image_url.as_str(), error: first_error(errors, &image), hint: Some("The media library, or an https:// address."), image_picker: true)
+            localized_field(label: "What it shows", name: alt.as_str(), locales: locales, value: &screenshot.alt, errors: errors, hint: Some("For people who can't see it. Needed with a picture."))
         </div>
     })
 }

@@ -7,7 +7,7 @@ use app_core::locale::{Locale, Localized};
 use app_domain::{
     app_status::{Platform, ReleasePolicy},
     faqs::Faq,
-    landing::{Feature, LandingContent, is_button_link},
+    landing::{Feature, LandingContent, Screenshot, Step, is_button_link},
     shared::is_image_url,
 };
 use serde_json::json;
@@ -62,6 +62,8 @@ pub async fn landing_page(
         .to_owned();
     let dir = if locale.is_rtl() { "rtl" } else { "ltr" };
     let features_title = text(&content.features_title);
+    let steps_title = text(&content.steps_title);
+    let screenshots_title = text(&content.screenshots_title);
     let closing_title = text(&content.closing_title);
     let closing_text = text(&content.closing_text);
     let seo_title = text(&content.seo_title);
@@ -74,6 +76,7 @@ pub async fn landing_page(
         cx,
         &description,
         share_image.as_deref(),
+        &content.screenshots,
         &policies,
     )));
 
@@ -90,6 +93,8 @@ pub async fn landing_page(
             <div dir=(dir)>
                 hero(content: &content, locale: &locale)
                 features(title: features_title.as_str(), items: &content.features, locale: &locale)
+                steps(title: steps_title.as_str(), items: &content.steps, locale: &locale)
+                screenshots(title: screenshots_title.as_str(), items: &content.screenshots, locale: &locale)
                 download(title: closing_title.as_str(), text: closing_text.as_str(), policies: &policies)
                 faq_section(faqs: &faqs, locale: &locale)
             </div>
@@ -105,6 +110,7 @@ fn structured_data(
     cx: &Cx,
     description: &str,
     share_image: Option<&str>,
+    screenshots: &[Screenshot],
     policies: &[ReleasePolicy],
 ) -> serde_json::Value {
     let site = &state(cx).site;
@@ -132,6 +138,14 @@ fn structured_data(
         "image": absolute(share_image.unwrap_or(SHARE_URL)),
         "publisher": { "@id": format!("{home}#organization") },
     });
+    let pictures: Vec<String> = screenshots
+        .iter()
+        .filter(|screenshot| is_image_url(&screenshot.image_url))
+        .map(|screenshot| absolute(&screenshot.image_url))
+        .collect();
+    if !pictures.is_empty() {
+        app["screenshot"] = json!(pictures);
+    }
     if !stores.is_empty() {
         app["operatingSystem"] = json!(
             stores
@@ -254,6 +268,69 @@ async fn features(cx: &Cx, title: &str, items: &[Feature], locale: &Locale) -> R
                 </div>
             </div>
         </section>
+    })
+}
+
+/// "How it works": numbered steps. Hidden while there are none.
+#[component]
+async fn steps(cx: &Cx, title: &str, items: &[Step], locale: &Locale) -> Result<impl View> {
+    let locales = &state(cx).site.locales;
+    Ok(view! {
+        if !items.is_empty() {
+            <section id="how-it-works" class="scroll-mt-20 bg-slate-50 py-16 sm:py-24">
+                <div class="mx-auto max-w-6xl px-4 sm:px-6">
+                    section_heading(eyebrow: "How it works", title: title)
+                    <ol class="mt-10 flex flex-wrap justify-center gap-6">
+                        for (index, item) in items.iter().enumerate() {
+                            <li class="w-full min-w-0 rounded-2xl bg-white p-6 ring-1 ring-slate-200 sm:w-72 lg:w-64">
+                                <span class="flex size-9 items-center justify-center rounded-full bg-brand-600 text-sm font-semibold text-white" aria-hidden="true">((index + 1).to_string())</span>
+                                <h3 class="mt-4 font-semibold break-words">(item.title.get(locale, locales))</h3>
+                                <p class="mt-2 text-sm leading-6 break-words text-slate-600">(item.text.get(locale, locales))</p>
+                            </li>
+                        }
+                    </ol>
+                </div>
+            </section>
+        }
+    })
+}
+
+/// Pictures of the app: a row that scrolls sideways on phones (CSS only),
+/// one centred row on wide screens. Each frame has a fixed shape, so the page doesn't
+/// jump while they load. Hidden while there are none.
+#[component]
+async fn screenshots(
+    cx: &Cx,
+    title: &str,
+    items: &[Screenshot],
+    locale: &Locale,
+) -> Result<impl View> {
+    let locales = &state(cx).site.locales;
+    let shown: Vec<(&str, String)> = items
+        .iter()
+        .filter(|item| is_image_url(&item.image_url))
+        .map(|item| {
+            (
+                item.image_url.as_str(),
+                item.alt.get(locale, locales).to_owned(),
+            )
+        })
+        .collect();
+    Ok(view! {
+        if !shown.is_empty() {
+            <section id="screenshots" class="scroll-mt-20 py-16 sm:py-24">
+                <div class="mx-auto max-w-6xl px-4 sm:px-6">
+                    section_heading(eyebrow: "Screenshots", title: title)
+                </div>
+                <ul class="mx-auto mt-10 flex max-w-6xl snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 sm:px-6 lg:justify-center lg:overflow-visible">
+                    for (url, alt) in &shown {
+                        <li class="w-56 shrink-0 snap-center sm:w-60 lg:w-44">
+                            <img src=(*url) alt=(alt.as_str()) loading="lazy" decoding="async" class="aspect-[9/19] w-full rounded-2xl bg-slate-100 object-contain ring-1 ring-slate-200">
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
     })
 }
 

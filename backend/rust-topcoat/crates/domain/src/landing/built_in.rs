@@ -91,6 +91,8 @@ impl LandingContent {
                     text: both(text[0], text[1]),
                 })
                 .collect(),
+            screenshots_title: both("See it in action", "এক নজরে দেখুন"),
+            steps_title: both("Up and running in minutes", "কয়েক মিনিটেই শুরু"),
             closing_title: both("Get the app", "অ্যাপটি নিন"),
             closing_text: both(
                 "Free on Android and iOS. Desktop and web versions use the same account.",

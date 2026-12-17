@@ -1716,7 +1716,10 @@ async fn media_joins_files_finds_copies_and_uses(pool: PgPool) {
     .expect("the notices check accepts library paths");
     sqlx::query(
         "INSERT INTO landing_page (content, revision, updated_at)
-         VALUES (jsonb_build_object('hero_image_url', $1::text), 1, now())",
+         VALUES (jsonb_build_object(
+                     'hero_image_url', 'https://cdn.example.com/hero.png',
+                     'screenshots', jsonb_build_array(jsonb_build_object('image_url', $1::text))
+                 ), 1, now())",
     )
     .bind(sale.path())
     .execute(&pool)

@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::shared::{check_image_url, check_localized, is_https_url};
 
 pub const MAX_FEATURES: usize = 6;
+pub const MAX_SCREENSHOTS: usize = 6;
+pub const MAX_STEPS: usize = 4;
 pub const MAX_IMAGE_URL_CHARS: usize = 500;
 pub const MAX_LINK_CHARS: usize = 500;
 /// Enough for an emoji made of several parts.
@@ -26,6 +28,37 @@ impl Feature {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.icon.trim().is_empty() && self.title.is_empty() && self.text.is_empty()
+    }
+}
+
+/// A picture of the app, in a row that scrolls sideways on phones.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Screenshot {
+    pub image_url: String,
+    /// What the picture shows, for people who can't see it.
+    pub alt: Localized,
+}
+
+impl Screenshot {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.image_url.trim().is_empty() && self.alt.is_empty()
+    }
+}
+
+/// One numbered step of "How it works".
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Step {
+    pub title: Localized,
+    pub text: Localized,
+}
+
+impl Step {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.title.is_empty() && self.text.is_empty()
     }
 }
 
@@ -51,6 +84,12 @@ pub struct LandingContent {
     pub button_link: String,
     pub features_title: Localized,
     pub features: Vec<Feature>,
+    /// The section shows only with screenshots; there are no built-in ones.
+    pub screenshots_title: Localized,
+    pub screenshots: Vec<Screenshot>,
+    /// The section shows only with steps; there are no built-in ones.
+    pub steps_title: Localized,
+    pub steps: Vec<Step>,
     pub closing_title: Localized,
     pub closing_text: Localized,
     /// In search results and the browser tab, after the app's name.
@@ -88,13 +127,15 @@ pub fn is_button_link(value: &str) -> bool {
 
 impl LandingContent {
     /// Every field that has a built-in text when it is empty.
-    fn texts_mut(&mut self) -> [&mut Localized; 9] {
+    fn texts_mut(&mut self) -> [&mut Localized; 11] {
         [
             &mut self.hero_label,
             &mut self.hero_title,
             &mut self.hero_subtitle,
             &mut self.button_label,
             &mut self.features_title,
+            &mut self.screenshots_title,
+            &mut self.steps_title,
             &mut self.closing_title,
             &mut self.closing_text,
             &mut self.seo_title,
@@ -148,6 +189,13 @@ impl LandingContent {
             keep(&mut feature.title);
             keep(&mut feature.text);
         }
+        for screenshot in &mut self.screenshots {
+            keep(&mut screenshot.alt);
+        }
+        for step in &mut self.steps {
+            keep(&mut step.title);
+            keep(&mut step.text);
+        }
         self
     }
 
@@ -190,6 +238,22 @@ impl LandingContent {
                 .filter(|(_, feature)| !feature.is_empty())
                 .map(|(slot, feature)| form.feature(slot, feature))
                 .collect(),
+            screenshots_title: form.text("screenshots_title", self.screenshots_title, 80),
+            screenshots: self
+                .screenshots
+                .into_iter()
+                .enumerate()
+                .filter(|(_, screenshot)| !screenshot.is_empty())
+                .map(|(slot, screenshot)| form.screenshot(slot, screenshot))
+                .collect(),
+            steps_title: form.text("steps_title", self.steps_title, 80),
+            steps: self
+                .steps
+                .into_iter()
+                .enumerate()
+                .filter(|(_, step)| !step.is_empty())
+                .map(|(slot, step)| form.step(slot, step))
+                .collect(),
             closing_title: form.text("closing_title", self.closing_title, 80),
             closing_text: form.text("closing_text", self.closing_text, 300),
             seo_title: form.text("seo_title", self.seo_title, 60),
@@ -209,6 +273,15 @@ impl LandingContent {
         };
         if checked.features.len() > MAX_FEATURES {
             form.problem("features", format!("Use at most {MAX_FEATURES} features."));
+        }
+        if checked.screenshots.len() > MAX_SCREENSHOTS {
+            form.problem(
+                "screenshots",
+                format!("Use at most {MAX_SCREENSHOTS} screenshots."),
+            );
+        }
+        if checked.steps.len() > MAX_STEPS {
+            form.problem("steps", format!("Use at most {MAX_STEPS} steps."));
         }
         if form.errors.is_empty() {
             Ok(checked)
@@ -267,6 +340,35 @@ impl Checker<'_> {
             icon,
             title: self.required_text(&name("title"), feature.title, 60),
             text: self.required_text(&name("text"), feature.text, 200),
+        }
+    }
+
+    fn screenshot(&mut self, slot: usize, screenshot: Screenshot) -> Screenshot {
+        let name = |field: &str| format!("screenshot_{slot}_{field}");
+        let url = screenshot.image_url.trim();
+        let image_url = if url.is_empty() {
+            self.problem(&name("image_url"), "Choose a picture.".into());
+            String::new()
+        } else {
+            check_image_url(
+                &mut self.errors,
+                &name("image_url"),
+                url,
+                MAX_IMAGE_URL_CHARS,
+            )
+            .unwrap_or_default()
+        };
+        Screenshot {
+            image_url,
+            alt: self.required_text(&name("alt"), screenshot.alt, 150),
+        }
+    }
+
+    fn step(&mut self, slot: usize, step: Step) -> Step {
+        let name = |field: &str| format!("step_{slot}_{field}");
+        Step {
+            title: self.required_text(&name("title"), step.title, 60),
+            text: self.required_text(&name("text"), step.text, 200),
         }
     }
 }
@@ -372,6 +474,112 @@ mod tests {
             .filter_map(|feature| feature.title.exact("en"))
             .collect();
         assert_eq!(titles, ["Second", "First"]);
+    }
+
+    fn screenshot(url: &str, alt: &str) -> Screenshot {
+        Screenshot {
+            image_url: url.into(),
+            alt: if alt.is_empty() {
+                Localized::new()
+            } else {
+                en(alt)
+            },
+        }
+    }
+
+    fn step(title: &str, text: &str) -> Step {
+        let text_of = |value: &str| {
+            if value.is_empty() {
+                Localized::new()
+            } else {
+                en(value)
+            }
+        };
+        Step {
+            title: text_of(title),
+            text: text_of(text),
+        }
+    }
+
+    #[test]
+    fn screenshots_and_steps_keep_their_order_and_drop_empty_slots() {
+        let content = LandingContent {
+            screenshots: vec![
+                screenshot("https://cdn.example.com/b.png", "B"),
+                screenshot("", ""),
+                screenshot("https://cdn.example.com/a.png", "A"),
+            ],
+            steps: vec![step("", ""), step("Install", "From the store.")],
+            ..LandingContent::default()
+        };
+
+        let checked = content.validate(&locales()).unwrap();
+
+        let urls: Vec<_> = checked
+            .screenshots
+            .iter()
+            .map(|s| s.image_url.as_str())
+            .collect();
+        assert_eq!(
+            urls,
+            [
+                "https://cdn.example.com/b.png",
+                "https://cdn.example.com/a.png"
+            ]
+        );
+        assert_eq!(checked.steps, [step("Install", "From the store.")]);
+    }
+
+    #[test]
+    fn a_screenshot_needs_a_safe_picture_and_its_description_and_a_step_both_texts() {
+        let content = LandingContent {
+            screenshots: vec![
+                screenshot("http://cdn.example.com/a.png", "A"),
+                screenshot("", "Only a description"),
+                screenshot("https://cdn.example.com/c.png", ""),
+            ],
+            steps: vec![step("Install", ""), step("", "Text")],
+            ..LandingContent::default()
+        };
+
+        let mut fields = errors(content);
+
+        fields.sort();
+        assert_eq!(
+            fields,
+            [
+                "screenshot_0_image_url",
+                "screenshot_1_image_url",
+                "screenshot_2_alt[en]",
+                "step_0_text[en]",
+                "step_1_title[en]",
+            ]
+        );
+    }
+
+    #[test]
+    fn at_most_six_screenshots_and_four_steps() {
+        let content = LandingContent {
+            screenshots: vec![
+                screenshot("https://cdn.example.com/a.png", "A");
+                MAX_SCREENSHOTS + 1
+            ],
+            steps: vec![step("Do", "It"); MAX_STEPS + 1],
+            ..LandingContent::default()
+        };
+        let mut fields = errors(content);
+        fields.sort();
+        assert_eq!(fields, ["screenshots", "steps"]);
+    }
+
+    #[test]
+    fn screenshots_and_steps_have_no_built_in_ones_only_headings() {
+        let locales = locales();
+        let built_in = LandingContent::built_in("KMP.BD", &locales);
+        assert_eq!(built_in.screenshots, []);
+        assert_eq!(built_in.steps, []);
+        assert!(!built_in.screenshots_title.is_empty());
+        assert!(!built_in.steps_title.is_empty());
     }
 
     #[test]

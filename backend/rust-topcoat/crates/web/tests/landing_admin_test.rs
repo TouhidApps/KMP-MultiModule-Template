@@ -192,7 +192,7 @@ async fn features_move_up_and_down_before_saving() {
     let moved = app
         .post_form(
             "/admin/landing/move",
-            &form(&[&fields[..], &[("move", "1-up")]].concat()),
+            &form(&[&fields[..], &[("move", "feature-1-up")]].concat()),
             Some(&cookie),
             true,
         )
@@ -200,7 +200,7 @@ async fn features_move_up_and_down_before_saving() {
     let at_the_top = app
         .post_form(
             "/admin/landing/move",
-            &form(&[&fields[..], &[("move", "0-up")]].concat()),
+            &form(&[&fields[..], &[("move", "feature-0-up")]].concat()),
             Some(&cookie),
             true,
         )
@@ -208,7 +208,7 @@ async fn features_move_up_and_down_before_saving() {
     let nonsense = app
         .post_form(
             "/admin/landing/move",
-            &form(&[&fields[..], &[("move", "99-down")]].concat()),
+            &form(&[&fields[..], &[("move", "feature-99-down")]].concat()),
             Some(&cookie),
             true,
         )
@@ -340,5 +340,145 @@ async fn the_search_title_description_and_share_picture_are_written_in_the_admin
     assert!(
         page.body.contains("Plan the month \\u003c/script\\u003e"),
         "the text can't end the JSON-LD block"
+    );
+}
+
+#[tokio::test]
+async fn screenshots_and_steps_show_once_written() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+
+    let before = app.get("/", None).await;
+    let saved = app
+        .post_form(
+            "/admin/landing/save",
+            &form(&[
+                ("revision", "0"),
+                ("screenshots_title[en]", "Take a look"),
+                ("screenshot_0_image_url", "https://cdn.example.com/home.png"),
+                ("screenshot_0_alt[en]", "The home screen"),
+                (
+                    "screenshot_2_image_url",
+                    "/files/public/2026/12/0193e2a0-0000-7000-8000-000000000001.png",
+                ),
+                ("screenshot_2_alt[en]", "The budget screen"),
+                ("steps_title[en]", "Three steps"),
+                ("step_0_title[en]", "Install"),
+                ("step_0_text[en]", "Get it from your store."),
+                ("step_1_title[en]", "Sign up"),
+                ("step_1_text[en]", "With your email."),
+            ]),
+            Some(&cookie),
+            true,
+        )
+        .await;
+    let after = app.get("/", None).await;
+
+    assert!(
+        !before.body.contains(r#"id="screenshots""#),
+        "hidden while empty"
+    );
+    assert!(
+        !before.body.contains(r#"id="how-it-works""#),
+        "hidden while empty"
+    );
+    assert!(saved.body.contains("Saved."), "{}", saved.body);
+    assert!(after.body.contains(r#"id="screenshots""#));
+    assert!(after.body.contains("Take a look"));
+    assert!(after.body.contains(
+        r#"src="https://cdn.example.com/home.png" alt="The home screen" loading="lazy""#
+    ));
+    assert!(after.body.contains(r#"alt="The budget screen""#));
+    assert!(after.body.contains(r#"id="how-it-works""#));
+    let install = after.body.find("Install").unwrap();
+    let sign_up = after.body.find("Sign up").unwrap();
+    assert!(install < sign_up, "in order");
+    assert!(after.body.contains("Get it from your store."));
+    assert!(after.body.contains(
+        r#""screenshot":["https://cdn.example.com/home.png","http://localhost:3000/files/public/2026/12/0193e2a0-0000-7000-8000-000000000001.png"]"#
+    ), "search engines get absolute addresses");
+}
+
+#[tokio::test]
+async fn screenshots_need_a_picture_and_its_description_and_steps_both_texts() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+
+    let refused = app
+        .post_form(
+            "/admin/landing/save",
+            &form(&[
+                ("revision", "0"),
+                ("screenshot_0_image_url", "http://cdn.example.com/a.png"),
+                ("screenshot_0_alt[en]", "A"),
+                ("screenshot_1_image_url", "https://cdn.example.com/b.png"),
+                ("step_0_title[en]", "Install"),
+            ]),
+            Some(&cookie),
+            true,
+        )
+        .await;
+
+    assert!(!refused.body.contains("Saved."));
+    assert!(
+        refused
+            .body
+            .contains("Use an https:// address or an image from the media library.")
+    );
+    assert_eq!(
+        refused.body.matches(r#"aria-label="has an error""#).count(),
+        2,
+        "the description of screenshot 2 and the text of step 1"
+    );
+    assert_eq!(
+        refused.body.matches(r#"aria-invalid="true""#).count(),
+        1,
+        "the picture of screenshot 1; language fields mark errors with the dot"
+    );
+    assert!(
+        refused
+            .body
+            .contains(r#"value="http://cdn.example.com/a.png""#),
+        "the form keeps what was typed"
+    );
+}
+
+#[tokio::test]
+async fn screenshots_and_steps_move_like_features() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+    let fields = [
+        ("revision", "0"),
+        ("screenshot_0_image_url", "https://cdn.example.com/one.png"),
+        ("screenshot_1_image_url", "https://cdn.example.com/two.png"),
+        ("step_0_title[en]", "First step"),
+        ("step_1_title[en]", "Second step"),
+    ];
+
+    let move_to = |step: &'static str| form(&[&fields[..], &[("move", step)]].concat());
+    let screenshots = app
+        .post_form(
+            "/admin/landing/move",
+            &move_to("screenshot-1-up"),
+            Some(&cookie),
+            true,
+        )
+        .await
+        .body;
+    let steps = app
+        .post_form(
+            "/admin/landing/move",
+            &move_to("step-0-down"),
+            Some(&cookie),
+            true,
+        )
+        .await
+        .body;
+
+    assert!(screenshots.find("two.png") < screenshots.find("one.png"));
+    assert!(steps.find("Second step") < steps.find("First step"));
+    assert!(
+        steps.find("one.png") < steps.find("two.png"),
+        "only steps moved"
     );
 }

@@ -75,7 +75,7 @@ text and "where used".
 | Privacy or terms | `body` of every version |
 | Notice | `image_url`, `body` |
 | Banner | `image_url` (every language) |
-| Website | the landing page's picture |
+| Website | the landing page's pictures: top of the page, share picture, screenshots |
 
 New content modules that store images add a line to the query in
 `postgres/media.rs` and a `UsedIn` kind.

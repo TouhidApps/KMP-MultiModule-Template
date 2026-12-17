@@ -197,7 +197,8 @@ impl MediaUsage for PgMediaUsage {
              SELECT 'banner', id, title ->> $2 FROM banners WHERE strpos(image_url::text, $1) > 0
              UNION ALL
              SELECT 'landing', $3, 'Landing page' FROM landing_page
-              WHERE content ->> 'hero_image_url' = $1 OR content ->> 'share_image_url' = $1",
+              WHERE content ->> 'hero_image_url' = $1 OR content ->> 'share_image_url' = $1
+                 OR content -> 'screenshots' @> jsonb_build_array(jsonb_build_object('image_url', $1::text))",
         )
         .bind(path)
         .bind(&self.default_locale)

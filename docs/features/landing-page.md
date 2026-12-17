@@ -1,7 +1,7 @@
 # Landing page
 
-Status: **6.1, 6.1b, 6.3 and 6.4 done** (content from admin, page cache,
-metadata, crawl files). Next: 6.1c (more sections). Backend: `backend/rust-topcoat`.
+Status: **6.1, 6.1b, 6.1c, 6.3 and 6.4 done** (content from admin, page cache,
+screenshots and how-it-works, metadata, crawl files). Next: 6.2 (languages). Backend: `backend/rust-topcoat`.
 
 ## What it does
 
@@ -15,16 +15,24 @@ Admins write the public page at `/` themselves, with no deploy.
   | Top of the page | small line, title, subtitle, picture, what the picture shows |
   | Main button | text, address (empty: the store buttons further down) |
   | Features | heading, up to 6 cards: emoji, title, text. **Up / Down** change the order |
+  | How it works | heading, up to 4 numbered steps: title, text. **Up / Down**. Hidden on the page while empty |
+  | Screenshots | heading, up to 6: picture (media library or `https://`), what it shows. **Up / Down**. Hidden on the page while empty |
   | Store buttons | title, text |
   | Search and sharing | title, description, share picture, what it shows |
 
   - The form opens with what the website shows now. Emptying a field brings
     its built-in text back; emptying every feature brings the built-in six back.
+    Steps and screenshots have no built-in ones, only built-in headings.
   - **Preview** shows the real page in each language, without saving. Links in
     it don't open, and an address that would be refused is left out.
   - **Up / Down** change the order in the form; **Save and publish** keeps it.
   - A save shows on the next visit. If someone else saved in between, it is
     refused and your text stays in the form.
+- **On the page:** hero, features, how it works, screenshots, store buttons,
+  questions. Screenshots are a row that scrolls sideways on phones (CSS only,
+  snapping to each picture) and one centred row on wide screens. Each frame
+  is upright (9:19) with a fixed shape, so the page doesn't move while
+  pictures load (`loading="lazy"`).
 - **Store addresses** come from App status and the **questions** from
   [FAQs](faqs.md).
 
@@ -45,7 +53,7 @@ Every public page (landing, privacy, terms, FAQ, contact, pages) has:
   its size. Social networks don't show SVG, so the logo itself isn't used.
 
 `/` also has schema.org data (JSON-LD): an `Organization` (name, address,
-logo) and a `MobileApplication` (name, description, picture, and the
+logo) and a `MobileApplication` (name, description, picture, screenshots, and the
 platforms and store addresses set on App status). Ratings and prices are left
 out, as they must be real. The questions are marked up once, as `FAQPage`
 on `/faq`. Text in the data is escaped, so it can't end the `<script>`.
