@@ -137,11 +137,12 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET/POST | `/auth/reset-password?token=` | Choose a new password (signs out every session) |
 | GET/POST | `/auth/register` | Request an account (404 when `REGISTRATION_ENABLED=false`) |
 | POST | `/auth/logout` | Sign out |
-| GET | `/` | Public landing page, written on `/admin/landing`: announcement, hero, features, store buttons, FAQ (indexable). Served from memory with `ETag` / `304` ([docs](../../docs/features/landing-page.md)) |
+| GET | `/`, `/{language}` | Public landing page, written on `/admin/landing`: announcement, hero, features, store buttons, FAQ (indexable). `/bn` in another language. Served from memory with `ETag` / `304` ([docs](../../docs/features/landing-page.md)) |
 | GET | `/privacy`, `/terms`, `./v/{version}`, `/{language}/privacy` | Privacy policy and terms of service: the version in effect, older versions, translations; template text until the first publish ([docs](../../docs/features/legal.md)) |
 | GET | `/faq`, `/{language}/faq`, `?view=app` | Every shown FAQ, with schema.org `FAQPage` data; the landing page shows the first six ([docs](../../docs/features/faqs.md)) |
 | GET | `/{slug}`, `/{language}/{slug}`, `?view=app` | Published pages such as `/about` and `/bn/about`; `?view=app` hides the site frame ([docs](../../docs/features/pages.md)) |
 | GET | `/robots.txt`, `/sitemap.xml` | PROD: crawlers may index the public site only; the sitemap lists every public page with its translations (`hreflang`). UAT: crawlers are kept out of everything |
+| GET, POST | `/cookies`, `/{language}/cookies`, `/consent` | The cookie choice: shown and changed on `/cookies`, kept by `POST /consent`. Only asked when Google Analytics is set ([docs](../../docs/features/landing-page.md#cookie-consent)) |
 | GET | `/site.webmanifest`, `/app-ads.txt` | Add to home screen with the app's icon; `app-ads.txt` from Settings, only when written |
 | GET | `/admin` | Dashboard: cards from every module and recent activity ([docs](../../docs/features/dashboard.md)) |
 | GET | `/admin/users`, `/admin/users/rows` | Directory with live search, status filter, last sign-in and infinite scroll ([docs](../../docs/features/users-admin.md)) |

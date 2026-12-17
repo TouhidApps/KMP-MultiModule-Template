@@ -13,6 +13,9 @@
 //! - **The database is down**: the page already shown stays. With none yet,
 //!   the built-in texts are shown, without store links or FAQs, until a check
 //!   can read the database.
+//! - **Cookie answers**: the page differs while a visitor is asked about
+//!   cookies, accepted or rejected them, so each is kept as its own copy
+//!   (`Vary: Cookie, Sec-GPC`).
 //! - Browsers ask on every visit (`Cache-Control: no-cache`) and get an empty
 //!   `304` while the `ETag` is the same.
 
@@ -34,7 +37,7 @@ use app_domain::{
     app_status::{AppStatusService, ReleasePolicy},
     faqs::{Faq, FaqsService},
     feedback::settings::CONTACT_FORM,
-    landing::{LandingContent, LandingService},
+    landing::{LandingContent, LandingService, settings::GOOGLE_ANALYTICS_ID},
     settings::SettingsService,
     shared::sha256,
 };
@@ -55,6 +58,9 @@ pub struct LandingData {
     /// The shown ones, in order.
     pub faqs: Vec<Faq>,
     pub contact_form: bool,
+    /// Not shown, but whether visitors are asked about cookies depends on
+    /// it ([`crate::consent`]), so a change on another server renders again.
+    pub google_analytics_id: String,
 }
 
 /// One language of the page, ready to send.
@@ -124,6 +130,7 @@ impl LandingCache {
             policies,
             faqs,
             contact_form: settings.bool(&CONTACT_FORM),
+            google_analytics_id: settings.text(&GOOGLE_ANALYTICS_ID).to_owned(),
         })
     }
 
@@ -134,6 +141,7 @@ impl LandingCache {
             policies: Vec::new(),
             faqs: Vec::new(),
             contact_form: false,
+            google_analytics_id: String::new(),
         }
     }
 
@@ -165,17 +173,17 @@ impl LandingCache {
         true
     }
 
-    fn current(&self, locale: &Locale) -> Option<Arc<CachedPage>> {
+    fn current(&self, key: &str) -> Option<Arc<CachedPage>> {
         let generation = self.generation.load(Ordering::SeqCst);
         self.pages
             .read()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(locale.as_str())
+            .get(key)
             .filter(|page| page.generation == generation)
             .cloned()
     }
 
-    fn store(&self, locale: &Locale, html: String, generation: u64) -> Arc<CachedPage> {
+    fn store(&self, key: &str, html: String, generation: u64) -> Arc<CachedPage> {
         let hash = sha256(&[&html]);
         let etag = format!(
             "\"{}\"",
@@ -192,23 +200,23 @@ impl LandingCache {
         self.pages
             .write()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(locale.to_string(), page.clone());
+            .insert(key.to_owned(), page.clone());
         page
     }
 
-    /// The page in `locale`: from memory, or rendered by `render` from what
-    /// it shows. A page that can't be read or rendered keeps the one shown
+    /// The page kept as `key` (one per language and cookie answer, such as
+    /// `bn|ask`): from memory, or rendered by `render` from what it shows. A page that can't be read or rendered keeps the one shown
     /// before, if any.
     pub async fn page(
         &self,
-        locale: &Locale,
+        key: &str,
         render: impl AsyncFnOnce(LandingData) -> Result<String>,
     ) -> Result<Arc<CachedPage>> {
-        if let Some(page) = self.current(locale) {
+        if let Some(page) = self.current(key) {
             return Ok(page);
         }
         let _one_at_a_time = self.render.lock().await;
-        if let Some(page) = self.current(locale) {
+        if let Some(page) = self.current(key) {
             return Ok(page);
         }
         let generation = self.generation.load(Ordering::SeqCst);
@@ -216,7 +224,7 @@ impl LandingCache {
             .pages
             .read()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(locale.as_str())
+            .get(key)
             .cloned();
         let seen = self
             .seen
@@ -236,7 +244,7 @@ impl LandingCache {
                         // `seen` stays empty, so the next check renders again.
                         tracing::warn!(%error, "could not read the landing page");
                         if let Some(previous) = previous {
-                            return Ok(self.store(locale, previous.html.clone(), generation));
+                            return Ok(self.store(key, previous.html.clone(), generation));
                         }
                         self.built_in()
                     }
@@ -244,11 +252,11 @@ impl LandingCache {
             }
         };
         match render(data).await {
-            Ok(html) => Ok(self.store(locale, html, generation)),
+            Ok(html) => Ok(self.store(key, html, generation)),
             Err(error) => match previous {
                 Some(previous) => {
                     tracing::warn!("could not render the landing page; the last one stays");
-                    Ok(self.store(locale, previous.html.clone(), generation))
+                    Ok(self.store(key, previous.html.clone(), generation))
                 }
                 None => Err(error),
             },

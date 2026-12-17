@@ -16,6 +16,12 @@ pub enum SettingKind {
     Text { max_chars: usize },
     /// Several lines of text.
     LongText { max_chars: usize },
+    /// One line matching `pattern` (a whole-text regular expression), or
+    /// empty. `error` says what is expected.
+    Pattern {
+        pattern: &'static str,
+        error: &'static str,
+    },
     /// An email address, or empty.
     Email,
     /// An `https://` (or `http://`) address, or empty.
@@ -89,6 +95,15 @@ impl SettingDef {
                     Err(format!("Use at most {max_chars} characters."))
                 } else {
                     Ok(SettingValue::Text(text.to_owned()))
+                }
+            }
+            SettingKind::Pattern { pattern, error } => {
+                let matches = regex::Regex::new(&format!("^(?:{pattern})$"))
+                    .is_ok_and(|regex| regex.is_match(text));
+                if text.is_empty() || matches {
+                    Ok(SettingValue::Text(text.to_owned()))
+                } else {
+                    Err(error.into())
                 }
             }
             SettingKind::Email => {

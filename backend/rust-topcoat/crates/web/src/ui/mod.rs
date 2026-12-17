@@ -37,6 +37,7 @@ mod captcha;
 mod captcha_image;
 mod charts;
 mod components;
+mod consent_view;
 mod contact_view;
 mod error_log;
 mod faq_view;
@@ -60,6 +61,7 @@ pub use banner_view::{banner_card, banner_link_text, banner_thumb};
 pub use captcha::{CaptchaInput, CaptchaTexts, ENGLISH_CAPTCHA, captcha_field};
 pub use charts::{bar_percent, day_chart, share_list};
 pub use components::{Tone, alert, badge, empty_state, page_header, stat_card};
+pub use consent_view::{consent_banner, cookies_page, cookies_path};
 pub use contact_view::{
     ContactForm, TRAP_FIELD, contact_form_on, contact_page, contact_path, contact_translations,
 };
@@ -85,5 +87,5 @@ pub use schedule::{
 };
 pub use shell::admin_shell;
 pub use site_layout::{CTA, SECONDARY_BUTTON, article, site_page};
-pub use site_texts::{SiteTexts, site_texts};
+pub use site_texts::{SiteTexts, has_site_texts, site_texts};
 pub use table::{Column, PHONE_ONLY, SECONDARY_CELL, data_table, load_more_row};

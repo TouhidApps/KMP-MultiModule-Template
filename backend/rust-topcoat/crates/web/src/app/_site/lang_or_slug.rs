@@ -50,7 +50,7 @@ pub async fn show(cx: &Cx) -> Result<Response> {
     let app = state(cx);
     let segment = lang_or_slug(cx)?.clone();
     if let Some(locale) = app.site.locales.find(&segment) {
-        return super::landing_response(cx, locale.clone()).await;
+        return Box::pin(super::landing_response(cx, locale.clone())).await;
     }
     let page = app.pages.published(&segment).await.or_http()?;
     let locale = app.site.locales.default_locale().clone();

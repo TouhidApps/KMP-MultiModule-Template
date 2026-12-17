@@ -21,6 +21,7 @@ Settings that every project needs come with the template, under **General**:
 | `settings.show_disclaimer` | on/off | yes | shows the disclaimer |
 | `settings.disclaimer` | translated long text (1000 per language) | yes | About screen |
 | `landing.app_ads_txt` | long text (10000) | no | served as `/app-ads.txt` when not empty ([landing page](landing-page.md#crawl-files)) |
+| `landing.google_analytics_id` | pattern (`G-…`) | no | Google Analytics 4 on the website, only for visitors who accept it; empty: no cookie banner ([landing page](landing-page.md#cookie-consent)) |
 | `feedback.contact_form` | on/off | no | the website's `/contact` form ([feedback](feedback.md#contact-form)) |
 | `app_errors.reporting` | on/off | yes | collect [app errors](app-errors.md) |
 | `app_errors.alert_email` | email | no | gets app error alerts; empty sends none |
@@ -45,7 +46,8 @@ They replace the `TODO` constants in the app's `core/common/.../Const.kt` once
 ## Rules
 
 - **Types:** `Toggle`, `Number { min, max }`, `Text { max_chars }`,
-  `LongText { max_chars }`, `Email`, `Url` (http/https only), `Choice { options }`,
+  `LongText { max_chars }`, `Pattern { pattern, error }` (one line matching a
+  regular expression, or empty), `Email`, `Url` (http/https only), `Choice { options }`,
   `Translated { max_chars, multiline }` (one tab per language in `LOCALES`, stored as
   JSON, read with `snapshot.text_in(&DEF, &locale, &locales)`; see
   [translations](translations.md)).

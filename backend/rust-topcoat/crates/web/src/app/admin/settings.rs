@@ -244,7 +244,7 @@ async fn setting_field(
                 SettingKind::Url => {
                     text_field(label: def.label, name: def.key, value: value, input_type: "url", error: error, hint: hint)
                 }
-                SettingKind::Text { .. } => {
+                SettingKind::Text { .. } | SettingKind::Pattern { .. } => {
                     text_field(label: def.label, name: def.key, value: value, error: error, hint: hint)
                 }
                 SettingKind::Translated { multiline, .. } => {

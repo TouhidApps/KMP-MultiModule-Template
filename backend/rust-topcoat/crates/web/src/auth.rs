@@ -62,7 +62,7 @@ pub fn clear_second_step(cx: &Cx) {
 }
 
 /// Like the session cookie: `__Host-`, `Secure`, `HttpOnly`, `SameSite=Lax`.
-fn hardened_cookies(cx: &Cx) -> impl Cookies {
+pub(crate) fn hardened_cookies(cx: &Cx) -> impl Cookies {
     topcoat::cookie::cookies(cx)
         .override_same_site(SameSite::Lax)
         .override_http_only(true)

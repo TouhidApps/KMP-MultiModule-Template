@@ -5,6 +5,7 @@
 //! - `GET /terms`        terms of service
 //! - `GET /faq`          questions and answers (`faq.rs`)
 //! - `GET /contact`      the contact form, `POST` sends it (`contact.rs`)
+//! - `GET /cookies`, `POST /consent`  the cookie choice (`cookies.rs`, `consent.rs`)
 //! - `GET /{slug}`, `GET /{language}/{slug}`  published pages (`lang_or_slug.rs`)
 //! - `GET /go/{store}`   counted link to an app store (`go/store.rs`)
 //! - `GET /robots.txt`   lets crawlers in, keeps them out of `/admin` and `/auth`
@@ -16,7 +17,9 @@
 //! Admins write the landing page on `/admin/landing`; its layout is in
 //! `ui/landing_view.rs`.
 
+pub mod consent;
 pub mod contact;
+pub mod cookies;
 pub mod faq;
 pub mod go;
 pub mod lang_or_slug;
@@ -36,7 +39,9 @@ use topcoat::{
     context::Cx,
     router::{
         Body, HeaderValue, Method, Next, StatusCode,
-        header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, HOST, IF_NONE_MATCH, REFERER, USER_AGENT},
+        header::{
+            CACHE_CONTROL, CONTENT_TYPE, ETAG, HOST, IF_NONE_MATCH, REFERER, USER_AGENT, VARY,
+        },
         layer,
         request::{headers, method, uri},
         response::{IntoResponse, Response},
@@ -46,6 +51,7 @@ use topcoat::{
 };
 
 use crate::{
+    consent::consent,
     http::{ResultExt, html},
     state::state,
     static_files::{ICON_192_URL, ICON_512_URL},
@@ -115,27 +121,28 @@ fn utm(query: &str) -> Utm {
 #[route(GET)]
 pub async fn home(cx: &Cx) -> Result<Response> {
     let locale = state(cx).site.locales.default_locale().clone();
-    landing_response(cx, locale).await
+    Box::pin(landing_response(cx, locale)).await
 }
 
 /// The landing page in `locale`, from memory ([`crate::landing_cache`]).
 /// Browsers ask every time and get an empty `304` while it is unchanged.
 pub(crate) async fn landing_response(cx: &Cx, locale: Locale) -> Result<Response> {
     let app = state(cx);
+    let (answer, _) = consent(cx).await?;
+    let key = format!("{locale}|{}", answer.key());
     let language = locale.clone();
-    let page = app
-        .landing_cache
-        .page(&locale, async move |data| {
-            html(cx, view! { landing_page(data: data, locale: language) }).await
-        })
-        .await?;
+    let page = Box::pin(app.landing_cache.page(&key, async move |data| {
+        html(cx, view! { landing_page(data: data, locale: language) }).await
+    }))
+    .await?;
     // Hex digits in quotes: always a valid header.
     let etag = HeaderValue::from_str(&page.etag).unwrap_or(HeaderValue::from_static("\"\""));
     let cache = HeaderValue::from_static("no-cache");
+    let vary = HeaderValue::from_static("Cookie, Sec-GPC");
     if header(cx, IF_NONE_MATCH.as_str()).is_some_and(|tags| page.matches(tags)) {
         return (
             StatusCode::NOT_MODIFIED,
-            [(ETAG, etag), (CACHE_CONTROL, cache)],
+            [(ETAG, etag), (CACHE_CONTROL, cache), (VARY, vary)],
         )
             .into_response(cx);
     }
@@ -143,6 +150,7 @@ pub(crate) async fn landing_response(cx: &Cx, locale: Locale) -> Result<Response
         [
             (ETAG, etag),
             (CACHE_CONTROL, cache),
+            (VARY, vary),
             (
                 CONTENT_TYPE,
                 HeaderValue::from_static("text/html; charset=utf-8"),

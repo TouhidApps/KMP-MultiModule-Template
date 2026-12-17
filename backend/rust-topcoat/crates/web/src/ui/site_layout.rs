@@ -17,11 +17,15 @@ use topcoat::{
 };
 
 use super::{
-    contact_form_on, contact_path, faq_path, landing_path,
+    consent_banner, contact_form_on, contact_path, cookies_path, faq_path, landing_path,
     layout::{Seo, document},
     legal_path, site_texts,
 };
-use crate::{state::state, static_files::LOGO_URL};
+use crate::{
+    consent::{Consent, consent},
+    state::state,
+    static_files::LOGO_URL,
+};
 
 /// Classes for the primary call-to-action button (44px tall on phones).
 pub const CTA: &str = "inline-flex items-center justify-center rounded-lg bg-brand-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
@@ -84,26 +88,19 @@ pub async fn site_page(
     if let Some(url) = &contact {
         sections.push((texts.contact, url.clone()));
     }
+    // Inside the app or the admin's preview nothing is asked or loaded.
+    let (answer, analytics) = if bare || preview {
+        (Consent::NotNeeded, None)
+    } else {
+        consent(cx).await?
+    };
+    let cookie_settings = (answer != Consent::NotNeeded).then(|| cookies_path(cx, &locale));
     let privacy = legal_path(cx, LegalDocType::Privacy, &locale);
     let terms = legal_path(cx, LegalDocType::Terms, &locale);
-    // Only pages written in more than one language get the menu.
-    let languages: Vec<(String, String, String)> = if bare || seo.alternates.len() < 2 {
-        Vec::new()
-    } else {
-        seo.alternates
-            .iter()
-            .map(|(code, path)| {
-                let name = site
-                    .locales
-                    .find(code)
-                    .map_or(code.as_str(), |known| known.native_name());
-                (code.clone(), path.clone(), name.to_owned())
-            })
-            .collect()
-    };
+    let languages = language_choices(cx, &seo, bare);
 
     Ok(view! {
-        document(title: title, seo: Some(seo), lang: lang, preview: preview, share_image: share_image, home: home_page,
+        document(title: title, seo: Some(seo), lang: lang, preview: preview, share_image: share_image, home: home_page, analytics_id: analytics.as_deref(),
             <div class="flex min-h-full flex-col bg-white">
                 if let Some((text, link)) = announcement {
                     announcement_bar(text: text, link: link)
@@ -145,10 +142,16 @@ pub async fn site_page(
                                 }
                                 <a href=(privacy.as_str()) class="inline-flex min-h-11 items-center hover:text-slate-900">(texts.privacy)</a>
                                 <a href=(terms.as_str()) class="inline-flex min-h-11 items-center hover:text-slate-900">(texts.terms)</a>
+                                if let Some(url) = &cookie_settings {
+                                    <a href=(url.as_str()) class="inline-flex min-h-11 items-center hover:text-slate-900">(texts.cookie_settings)</a>
+                                }
                             </nav>
                             <p class="text-xs text-slate-500">(format!("© {app_name}. {}", texts.rights))</p>
                         </div>
                     </footer>
+                }
+                if answer == Consent::Ask {
+                    consent_banner(texts: texts, locale: &locale, back: seo.path)
                 }
             </div>
         )
@@ -191,6 +194,26 @@ async fn language_menu(
             </details>
         </nav>
     })
+}
+
+/// `(code, path, name)` of each language the page is written in. Only
+/// pages in more than one language get the menu, and never inside the app.
+fn language_choices(cx: &Cx, seo: &Seo<'_>, bare: bool) -> Vec<(String, String, String)> {
+    let site = &state(cx).site;
+    if bare || seo.alternates.len() < 2 {
+        Vec::new()
+    } else {
+        seo.alternates
+            .iter()
+            .map(|(code, path)| {
+                let name = site
+                    .locales
+                    .find(code)
+                    .map_or(code.as_str(), |known| known.native_name());
+                (code.clone(), path.clone(), name.to_owned())
+            })
+            .collect()
+    }
 }
 
 /// One line of news above the menu; the whole bar is the link, if any.

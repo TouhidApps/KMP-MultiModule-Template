@@ -9,7 +9,8 @@ analytics**.
 The server counts the pages it sends. There is **no script, no cookie and no
 visitor ID**: nothing is stored on or read from a visitor's device, and the
 website stays free of JavaScript. So the counting does not depend on a cookie
-choice (the banner of roadmap 6.5). Laws differ, so have your privacy policy
+choice, and the site shows no cookie banner for it. The banner appears only when
+admins add Google Analytics ([cookie consent](landing-page.md#cookie-consent)). Laws differ, so have your privacy policy
 checked.
 
 | Count | What |

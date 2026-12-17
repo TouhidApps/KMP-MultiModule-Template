@@ -83,6 +83,7 @@ pub async fn landing_page(
         policies,
         faqs,
         contact_form,
+        ..
     } = data;
     let locale = if content.hero_title.exact(locale.as_str()).is_some() {
         locale

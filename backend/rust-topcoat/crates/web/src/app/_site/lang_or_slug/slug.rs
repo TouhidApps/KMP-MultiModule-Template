@@ -1,7 +1,7 @@
 //! `GET /{language}/{slug}`: a published page in one language, such as
 //! `/bn/about` (see the parent module). `/bn/privacy` and `/bn/terms` show
 //! the legal documents in that language, and `/bn/faq` the FAQs,
-//! `/bn/contact` the contact form.
+//! `/bn/contact` the contact form, `/bn/cookies` the cookie choice.
 
 use app_domain::legal::LegalDocType;
 use topcoat::{
@@ -16,7 +16,7 @@ use crate::{
     app::_site::contact::form_from_query,
     http::{ResultExt, to_http},
     state::state,
-    ui::{contact_page, faq_page, legal_or_builtin},
+    ui::{contact_page, cookies_page, faq_page, legal_or_builtin},
 };
 
 module_param!(pub slug: String else not_found);
@@ -30,6 +30,9 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
     let bare = in_app_view(cx)?;
     if slug(cx)? == "faq" {
         return Ok(view! { faq_page(locale: locale, bare: bare) }.boxed());
+    }
+    if slug(cx)? == "cookies" {
+        return Ok(view! { cookies_page(locale: locale, bare: bare) }.boxed());
     }
     if slug(cx)? == "contact" {
         let form = form_from_query(cx)?;

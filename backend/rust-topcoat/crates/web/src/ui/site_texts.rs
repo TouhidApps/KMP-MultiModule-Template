@@ -34,6 +34,22 @@ pub struct SiteTexts {
     pub coming_soon: &'static str,
     /// The small line above each store's name: Google Play, then App Store.
     pub store_lines: [&'static str; 2],
+    // Cookies.
+    pub cookie_settings: &'static str,
+    pub consent_question: &'static str,
+    pub accept: &'static str,
+    pub reject: &'static str,
+    pub cookies_title: &'static str,
+    pub cookies_description: &'static str,
+    pub cookies_only_needed: &'static str,
+    pub essential_title: &'static str,
+    pub essential_text: &'static str,
+    pub analytics_title: &'static str,
+    pub analytics_text: &'static str,
+    pub chose_accept: &'static str,
+    pub chose_reject: &'static str,
+    pub privacy_signal: &'static str,
+    pub not_chosen: &'static str,
 }
 
 const ENGLISH: SiteTexts = SiteTexts {
@@ -60,6 +76,21 @@ const ENGLISH: SiteTexts = SiteTexts {
     no_questions: "No questions yet. Check back soon.",
     coming_soon: "Coming soon",
     store_lines: ["Get it on", "Download on the"],
+    cookie_settings: "Cookie settings",
+    consent_question: "We use the cookies this site needs to work. May we also use analytics cookies (Google Analytics) to see how the site is used?",
+    accept: "Accept analytics",
+    reject: "Reject",
+    cookies_title: "Cookies",
+    cookies_description: "Which cookies this site uses, and your choice.",
+    cookies_only_needed: "This site only uses cookies it needs to work, so there is nothing to choose.",
+    essential_title: "Needed to work",
+    essential_text: "Remember your cookie choice, and keep admins signed in. They are always on and are not used to follow you.",
+    analytics_title: "Analytics",
+    analytics_text: "Google Analytics, to see how the site is used. Only with your consent; Google's code is not loaded otherwise.",
+    chose_accept: "You accepted analytics cookies.",
+    chose_reject: "You rejected analytics cookies.",
+    privacy_signal: "Your browser asks sites not to track you (Global Privacy Control), so analytics stays off unless you accept it here.",
+    not_chosen: "You haven't chosen yet, so analytics is off.",
 };
 
 const BANGLA: SiteTexts = SiteTexts {
@@ -86,6 +117,21 @@ const BANGLA: SiteTexts = SiteTexts {
     no_questions: "এখনো কোনো প্রশ্ন নেই। পরে আবার দেখুন।",
     coming_soon: "শীঘ্রই আসছে",
     store_lines: ["পাওয়া যাবে", "ডাউনলোড করুন"],
+    cookie_settings: "কুকি সেটিংস",
+    consent_question: "সাইটটি চালাতে দরকারি কুকি আমরা ব্যবহার করি। সাইটটি কীভাবে ব্যবহার হয় তা বুঝতে অ্যানালিটিক্স কুকিও (Google Analytics) ব্যবহার করতে পারি?",
+    accept: "গ্রহণ করুন",
+    reject: "প্রত্যাখ্যান করুন",
+    cookies_title: "কুকি",
+    cookies_description: "এই সাইট কোন কুকি ব্যবহার করে, এবং আপনার পছন্দ।",
+    cookies_only_needed: "এই সাইট শুধু চলার জন্য দরকারি কুকি ব্যবহার করে, তাই কিছু বেছে নিতে হবে না।",
+    essential_title: "চলার জন্য দরকারি",
+    essential_text: "আপনার কুকি পছন্দ মনে রাখে, এবং অ্যাডমিনদের সাইন-ইন রাখে। এগুলো সবসময় চালু থাকে, আপনাকে অনুসরণ করতে ব্যবহার হয় না।",
+    analytics_title: "অ্যানালিটিক্স",
+    analytics_text: "Google Analytics, সাইটটি কীভাবে ব্যবহার হয় তা দেখতে। শুধু আপনার সম্মতিতে; নইলে Google-এর কোড লোড হয় না।",
+    chose_accept: "আপনি অ্যানালিটিক্স কুকি গ্রহণ করেছেন।",
+    chose_reject: "আপনি অ্যানালিটিক্স কুকি প্রত্যাখ্যান করেছেন।",
+    privacy_signal: "আপনার ব্রাউজার সাইটগুলোকে আপনাকে ট্র্যাক না করতে বলে (Global Privacy Control), তাই এখানে গ্রহণ না করলে অ্যানালিটিক্স বন্ধ থাকবে।",
+    not_chosen: "আপনি এখনো বেছে নেননি, তাই অ্যানালিটিক্স বন্ধ।",
 };
 
 const ALL: [&SiteTexts; 2] = [&ENGLISH, &BANGLA];
@@ -96,6 +142,12 @@ pub fn site_texts(lang: &str) -> &'static SiteTexts {
     ALL.into_iter()
         .find(|texts| texts.lang == lang)
         .unwrap_or(&ENGLISH)
+}
+
+/// Whether the site's words are written in `lang` (not English instead).
+#[must_use]
+pub fn has_site_texts(lang: &str) -> bool {
+    ALL.iter().any(|texts| texts.lang == lang)
 }
 
 #[cfg(test)]

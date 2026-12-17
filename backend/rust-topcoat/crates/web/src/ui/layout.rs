@@ -1,7 +1,8 @@
+use app_domain::landing::settings::is_google_analytics_id;
 use topcoat::{
     Result,
     context::Cx,
-    view::{Child, View, component, view},
+    view::{Child, Unescaped, View, component, view},
 };
 
 use crate::{
@@ -49,6 +50,10 @@ pub async fn document(
     /// A public page shown inside the admin: its links open nothing.
     #[default]
     preview: bool,
+    /// A Google Analytics ID, given only when the visitor accepted
+    /// analytics cookies ([`crate::consent`]).
+    #[default]
+    analytics_id: Option<&str>,
     #[default] child: Child<'_>,
 ) -> Result<impl View> {
     let site = &state(cx).site;
@@ -129,6 +134,12 @@ pub async fn document(
                 <link rel="stylesheet" href=(STYLESHEET_URL)>
                 if seo.is_none() {
                     <script src=(HTMX_URL) defer=""></script>
+                }
+                if let Some(id) = analytics_id.filter(|id| is_google_analytics_id(id)) {
+                    <script async="" src=(format!("https://www.googletagmanager.com/gtag/js?id={id}"))></script>
+                    (Unescaped::new_unchecked(format!(
+                        "<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','{id}');</script>"
+                    )))
                 }
             </head>
             <body class="h-full font-sans text-slate-900 antialiased" hx-boost=(seo.is_none().then_some("true"))>

@@ -1,7 +1,7 @@
 # Landing page
 
-Status: **6.1, 6.1b, 6.1c, 6.2, 6.3 and 6.4 done** (content from admin, page cache,
-screenshots and how-it-works, languages, metadata, crawl files). Next: 6.5 (consent). Backend: `backend/rust-topcoat`.
+Status: **6.1 to 6.5 done** (content from admin, page cache, screenshots and
+how-it-works, languages, metadata, crawl files, cookie consent). Next: 6.6 (quality gates). Backend: `backend/rust-topcoat`.
 
 ## What it does
 
@@ -67,6 +67,35 @@ Each offered language (`LOCALES`) has its own address:
 - An offered language the landing page is not written in (`/fil` with no
   Filipino texts) shows the default language, with `/` as canonical.
 - A page slug can't be a language code, so `/bn` is never a page.
+
+## Cookie consent
+
+The site needs no consent by itself: its [visit counts](web-analytics.md) use
+no cookie, and its only cookies keep admins signed in. So by default there is
+**no banner**. Visitors are asked only when admins add something that needs
+consent: today **Google Analytics** (Settings → Landing page → Google
+Analytics ID, such as `G-ABC123DEF4`; anything else is refused).
+
+- **Before an answer** the page shows a card at the bottom: the question,
+  **Reject** and **Accept** as equal buttons, and a link to `/cookies`.
+  Nothing from Google is loaded.
+- **The answer** is a form sent to `POST /consent` (no JavaScript), which keeps
+  it for 180 days in the `__Host-consent` cookie (`analytics` or `none`;
+  `HttpOnly`, `Secure`, `SameSite=Lax`) and returns to the same page.
+  Rejecting also deletes Google's `_ga` cookies. A form sent from another
+  site is refused (`Sec-Fetch-Site: cross-site`).
+- **Accepted:** Google's script (`async`) is added to every public page.
+- **Global Privacy Control:** a browser that sends `Sec-GPC: 1` and hasn't
+  answered counts as Reject, without a banner.
+- **`/cookies`** (and `/bn/cookies`) lists the cookies, shows the answer and
+  changes it; the footer links to it ("Cookie settings") while consent is needed.
+- **Not asked:** inside the app (`?view=app`, the app asks for itself) and in
+  the admin's preview.
+- The landing page in memory keeps one copy per language and answer, and
+  says `Vary: Cookie, Sec-GPC`.
+
+Have your privacy policy list Google Analytics and say how to change the
+choice; laws differ by country.
 
 ## Search engines and link previews
 
@@ -163,6 +192,7 @@ from older content.
 | Cache, 15-second check, startup render | `crates/web/src/landing_cache.rs`; started in `main.rs` |
 | `GET /` with `ETag` and `304` | `crates/web/src/app/_site.rs` (`home`, `landing_response`) |
 | `GET /bn` and other languages | `crates/web/src/app/_site/lang_or_slug.rs` |
+| Cookie banner, `/cookies`, `POST /consent` | `crates/web/src/consent.rs`, `ui/consent_view.rs`, `app/_site/consent.rs`, `app/_site/cookies.rs` |
 | Language menu, translated menu and footer | `crates/web/src/ui/site_layout.rs`; words in `ui/site_texts.rs` |
 | Any admin change clears it | `crates/web/src/app/admin.rs` (`require_admin`) |
 
@@ -180,6 +210,9 @@ from older content.
 - `crates/web/tests/languages_test.rs`: `/bn` and `/en`, `hreflang` and
   `x-default`, a cached copy per language, the startup render, the
   language menu, translated menu and footer, the sitemap.
+- `crates/web/tests/consent_test.rs`: no banner by default, the ID check,
+  nothing loaded before an answer, accept, reject, GPC, forged answers,
+  `/cookies`, the app view.
 - `crates/web/tests/landing_test.rs`: the public page, its title, share
   picture and JSON-LD.
 - `crates/infrastructure/tests/postgres_test.rs`: one row, revisions, image use.
