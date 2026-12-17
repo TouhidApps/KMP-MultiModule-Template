@@ -52,6 +52,7 @@ mod notice_view;
 mod schedule;
 mod shell;
 mod site_layout;
+mod site_texts;
 mod table;
 
 pub use auth_layout::{CARD, SignInMethod, TEXT_LINK, auth_page, sign_in_tabs, welcome};
@@ -70,7 +71,7 @@ pub use form::{
 };
 pub use form_feedback::{FormNotice, form_outcome, form_status};
 pub use format::{date_time, file_size, number, relative_or_never};
-pub use landing_view::landing_page;
+pub use landing_view::{landing_page, landing_path, landing_translations};
 pub use layout::{Seo, document, json_ld_script};
 pub use legal_view::{
     legal_document, legal_or_builtin, legal_path, legal_translations, legal_version_path,
@@ -83,5 +84,6 @@ pub use schedule::{
     status_tabs_for,
 };
 pub use shell::admin_shell;
-pub use site_layout::{CTA, SECONDARY_BUTTON, article, language_tabs, site_page};
+pub use site_layout::{CTA, SECONDARY_BUTTON, article, site_page};
+pub use site_texts::{SiteTexts, site_texts};
 pub use table::{Column, PHONE_ONLY, SECONDARY_CELL, data_table, load_more_row};

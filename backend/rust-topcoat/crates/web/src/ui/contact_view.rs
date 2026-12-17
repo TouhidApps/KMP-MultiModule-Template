@@ -14,8 +14,8 @@ use topcoat::{
 };
 
 use super::{
-    CTA, CaptchaTexts, ENGLISH_CAPTCHA, Seo, Tone, alert, captcha_field, language_tabs,
-    select_field, site_page, text_field, textarea_field,
+    CTA, CaptchaTexts, ENGLISH_CAPTCHA, Seo, Tone, alert, captcha_field, select_field, site_page,
+    text_field, textarea_field,
 };
 use crate::{app::_site, http::ResultExt, state::state};
 
@@ -185,9 +185,6 @@ pub async fn contact_page(
             lang: Some(texts.lang),
             bare: bare,
             <section class="mx-auto max-w-xl px-4 py-10 sm:px-6 sm:py-16">
-                if !bare && translations.len() > 1 {
-                    language_tabs(translations: translations, shown: locale.clone())
-                }
                 if form.sent {
                     <div role="status">
                         <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">(texts.sent_title)</h1>

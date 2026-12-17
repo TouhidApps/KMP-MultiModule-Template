@@ -10,7 +10,7 @@ use topcoat::{
     view::{Unescaped, View, component, view},
 };
 
-use super::{Seo, json_ld_script, language_tabs, markdown_html, prose, site_page};
+use super::{Seo, json_ld_script, markdown_html, prose, site_page, site_texts};
 use crate::{app::_site, http::ResultExt, state::state};
 
 /// One FAQ in the language it is shown in.
@@ -121,22 +121,20 @@ pub async fn faq_page(cx: &Cx, locale: Locale, bare: bool) -> Result<impl View> 
         Vec::new()
     };
     let path = faq_path(cx, &locale);
-    let description = format!("Answers to common questions about {}.", app.site.app_name);
+    let texts = site_texts(locale.as_str());
+    let description = texts.faq_description.replace("{app}", &app.site.app_name);
     let structured = (!items.is_empty()).then(|| Unescaped::new_unchecked(json_ld(&items)));
 
     Ok(view! {
         site_page(
-            title: "Questions and answers",
+            title: texts.questions,
             seo: Seo { description: &description, path: &path, alternates: &alternates },
             lang: Some(locale.as_str()),
             bare: bare,
             <article class="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-16">
-                if !bare && translations.len() > 1 {
-                    language_tabs(translations: translations, shown: locale.clone())
-                }
-                <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">"Questions and answers"</h1>
+                <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">(texts.questions)</h1>
                 if items.is_empty() {
-                    <p class="mt-6 text-slate-600">"No questions yet. Check back soon."</p>
+                    <p class="mt-6 text-slate-600">(texts.no_questions)</p>
                 } else {
                     <div class="mt-8">faq_list(items: items)</div>
                 }

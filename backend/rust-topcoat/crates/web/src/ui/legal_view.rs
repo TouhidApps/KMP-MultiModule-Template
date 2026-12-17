@@ -11,7 +11,7 @@ use topcoat::{
     view::{View, component, view},
 };
 
-use super::{Seo, language_tabs, prose, site_page};
+use super::{Seo, prose, site_page};
 use crate::{app::_site, http::ResultExt, state::state};
 
 /// The page of the version in effect: `/privacy`, or `/bn/privacy`.
@@ -168,9 +168,6 @@ pub async fn legal_document(
             lang: Some(language.as_str()),
             bare: bare,
             <article class="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-16" dir=(if language.is_rtl() { "rtl" } else { "auto" })>
-                if !bare && translations.len() > 1 {
-                    language_tabs(translations: translations, shown: language.clone())
-                }
                 <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">(title.as_str())</h1>
                 <p class="mt-2 text-sm text-slate-500">(meta)</p>
                 if !is_current {

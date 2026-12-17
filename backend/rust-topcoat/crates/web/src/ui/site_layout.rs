@@ -4,20 +4,24 @@
 //!
 //! Opened from the app (`?view=app`, see `in_app_view`), the page shows
 //! only its content: the app has its own navigation and a close button.
+//!
+//! The menu, the footer and their links follow the page's language
+//! (`/bn` links to `/bn/faq`). A page written in more than one language
+//! has a language menu in the header.
 
-use app_core::locale::Locale;
+use app_domain::legal::LegalDocType;
 use topcoat::{
     Result,
     context::Cx,
-    router::href,
     view::{Child, View, component, view},
 };
 
 use super::{
-    contact_form_on,
+    contact_form_on, contact_path, faq_path, landing_path,
     layout::{Seo, document},
+    legal_path, site_texts,
 };
-use crate::{app, state::state, static_files::LOGO_URL};
+use crate::{state::state, static_files::LOGO_URL};
 
 /// Classes for the primary call-to-action button (44px tall on phones).
 pub const CTA: &str = "inline-flex items-center justify-center rounded-lg bg-brand-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
@@ -54,8 +58,14 @@ pub async fn site_page(
     home_page: bool,
     #[default] child: Child<'_>,
 ) -> Result<impl View> {
-    let app_name = state(cx).site.app_name.as_str();
-    let home = href!(app::_site::home).resolve(cx);
+    let site = &state(cx).site;
+    let app_name = site.app_name.as_str();
+    let locale = lang
+        .and_then(|code| site.locales.find(code))
+        .unwrap_or(site.locales.default_locale())
+        .clone();
+    let texts = site_texts(locale.as_str());
+    let home = landing_path(cx, &locale);
     let contact_on = match contact_form {
         Some(on) => on,
         None => contact_form_on(cx).await?,
@@ -63,16 +73,34 @@ pub async fn site_page(
     let contact = if bare || !contact_on {
         None
     } else {
-        Some(href!(app::_site::contact::page).resolve(cx))
+        Some(contact_path(cx, &locale))
     };
+    let download = format!("{home}#download");
     let mut sections = vec![
-        ("Features", format!("{home}#features")),
-        ("Download", format!("{home}#download")),
-        ("FAQ", href!(app::_site::faq::page).resolve(cx)),
+        (texts.features, format!("{home}#features")),
+        (texts.download, download.clone()),
+        (texts.faq, faq_path(cx, &locale)),
     ];
     if let Some(url) = &contact {
-        sections.push(("Contact", url.clone()));
+        sections.push((texts.contact, url.clone()));
     }
+    let privacy = legal_path(cx, LegalDocType::Privacy, &locale);
+    let terms = legal_path(cx, LegalDocType::Terms, &locale);
+    // Only pages written in more than one language get the menu.
+    let languages: Vec<(String, String, String)> = if bare || seo.alternates.len() < 2 {
+        Vec::new()
+    } else {
+        seo.alternates
+            .iter()
+            .map(|(code, path)| {
+                let name = site
+                    .locales
+                    .find(code)
+                    .map_or(code.as_str(), |known| known.native_name());
+                (code.clone(), path.clone(), name.to_owned())
+            })
+            .collect()
+    };
 
     Ok(view! {
         document(title: title, seo: Some(seo), lang: lang, preview: preview, share_image: share_image, home: home_page,
@@ -82,17 +110,22 @@ pub async fn site_page(
                 }
                 if !bare {
                     <header class="sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 backdrop-blur">
-                        <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-                            <a href=(home.as_str()) class="flex min-h-11 items-center gap-2">
+                        <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+                            <a href=(home.as_str()) class="flex min-h-11 min-w-0 items-center gap-2">
                                 <img src=(LOGO_URL) alt="" class="size-8">
-                                <span class="font-semibold">(app_name)</span>
+                                <span class="truncate font-semibold">(app_name)</span>
                             </a>
-                            <nav class="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex" aria-label="Sections">
+                            <nav class="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex" aria-label=(texts.sections)>
                                 for (label, url) in &sections {
                                     <a href=(url.as_str()) class="hover:text-slate-900">(*label)</a>
                                 }
                             </nav>
-                            <a href=(sections[1].1.as_str()) class=(CTA)>"Get the app"</a>
+                            <div class="flex shrink-0 items-center gap-2">
+                                if !languages.is_empty() {
+                                    language_menu(label: texts.language, current: locale.as_str(), languages: &languages)
+                                }
+                                <a href=(download.as_str()) class=(CTA)>(texts.get_the_app)</a>
+                            </div>
                         </div>
                     </header>
                 }
@@ -106,19 +139,57 @@ pub async fn site_page(
                                 <img src=(LOGO_URL) alt="" class="size-7">
                                 <span class="text-sm font-semibold">(app_name)</span>
                             </div>
-                            <nav class="flex flex-wrap gap-x-6 text-sm text-slate-600" aria-label="More">
+                            <nav class="flex flex-wrap gap-x-6 text-sm text-slate-600" aria-label=(texts.more)>
                                 if let Some(url) = &contact {
-                                    <a href=(url.as_str()) class="inline-flex min-h-11 items-center hover:text-slate-900">"Contact us"</a>
+                                    <a href=(url.as_str()) class="inline-flex min-h-11 items-center hover:text-slate-900">(texts.contact_us)</a>
                                 }
-                                <a href=(href!(app::_site::privacy::page)) class="inline-flex min-h-11 items-center hover:text-slate-900">"Privacy policy"</a>
-                                <a href=(href!(app::_site::terms::page)) class="inline-flex min-h-11 items-center hover:text-slate-900">"Terms of service"</a>
+                                <a href=(privacy.as_str()) class="inline-flex min-h-11 items-center hover:text-slate-900">(texts.privacy)</a>
+                                <a href=(terms.as_str()) class="inline-flex min-h-11 items-center hover:text-slate-900">(texts.terms)</a>
                             </nav>
-                            <p class="text-xs text-slate-500">(format!("© {app_name}. All rights reserved."))</p>
+                            <p class="text-xs text-slate-500">(format!("© {app_name}. {}", texts.rights))</p>
                         </div>
                     </footer>
                 }
             </div>
         )
+    })
+}
+
+/// The same page in each language it is written in: `(code, path, name)`.
+/// A `<details>` menu, so it opens with a tap and needs no JavaScript; the
+/// language shown is marked, not linked.
+#[component]
+async fn language_menu(
+    cx: &Cx,
+    label: &str,
+    current: &str,
+    languages: &[(String, String, String)],
+) -> Result<impl View> {
+    let current_name = languages
+        .iter()
+        .find(|(code, _, _)| code == current)
+        .map_or(current, |(_, _, name)| name.as_str());
+    Ok(view! {
+        <nav class="relative" aria-label=(label)>
+            <details class="group">
+                <summary class="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-lg px-2.5 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+                    <span class="sr-only">(label) ": "</span>
+                    <span lang=(current)>(current_name)</span>
+                    <span class="text-sm text-slate-500 transition group-open:rotate-180" aria-hidden="true">"▾"</span>
+                </summary>
+                <ul class="absolute end-0 z-40 mt-2 min-w-36 rounded-xl bg-white p-1 text-sm shadow-lg ring-1 ring-slate-200">
+                    for (code, path, name) in languages {
+                        <li>
+                            if code == current {
+                                <span aria-current="true" lang=(code.as_str()) class="flex min-h-11 items-center rounded-lg bg-brand-50 px-3 font-medium text-brand-700">(name.as_str())</span>
+                            } else {
+                                <a href=(path.as_str()) hreflang=(code.as_str()) lang=(code.as_str()) class="flex min-h-11 items-center rounded-lg px-3 text-slate-700 hover:bg-slate-50">(name.as_str())</a>
+                            }
+                        </li>
+                    }
+                </ul>
+            </details>
+        </nav>
     })
 }
 
@@ -160,26 +231,5 @@ pub async fn article(
                 (child)
             </div>
         </article>
-    })
-}
-
-/// Links to the same page in each language it is written in: `(language,
-/// path)`, with `shown` marked as the current one.
-#[component]
-pub async fn language_tabs(
-    cx: &Cx,
-    translations: Vec<(Locale, String)>,
-    shown: Locale,
-) -> Result<impl View> {
-    Ok(view! {
-        <nav class="mb-6 flex flex-wrap gap-2 text-sm" aria-label="Languages">
-            for (other, other_path) in &translations {
-                if *other == shown {
-                    <span class="rounded-full bg-brand-50 px-3 py-1 font-medium text-brand-700" aria-current="page">(other.native_name())</span>
-                } else {
-                    <a href=(other_path.as_str()) hreflang=(other.as_str()) lang=(other.as_str()) class="rounded-full px-3 py-1 text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">(other.native_name())</a>
-                }
-            }
-        </nav>
     })
 }

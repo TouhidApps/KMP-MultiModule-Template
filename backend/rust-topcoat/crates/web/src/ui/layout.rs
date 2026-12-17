@@ -20,7 +20,8 @@ pub struct Seo<'a> {
     /// canonical URL, so duplicates (query strings, other hosts) count as one.
     pub path: &'a str,
     /// The same page in other languages, as `(language, path)`, for
-    /// `hreflang` links. Empty for pages in one language.
+    /// `hreflang` links, the default language first. Empty for pages in one
+    /// language.
     pub alternates: &'a [(String, String)],
 }
 
@@ -110,6 +111,11 @@ pub async fn document(
                     <meta name="twitter:card" content="summary_large_image">
                     for (language, path) in seo.alternates {
                         <link rel="alternate" hreflang=(language.as_str()) href=(format!("{}{path}", site.base_url))>
+                    }
+                    // Visitors whose language the page is not written in
+                    // get the default language, listed first.
+                    if let Some((_, path)) = seo.alternates.first() {
+                        <link rel="alternate" hreflang="x-default" href=(format!("{}{path}", site.base_url))>
                     }
                 } else {
                     // The admin panel and account pages must never be indexed.

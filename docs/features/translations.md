@@ -22,6 +22,10 @@ optional upper-case region). A wrong code or a duplicate stops the server at
 start. Add a language by appending it; changing the first one changes the
 fallback for everything.
 
+On the website each language has its own address (`/bn`, `/bn/faq`) and
+the header has a language menu; see
+[Landing page → Languages](landing-page.md#languages).
+
 ## Types (`app_core::locale`)
 
 | Type | Use |

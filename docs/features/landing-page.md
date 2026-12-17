@@ -1,7 +1,7 @@
 # Landing page
 
-Status: **6.1, 6.1b, 6.1c, 6.3 and 6.4 done** (content from admin, page cache,
-screenshots and how-it-works, metadata, crawl files). Next: 6.2 (languages). Backend: `backend/rust-topcoat`.
+Status: **6.1, 6.1b, 6.1c, 6.2, 6.3 and 6.4 done** (content from admin, page cache,
+screenshots and how-it-works, languages, metadata, crawl files). Next: 6.5 (consent). Backend: `backend/rust-topcoat`.
 
 ## What it does
 
@@ -36,10 +36,37 @@ Admins write the public page at `/` themselves, with no deploy.
 - **Store addresses** come from App status and the **questions** from
   [FAQs](faqs.md).
 
-`/` shows the default language (the first of `LOCALES`). Texts in other
-languages are stored and previewed; their addresses (`/bn`) come with step 6.2.
-The fixed words around the content (menu, "See what it does", "Coming soon") are
-English until then.
+## Languages
+
+Each offered language (`LOCALES`) has its own address:
+
+| Page | Default language | Other languages |
+|---|---|---|
+| Landing | `/` | `/bn` |
+| FAQ, contact, privacy, terms | `/faq`, `/contact`, … | `/bn/faq`, `/bn/contact`, … |
+| Published pages | `/about` | `/bn/about` |
+
+- The default language's code also works (`/en`, `/en/about`, for the app,
+  which always sends its language); its canonical address is the one
+  without it (`/`, `/about`).
+- A page written in more than one language has `hreflang` links to each
+  of them and `x-default` (the default language), in its `<head>` and in the
+  sitemap. The landing page counts as written in a language when its title
+  is (the built-in texts are in English and Bangla).
+- **Language menu:** in the header, on those pages only. A `<details>`
+  menu: it opens with a tap and needs no JavaScript. It lists each language
+  by its own name and leads to the same page in it. Not shown inside the
+  app (`?view=app`).
+- **The site's own words** (menu, footer, section labels, store buttons,
+  "Coming soon", the FAQ page title) follow the page's language, and so do
+  its links: `/bn` leads to `/bn/faq`. They are in
+  `crates/web/src/ui/site_texts.rs`; a language without them shows English.
+- **No automatic redirect** from `/` by the browser's language: search
+  engines crawl without one and would never see the other languages, and
+  people can always choose in the menu.
+- An offered language the landing page is not written in (`/fil` with no
+  Filipino texts) shows the default language, with `/` as canonical.
+- A page slug can't be a language code, so `/bn` is never a page.
 
 ## Search engines and link previews
 
@@ -80,7 +107,7 @@ colour, square: phones round the corners themselves.
 
 ## Cache
 
-`/` is kept in memory as ready HTML, one copy per language, so a visit reads
+`/` and `/bn` are kept in memory as ready HTML, one copy per language, so a visit reads
 nothing from the database (`crates/web/src/landing_cache.rs`).
 
 - **What it shows** is read in one go: the content, the store links (App
@@ -92,7 +119,7 @@ nothing from the database (`crates/web/src/landing_cache.rs`).
   succeeds) makes the next visit read and render the page, once.
 - **Other servers** read what the page shows every 15 seconds, like settings,
   and render it again when it changed.
-- **At startup** the server renders `/` before the first visitor. That request
+- **At startup** the server renders `/` and each other language (`/bn`) before the first visitor. That request
   is not counted as a visit.
 - **The database is down:** the page already shown stays. Without one yet, the
   built-in texts show, without store links or FAQs, until a check can read
@@ -134,7 +161,9 @@ from older content.
 | Title, Open Graph, X card, share picture | `crates/web/src/ui/layout.rs` (`document`); `assets/images/share.png` |
 | JSON-LD | `crates/web/src/ui/landing_view.rs` (`structured_data`), `json_ld_script` in `ui/layout.rs` |
 | Cache, 15-second check, startup render | `crates/web/src/landing_cache.rs`; started in `main.rs` |
-| `GET /` with `ETag` and `304` | `crates/web/src/app/_site.rs` (`home`) |
+| `GET /` with `ETag` and `304` | `crates/web/src/app/_site.rs` (`home`, `landing_response`) |
+| `GET /bn` and other languages | `crates/web/src/app/_site/lang_or_slug.rs` |
+| Language menu, translated menu and footer | `crates/web/src/ui/site_layout.rs`; words in `ui/site_texts.rs` |
 | Any admin change clears it | `crates/web/src/app/admin.rs` (`require_admin`) |
 
 ## Tests
@@ -148,6 +177,9 @@ from older content.
   after a check, the database down, the startup render.
 - `crates/web/tests/crawl_files_test.rs`: robots in PROD and UAT, the
   sitemap's translations and `lastmod`, the manifest and icons, `app-ads.txt`.
+- `crates/web/tests/languages_test.rs`: `/bn` and `/en`, `hreflang` and
+  `x-default`, a cached copy per language, the startup render, the
+  language menu, translated menu and footer, the sitemap.
 - `crates/web/tests/landing_test.rs`: the public page, its title, share
   picture and JSON-LD.
 - `crates/infrastructure/tests/postgres_test.rs`: one row, revisions, image use.

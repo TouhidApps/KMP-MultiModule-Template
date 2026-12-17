@@ -1,6 +1,6 @@
 //! The public website. `_site` is a route group: it adds no URL segment.
 //!
-//! - `GET /`             the landing page
+//! - `GET /`, `GET /{language}`  the landing page (`/bn`)
 //! - `GET /privacy`      privacy policy
 //! - `GET /terms`        terms of service
 //! - `GET /faq`          questions and answers (`faq.rs`)
@@ -37,7 +37,7 @@ use topcoat::{
     router::{
         Body, HeaderValue, Method, Next, StatusCode,
         header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, HOST, IF_NONE_MATCH, REFERER, USER_AGENT},
-        href, layer,
+        layer,
         request::{headers, method, uri},
         response::{IntoResponse, Response},
         route,
@@ -50,8 +50,8 @@ use crate::{
     state::state,
     static_files::{ICON_192_URL, ICON_512_URL},
     ui::{
-        contact_form_on, contact_translations, faq_translations, landing_page, legal_path,
-        legal_translations,
+        contact_form_on, contact_translations, faq_translations, landing_page,
+        landing_translations, legal_path, legal_translations,
     },
 };
 
@@ -110,13 +110,18 @@ fn utm(query: &str) -> Utm {
     }
 }
 
-/// `GET /`: what admins wrote on `/admin/landing`, in the default language,
-/// from memory ([`crate::landing_cache`]). Browsers ask every time and get
-/// an empty `304` while it is unchanged.
+/// `GET /`: what admins wrote on `/admin/landing`, in the default language.
+/// `/bn` shows another language (`lang_or_slug.rs`).
 #[route(GET)]
 pub async fn home(cx: &Cx) -> Result<Response> {
+    let locale = state(cx).site.locales.default_locale().clone();
+    landing_response(cx, locale).await
+}
+
+/// The landing page in `locale`, from memory ([`crate::landing_cache`]).
+/// Browsers ask every time and get an empty `304` while it is unchanged.
+pub(crate) async fn landing_response(cx: &Cx, locale: Locale) -> Result<Response> {
     let app = state(cx);
-    let locale = app.site.locales.default_locale().clone();
     let language = locale.clone();
     let page = app
         .landing_cache
@@ -236,11 +241,10 @@ pub async fn sitemap(cx: &Cx) -> Result<TextFile> {
 async fn sitemap_pages(cx: &Cx) -> Result<Vec<SitemapPage>> {
     let app = state(cx);
     let landing = app.landing.current().await.or_http()?;
-    let mut pages = vec![SitemapPage::one(
-        cx,
-        href!(home).resolve(cx),
-        landing.updated_at,
-    )];
+    let mut pages = vec![SitemapPage {
+        translations: landing_translations(cx, &landing.content),
+        lastmod: landing.updated_at,
+    }];
     for doc_type in [LegalDocType::Privacy, LegalDocType::Terms] {
         let document = app.legal.document(doc_type).await.or_http()?;
         pages.push(match &document.current {

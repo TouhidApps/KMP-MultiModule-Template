@@ -1,5 +1,8 @@
-//! Published pages ([`app_domain::pages`]) on the website.
+//! Published pages ([`app_domain::pages`]) on the website, and the landing
+//! page in each language.
 //!
+//! - `GET /{language}`: the landing page in that language (`/bn`). The
+//!   default language's code (`/en`) shows `/`, its canonical address.
 //! - `GET /{slug}`: the page in the default language (`/about`).
 //! - `GET /{language}/{slug}` (`lang_or_slug/slug.rs`): another language
 //!   (`/bn/about`). The default language's code (`/en/about`) works too, for
@@ -7,8 +10,9 @@
 //! - `?view=app`: no site header or footer, for the app's in-app browser.
 //!
 //! The router only gives a path segment one name, so the first segment is
-//! `lang_or_slug`: a slug here, a language below. Fixed paths (`/privacy`,
-//! `/admin`) always win over it, and page slugs can never take them.
+//! `lang_or_slug`: a language or a slug here, a language below. Fixed paths
+//! (`/privacy`, `/admin`) always win over it, and page slugs can never take
+//! them or a language code.
 
 pub mod slug;
 
@@ -18,12 +22,12 @@ use chrono::{DateTime, Utc};
 use topcoat::{
     Result,
     context::Cx,
-    router::{href, module_param, page, query_params},
+    router::{href, module_param, query_params, response::Response, route},
     view::{View, component, view},
 };
 
 use crate::{
-    http::ResultExt,
+    http::{ResultExt, fragment},
     state::state,
     ui::{Seo, prose, site_page},
 };
@@ -41,14 +45,21 @@ pub fn in_app_view(cx: &Cx) -> Result<bool> {
     Ok(query_params::<ViewQuery>(cx)?.view.as_deref() == Some("app"))
 }
 
-#[page]
-pub async fn show(cx: &Cx) -> Result<impl View> {
-    let slug = lang_or_slug(cx)?.clone();
+#[route(GET)]
+pub async fn show(cx: &Cx) -> Result<Response> {
     let app = state(cx);
-    let page = app.pages.published(&slug).await.or_http()?;
+    let segment = lang_or_slug(cx)?.clone();
+    if let Some(locale) = app.site.locales.find(&segment) {
+        return super::landing_response(cx, locale.clone()).await;
+    }
+    let page = app.pages.published(&segment).await.or_http()?;
     let locale = app.site.locales.default_locale().clone();
     let bare = in_app_view(cx)?;
-    Ok(view! { cms_page(page: page, locale: locale, bare: bare) })
+    fragment(
+        cx,
+        view! { cms_page(page: page, locale: locale, bare: bare) },
+    )
+    .await
 }
 
 /// The site path of a page: `/about`, or `/bn/about` in another language.
@@ -112,17 +123,6 @@ pub async fn cms_page(cx: &Cx, page: Page, locale: Locale, bare: bool) -> Result
             lang: Some(shown.as_str()),
             bare: bare,
             <article class="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-16" dir=(if shown.is_rtl() { "rtl" } else { "auto" })>
-                if !bare && translations.len() > 1 {
-                    <nav class="mb-6 flex flex-wrap gap-2 text-sm" aria-label="Languages">
-                        for (other, other_path) in &translations {
-                            if *other == shown {
-                                <span class="rounded-full bg-brand-50 px-3 py-1 font-medium text-brand-700" aria-current="page">(other.native_name())</span>
-                            } else {
-                                <a href=(other_path.as_str()) hreflang=(other.as_str()) lang=(other.as_str()) class="rounded-full px-3 py-1 text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">(other.native_name())</a>
-                            }
-                        }
-                    </nav>
-                }
                 <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">(title.as_str())</h1>
                 <p class="mt-2 text-sm text-slate-500">(updated)</p>
                 <div class="mt-8">prose(source: &body)</div>

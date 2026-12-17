@@ -18,11 +18,15 @@ use topcoat::{
     view::{Unescaped, View, component, view},
 };
 
-use super::{CTA, SECONDARY_BUTTON, Seo, faq_list, json_ld_script, shown_faqs, site_page};
+use super::{
+    CTA, SECONDARY_BUTTON, Seo, SiteTexts, faq_list, faq_path, json_ld_script, shown_faqs,
+    site_page, site_texts,
+};
 use crate::{
     app::_site::{
-        faq,
+        self,
         go::{self, store::store},
+        lang_or_slug,
     },
     landing_cache::LandingData,
     state::state,
@@ -35,7 +39,33 @@ const LANDING_FAQS: usize = 6;
 /// Where the main button leads when admins set no address.
 const DOWNLOAD: &str = "#download";
 
+/// `/`, or `/bn` for another language.
+#[must_use]
+pub fn landing_path(cx: &Cx, locale: &Locale) -> String {
+    if locale == state(cx).site.locales.default_locale() {
+        href!(_site::home).resolve(cx)
+    } else {
+        href!(lang_or_slug::show, lang_or_slug: locale.to_string()).resolve(cx)
+    }
+}
+
+/// The offered languages the page is written in (the built-in texts count),
+/// with their address, the default language first.
+#[must_use]
+pub fn landing_translations(cx: &Cx, content: &LandingContent) -> Vec<(Locale, String)> {
+    state(cx)
+        .site
+        .locales
+        .all()
+        .iter()
+        .filter(|locale| content.hero_title.exact(locale.as_str()).is_some())
+        .map(|locale| (locale.clone(), landing_path(cx, locale)))
+        .collect()
+}
+
 /// `data` in `locale`, each text falling back to the default language.
+/// A language the page is not written in shows the default one, with that
+/// language's address as canonical.
 /// Addresses were checked on save; a preview is not saved, so an address that
 /// would be refused is left out here.
 #[component]
@@ -54,6 +84,22 @@ pub async fn landing_page(
         faqs,
         contact_form,
     } = data;
+    let locale = if content.hero_title.exact(locale.as_str()).is_some() {
+        locale
+    } else {
+        site.locales.default_locale().clone()
+    };
+    let texts = site_texts(locale.as_str());
+    let path = landing_path(cx, &locale);
+    let translations = landing_translations(cx, &content);
+    let alternates: Vec<(String, String)> = if translations.len() > 1 {
+        translations
+            .into_iter()
+            .map(|(other, path)| (other.to_string(), path))
+            .collect()
+    } else {
+        Vec::new()
+    };
     let text = |field: &Localized| field.get(&locale, &site.locales).to_owned();
     let announcement = text(&content.announcement);
     let announcement_link = Some(content.announcement_link.as_str())
@@ -85,18 +131,18 @@ pub async fn landing_page(
             title: seo_title.as_str(),
             home_page: true,
             share_image: share_image.as_deref().map(|url| (url, share_alt.as_str())),
-            seo: Seo { description: &description, path: "/", alternates: &[] },
+            seo: Seo { description: &description, path: &path, alternates: &alternates },
             lang: Some(locale.as_str()),
             announcement: (!announcement.is_empty()).then_some((announcement.as_str(), announcement_link.as_str())),
             preview: preview,
             contact_form: Some(contact_form),
             <div dir=(dir)>
-                hero(content: &content, locale: &locale)
-                features(title: features_title.as_str(), items: &content.features, locale: &locale)
-                steps(title: steps_title.as_str(), items: &content.steps, locale: &locale)
-                screenshots(title: screenshots_title.as_str(), items: &content.screenshots, locale: &locale)
-                download(title: closing_title.as_str(), text: closing_text.as_str(), policies: &policies)
-                faq_section(faqs: &faqs, locale: &locale)
+                hero(content: &content, locale: &locale, texts: texts)
+                features(title: features_title.as_str(), items: &content.features, locale: &locale, texts: texts)
+                steps(title: steps_title.as_str(), items: &content.steps, locale: &locale, texts: texts)
+                screenshots(title: screenshots_title.as_str(), items: &content.screenshots, locale: &locale, texts: texts)
+                download(title: closing_title.as_str(), text: closing_text.as_str(), policies: &policies, texts: texts)
+                faq_section(faqs: &faqs, locale: &locale, texts: texts)
             </div>
             (structured)
         )
@@ -177,7 +223,12 @@ fn structured_data(
 }
 
 #[component]
-async fn hero(cx: &Cx, content: &LandingContent, locale: &Locale) -> Result<impl View> {
+async fn hero(
+    cx: &Cx,
+    content: &LandingContent,
+    locale: &Locale,
+    texts: &SiteTexts,
+) -> Result<impl View> {
     let site = &state(cx).site;
     let text = |field: &Localized| field.get(locale, &site.locales).to_owned();
     let label = text(&content.hero_label);
@@ -204,13 +255,13 @@ async fn hero(cx: &Cx, content: &LandingContent, locale: &Locale) -> Result<impl
                     </p>
                     <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center lg:justify-start">
                         <a href=(button_link) class=(CTA)>(button.as_str())</a>
-                        <a href="#features" class=(SECONDARY_BUTTON)>"See what it does"</a>
+                        <a href="#features" class=(SECONDARY_BUTTON)>(texts.see_what_it_does)</a>
                     </div>
                 </div>
                 if let Some(image) = image {
                     <img src=(image) alt=(image_alt.as_str()) fetchpriority="high" class="mx-auto max-h-[32rem] w-auto max-w-full rounded-2xl object-contain">
                 } else {
-                    phone_mockup(app_name: site.app_name.as_str())
+                    phone_mockup(app_name: site.app_name.as_str(), get_started: texts.get_started)
                 }
             </div>
         </section>
@@ -219,7 +270,7 @@ async fn hero(cx: &Cx, content: &LandingContent, locale: &Locale) -> Result<impl
 
 /// A phone drawn with CSS: no image to download, sharp on every screen.
 #[component]
-async fn phone_mockup(cx: &Cx, app_name: &str) -> Result<impl View> {
+async fn phone_mockup(cx: &Cx, app_name: &str, get_started: &str) -> Result<impl View> {
     Ok(view! {
         <div class="mx-auto w-56 sm:w-64 lg:w-72" aria-hidden="true">
             <div class="rounded-[2.5rem] bg-slate-900 p-2.5 shadow-2xl ring-1 ring-slate-900/10">
@@ -242,7 +293,7 @@ async fn phone_mockup(cx: &Cx, app_name: &str) -> Result<impl View> {
                                 </div>
                             </div>
                         }
-                        <div class="rounded-xl bg-brand-600 py-2.5 text-center text-xs font-semibold text-white">"Get started"</div>
+                        <div class="rounded-xl bg-brand-600 py-2.5 text-center text-xs font-semibold text-white">(get_started)</div>
                     </div>
                 </div>
             </div>
@@ -251,12 +302,18 @@ async fn phone_mockup(cx: &Cx, app_name: &str) -> Result<impl View> {
 }
 
 #[component]
-async fn features(cx: &Cx, title: &str, items: &[Feature], locale: &Locale) -> Result<impl View> {
+async fn features(
+    cx: &Cx,
+    title: &str,
+    items: &[Feature],
+    locale: &Locale,
+    texts: &SiteTexts,
+) -> Result<impl View> {
     let locales = &state(cx).site.locales;
     Ok(view! {
         <section id="features" class="scroll-mt-20 py-16 sm:py-24">
             <div class="mx-auto max-w-6xl px-4 sm:px-6">
-                section_heading(eyebrow: "Features", title: title)
+                section_heading(eyebrow: texts.features, title: title)
                 <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
                     for item in items {
                         <div class="card-lift rounded-2xl border border-slate-200 bg-white p-6">
@@ -273,13 +330,19 @@ async fn features(cx: &Cx, title: &str, items: &[Feature], locale: &Locale) -> R
 
 /// "How it works": numbered steps. Hidden while there are none.
 #[component]
-async fn steps(cx: &Cx, title: &str, items: &[Step], locale: &Locale) -> Result<impl View> {
+async fn steps(
+    cx: &Cx,
+    title: &str,
+    items: &[Step],
+    locale: &Locale,
+    texts: &SiteTexts,
+) -> Result<impl View> {
     let locales = &state(cx).site.locales;
     Ok(view! {
         if !items.is_empty() {
             <section id="how-it-works" class="scroll-mt-20 bg-slate-50 py-16 sm:py-24">
                 <div class="mx-auto max-w-6xl px-4 sm:px-6">
-                    section_heading(eyebrow: "How it works", title: title)
+                    section_heading(eyebrow: texts.how_it_works, title: title)
                     <ol class="mt-10 flex flex-wrap justify-center gap-6">
                         for (index, item) in items.iter().enumerate() {
                             <li class="w-full min-w-0 rounded-2xl bg-white p-6 ring-1 ring-slate-200 sm:w-72 lg:w-64">
@@ -304,6 +367,7 @@ async fn screenshots(
     title: &str,
     items: &[Screenshot],
     locale: &Locale,
+    texts: &SiteTexts,
 ) -> Result<impl View> {
     let locales = &state(cx).site.locales;
     let shown: Vec<(&str, String)> = items
@@ -320,7 +384,7 @@ async fn screenshots(
         if !shown.is_empty() {
             <section id="screenshots" class="scroll-mt-20 py-16 sm:py-24">
                 <div class="mx-auto max-w-6xl px-4 sm:px-6">
-                    section_heading(eyebrow: "Screenshots", title: title)
+                    section_heading(eyebrow: texts.screenshots, title: title)
                 </div>
                 <ul class="mx-auto mt-10 flex max-w-6xl snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 sm:px-6 lg:justify-center lg:overflow-visible">
                     for (url, alt) in &shown {
@@ -343,6 +407,7 @@ async fn download(
     title: &str,
     text: &str,
     policies: &[ReleasePolicy],
+    texts: &SiteTexts,
 ) -> Result<impl View> {
     let store_url = |platform: Platform| {
         policies
@@ -352,8 +417,12 @@ async fn download(
             .map(|_| href!(go::store::go, store: platform.to_string()).resolve(cx))
     };
     let stores = [
-        ("Get it on", "Google Play", store_url(Platform::Android)),
-        ("Download on the", "App Store", store_url(Platform::Ios)),
+        (
+            texts.store_lines[0],
+            "Google Play",
+            store_url(Platform::Android),
+        ),
+        (texts.store_lines[1], "App Store", store_url(Platform::Ios)),
     ];
 
     Ok(view! {
@@ -371,7 +440,7 @@ async fn download(
                         } else {
                             <div class="flex min-h-14 flex-col items-center justify-center rounded-xl px-6 py-3 ring-1 ring-white/20">
                                 <span class="text-lg font-semibold text-slate-300">(*store)</span>
-                                <span class="text-xs text-slate-400">"Coming soon"</span>
+                                <span class="text-xs text-slate-400">(texts.coming_soon)</span>
                             </div>
                         }
                     }
@@ -383,19 +452,24 @@ async fn download(
 /// The first [`LANDING_FAQS`] active FAQs, and a link to `/faq` when there
 /// are more. Hidden while there are none.
 #[component]
-async fn faq_section(cx: &Cx, faqs: &[Faq], locale: &Locale) -> Result<impl View> {
+async fn faq_section(
+    cx: &Cx,
+    faqs: &[Faq],
+    locale: &Locale,
+    texts: &SiteTexts,
+) -> Result<impl View> {
     let more = faqs.len() > LANDING_FAQS;
     let items = shown_faqs(cx, &faqs[..faqs.len().min(LANDING_FAQS)], locale);
-    let all = href!(faq::page).resolve(cx);
+    let all = faq_path(cx, locale);
     Ok(view! {
         if !items.is_empty() {
             <section id="faq" class="scroll-mt-20 py-16 sm:py-24">
                 <div class="mx-auto max-w-3xl px-4 sm:px-6">
-                    section_heading(eyebrow: "FAQ", title: "Questions and answers")
+                    section_heading(eyebrow: texts.faq, title: texts.questions)
                     <div class="mt-10">faq_list(items: items)</div>
                     if more {
                         <p class="mt-6 text-center">
-                            <a href=(all.as_str()) class="text-sm font-semibold text-brand-700 hover:underline">"See all questions →"</a>
+                            <a href=(all.as_str()) class="text-sm font-semibold text-brand-700 hover:underline">(texts.all_questions) <span aria-hidden="true">" →"</span></a>
                         </p>
                     }
                 </div>

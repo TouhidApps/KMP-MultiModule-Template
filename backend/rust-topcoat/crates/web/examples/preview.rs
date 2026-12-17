@@ -132,8 +132,13 @@ async fn main() {
 
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
     let landing = state.landing_cache.clone();
+    let locales = state.site.locales.clone();
     let site = router(state);
-    tokio::spawn(app_web::landing_cache::keep_fresh(landing, site.clone()));
+    tokio::spawn(app_web::landing_cache::keep_fresh(
+        landing,
+        site.clone(),
+        locales,
+    ));
     topcoat::start(site).await.expect("server");
 }
 

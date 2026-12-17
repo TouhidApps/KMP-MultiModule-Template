@@ -26,7 +26,10 @@ use std::{
     time::Duration,
 };
 
-use app_core::{error::AppResult, locale::Locale};
+use app_core::{
+    error::AppResult,
+    locale::{Locale, Locales},
+};
 use app_domain::{
     app_status::{AppStatusService, ReleasePolicy},
     faqs::{Faq, FaqsService},
@@ -253,33 +256,37 @@ impl LandingCache {
     }
 }
 
-/// Renders `/` at startup, then compares every [`CHECK_EVERY`] and renders
-/// again after a change, so visitors don't wait for it. Runs until the
-/// server stops.
-pub async fn keep_fresh(cache: Arc<LandingCache>, router: Router) {
-    warm(&router).await;
+/// Renders the page in each of `locales` at startup, then compares every
+/// [`CHECK_EVERY`] and renders again after a change, so visitors don't wait
+/// for it. Runs until the server stops.
+pub async fn keep_fresh(cache: Arc<LandingCache>, router: Router, locales: Locales) {
+    warm(&router, locales.all()).await;
     let mut every = tokio::time::interval(CHECK_EVERY);
     every.tick().await;
     loop {
         every.tick().await;
         if cache.check().await {
-            warm(&router).await;
+            warm(&router, locales.all()).await;
         }
     }
 }
 
-/// Asks for `/` like a browser loading it ahead, which is not counted as a
+/// Asks for `/` and `/{language}` for each other language (the first is
+/// the default) like a browser loading it ahead, which is not counted as a
 /// visit.
-pub async fn warm(router: &Router) {
-    let request = Request::builder()
-        .uri("/")
-        .header(HOST, "localhost")
-        .header("sec-purpose", "prefetch")
-        .body(Body::empty());
-    if let Ok(request) = request {
-        let response = router.handle(request).await;
-        if !response.status().is_success() {
-            tracing::warn!(status = %response.status(), "could not render the landing page");
+pub async fn warm(router: &Router, locales: &[Locale]) {
+    let paths = locales.iter().skip(1).map(|locale| format!("/{locale}"));
+    for path in std::iter::once("/".to_owned()).chain(paths) {
+        let request = Request::builder()
+            .uri(path.as_str())
+            .header(HOST, "localhost")
+            .header("sec-purpose", "prefetch")
+            .body(Body::empty());
+        if let Ok(request) = request {
+            let response = router.handle(request).await;
+            if !response.status().is_success() {
+                tracing::warn!(%path, status = %response.status(), "could not render the landing page");
+            }
         }
     }
 }

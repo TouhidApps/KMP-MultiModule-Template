@@ -197,7 +197,7 @@ async fn a_failed_read_keeps_the_page_already_shown() {
 async fn the_server_renders_the_page_before_the_first_visitor_without_counting_it() {
     let app = TestApp::new().await;
 
-    app_web::landing_cache::warm(&app.router).await;
+    app_web::landing_cache::warm(&app.router, &[]).await;
     let reads_after_warm = app.fakes.landing.reads.load(Ordering::SeqCst);
     app.send(
         Request::builder()

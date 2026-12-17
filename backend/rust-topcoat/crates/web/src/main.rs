@@ -39,9 +39,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     jobs::spawn(&runner, scheduler, config.job_workers);
 
     let landing = state.landing_cache.clone();
+    let locales = state.site.locales.clone();
     let site = router_behind(state, &config.trusted_proxies);
-    // `/` is rendered now and kept up to date (docs/features/landing-page.md).
-    tokio::spawn(landing_cache::keep_fresh(landing, site.clone()));
+    // `/` and `/{language}` are rendered now and kept up to date (docs/features/landing-page.md).
+    tokio::spawn(landing_cache::keep_fresh(landing, site.clone(), locales));
     // Reads HOST and PORT (default 127.0.0.1:3000).
     topcoat::start(site).await?;
     Ok(())
