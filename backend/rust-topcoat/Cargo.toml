@@ -74,6 +74,8 @@ png = "0.18"
 http = "1"
 # Reads `utm_*` from addresses.
 form_urlencoded = "1"
+# Loads the parts of the dashboard at the same time.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # Sends a backup to the browser part by part.
 http-body-util = { version = "0.1", features = ["channel"] }
 # The password in `DATABASE_URL`, for pg_dump.

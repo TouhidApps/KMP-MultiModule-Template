@@ -4,7 +4,7 @@
 
 pub mod rows;
 
-use app_core::pagination::PageRequest;
+use app_core::{error::AppResult, pagination::PageRequest};
 use app_domain::{
     rate_limits::{
         BUSY_CALLS_PER_HOUR, CallTally, Caller, CallerKind,
@@ -27,6 +27,7 @@ use uuid::Uuid;
 use crate::{
     app::admin::{settings as settings_page, users::user_id},
     auth::{can, signed_in},
+    dashboard::{Card, DashboardPart, Group, Summary},
     http::ResultExt,
     state::state,
     ui::{
@@ -48,6 +49,31 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
         exact: false,
     }],
 };
+
+/// On the dashboard ([`crate::dashboard`]).
+pub const DASHBOARD: DashboardPart = DashboardPart {
+    module: MODULE,
+    group: Group::Health,
+    load: |cx| Box::pin(summary(cx)),
+};
+
+async fn summary(cx: &Cx) -> AppResult<Summary> {
+    let app = state(cx);
+    if !app.settings.snapshot().await?.bool(&BLOCKING) {
+        return Ok(Summary::default());
+    }
+    let period = Period::Week;
+    let report = app
+        .rate_limits
+        .report(&signed_in(cx).actor(), CallerKind::default(), period)
+        .await?;
+    let hint = format!(
+        "last {} days, of {}",
+        period.days(),
+        number(report.total.calls)
+    );
+    Ok(Card::new("Refused API calls", number(report.total.blocked), hint).into())
+}
 
 const TOP_HEADERS: [Column; 3] = [
     Column::main("Caller"),

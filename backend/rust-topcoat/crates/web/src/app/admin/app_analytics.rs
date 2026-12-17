@@ -1,6 +1,7 @@
 //! `GET /admin/app-analytics?days=&platform=`: active installs, top screens,
 //! clicks and events, and which platforms and versions people use.
 
+use app_core::error::AppResult;
 use app_domain::{
     app_analytics::{
         EventCount,
@@ -20,6 +21,7 @@ use topcoat::{
 
 use crate::{
     auth::signed_in,
+    dashboard::{Card, Chart, DashboardPart, Group, Summary},
     http::ResultExt,
     state::state,
     ui::{
@@ -40,6 +42,37 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
         exact: false,
     }],
 };
+
+/// On the dashboard ([`crate::dashboard`]).
+pub const DASHBOARD: DashboardPart = DashboardPart {
+    module: MODULE,
+    group: Group::Usage,
+    load: |cx| Box::pin(summary(cx)),
+};
+
+async fn summary(cx: &Cx) -> AppResult<Summary> {
+    let app = state(cx);
+    if !app.settings.snapshot().await?.bool(&COLLECTING) {
+        return Ok(Summary::default());
+    }
+    let report = app
+        .app_analytics
+        .report(&signed_in(cx).actor(), Period::default(), None)
+        .await?;
+    let today = format!("last 30 days, {} today", number(report.active_today));
+    Ok(Summary {
+        cards: vec![Card::new(
+            "Active installs",
+            number(report.active_month),
+            today,
+        )],
+        chart: Some(Chart {
+            title: "Active installs per day",
+            days: report.days,
+            distinct: true,
+        }),
+    })
+}
 
 #[query_params(error = bad_request)]
 #[derive(Serialize, Clone, Default)]

@@ -4,6 +4,7 @@
 
 pub mod services;
 
+use app_core::error::AppResult;
 use app_domain::{
     jobs::permissions::VIEW as VIEW_JOBS,
     system_health::{
@@ -21,6 +22,7 @@ use topcoat::{
 use crate::{
     app::admin::jobs as jobs_page,
     auth::{can, signed_in},
+    dashboard::{Card, DashboardPart, Group, Summary},
     http::ResultExt,
     state::state,
     ui::{
@@ -42,6 +44,42 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
         exact: false,
     }],
 };
+
+/// On the dashboard ([`crate::dashboard`]).
+pub const DASHBOARD: DashboardPart = DashboardPart {
+    module: MODULE,
+    group: Group::Health,
+    load: |cx| Box::pin(summary(cx)),
+};
+
+/// The last backup only while backups are planned.
+async fn summary(cx: &Cx) -> AppResult<Summary> {
+    let report = state(cx)
+        .system_health
+        .report(&signed_in(cx).actor())
+        .await?;
+    let problems = report.problems();
+    let value = match problems.len() {
+        0 => "No problems".to_owned(),
+        1 => "1 problem".to_owned(),
+        count => format!("{count} problems"),
+    };
+    let hint = problems.first().map_or("database and jobs", String::as_str);
+    let mut cards = vec![Card::new("Server", value, hint).needs_look(!problems.is_empty())];
+    if report.backups.is_scheduled {
+        let (value, hint) = report.backups.last_at.map_or_else(
+            || ("None".to_owned(), "made every night".to_owned()),
+            |at| {
+                (
+                    at.format("%-d %b").to_string(),
+                    at.format("%H:%M UTC").to_string(),
+                )
+            },
+        );
+        cards.push(Card::new("Last backup", value, hint));
+    }
+    Ok(Summary { cards, chart: None })
+}
 
 const TABLE_HEADERS: [Column; 3] = [
     Column::main("Table"),

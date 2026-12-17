@@ -75,9 +75,11 @@ Then:
      `<key>_id.rs` (detail and actions).
    - Hide buttons with `crate::auth::can(cx, MANAGE)`; the service checks again.
 3. Add `admin::<key>::MODULE` to `modules()` in `src/modules.rs`.
-4. Update the route tree comment in `src/app.rs`.
-5. If the app reads it: `src/app/api/v1/<key>.rs` returning the JSON envelope.
-6. HTTP tests in `tests/<key>_test.rs`: page renders, fragment is not a page,
+4. Numbers on the dashboard (optional): a `DASHBOARD` part next to `MODULE`,
+   listed in `src/dashboard.rs` (`docs/features/dashboard.md`).
+5. Update the route tree comment in `src/app.rs`.
+6. If the app reads it: `src/app/api/v1/<key>.rs` returning the JSON envelope.
+7. HTTP tests in `tests/<key>_test.rs`: page renders, fragment is not a page,
    forbidden without the permission, actions work, phone layout rules
    (`tests/mobile_first_test.rs` covers shared components).
 

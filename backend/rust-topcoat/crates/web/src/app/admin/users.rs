@@ -5,7 +5,7 @@ pub mod export;
 pub mod rows;
 pub mod user_id;
 
-use app_core::pagination::PageRequest;
+use app_core::{error::AppResult, pagination::PageRequest};
 use app_domain::users::{UserFilter, UserStatus};
 use serde::Serialize;
 use topcoat::{
@@ -16,8 +16,10 @@ use topcoat::{
 };
 
 use crate::{
+    dashboard::{Card, DashboardPart, Group, Summary},
     http::ResultExt,
-    ui::{Column, data_table, page_header},
+    state::state,
+    ui::{Column, data_table, number, page_header},
 };
 
 crate::auth::permission_layer!(app_domain::users::permissions::VIEW);
@@ -33,6 +35,23 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
         exact: false,
     }],
 };
+
+/// On the dashboard ([`crate::dashboard`]).
+pub const DASHBOARD: DashboardPart = DashboardPart {
+    module: MODULE,
+    group: Group::People,
+    load: |cx| Box::pin(summary(cx)),
+};
+
+async fn summary(cx: &Cx) -> AppResult<Summary> {
+    let stats = state(cx).users.stats().await?;
+    let hint = format!(
+        "{} active, {} suspended",
+        number(stats.active),
+        number(stats.suspended)
+    );
+    Ok(Card::new("Total users", number(stats.total), hint).into())
+}
 
 /// On phones the status moves under the user; the dates hide.
 pub(crate) const HEADERS: [Column; 5] = [

@@ -43,18 +43,17 @@ use topcoat::{
 
 use app_domain::{
     admins::permissions as admins_perm,
-    app_status::permissions as app_status_perm,
     audit::permissions as audit_perm,
     feedback::{FeedbackStatus, permissions as feedback_perm},
-    users::permissions as users_perm,
 };
 
 use crate::{
     app::auth::login,
     auth::{SignedIn, can, current_admin, signed_in},
+    dashboard::{Card, Chart, Group, Loaded, load},
     http::{ResultExt, navigate},
     state::state,
-    ui::{admin_shell, data_table, empty_state, page_header, stat_card},
+    ui::{Tone, admin_shell, badge, data_table, day_chart, empty_state, page_header},
 };
 
 #[layer]
@@ -86,44 +85,28 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
 
 const RECENT_ACTIVITY: u32 = 8;
 
-/// `GET /`: KPIs and the latest audit entries. Every admin may open it;
-/// each part shows only when the admin's role can view that feature.
+/// `GET /admin`: the cards of every feature ([`crate::dashboard`]) and the
+/// latest audit entries. Every admin may open it; each part shows only when
+/// the admin's role can view that feature.
 #[page]
 pub async fn dashboard(cx: &Cx) -> Result<impl View> {
-    let app = state(cx);
-    let stats = if can(cx, users_perm::VIEW) {
-        Some(app.users.stats().await.or_http()?)
-    } else {
-        None
-    };
+    let loaded = load(cx).await;
     let recent = if can(cx, audit_perm::VIEW) {
-        Some(app.audit.recent(RECENT_ACTIVITY).await.or_http()?)
+        let recent = state(cx).audit.recent(RECENT_ACTIVITY).await.or_http()?;
+        Some(recent)
     } else {
         None
     };
-    let maintenance = if can(cx, app_status_perm::VIEW) {
-        Some(app.app_status.maintenance().await.or_http()?)
-    } else {
-        None
-    };
+    let is_empty = loaded.is_empty() && recent.is_none();
 
     Ok(view! {
         page_header(title: "Dashboard", subtitle: Some("An overview of your app."))
 
         waiting()
 
-        <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            if let Some(stats) = &stats {
-                stat_card(label: "Total users", value: stats.total.to_string())
-                stat_card(label: "Active", value: stats.active.to_string())
-                stat_card(label: "Suspended", value: stats.suspended.to_string())
-            }
-            if let Some(maintenance) = &maintenance {
-                stat_card(
-                    label: "Maintenance",
-                    value: if maintenance.enabled { "On" } else { "Off" },
-                    hint: Some("Shown to every app user while on."),
-                )
+        <div class="space-y-8">
+            for group in Group::ALL {
+                group_section(group: group, loaded: &loaded)
             }
         </div>
 
@@ -143,12 +126,69 @@ pub async fn dashboard(cx: &Cx) -> Result<impl View> {
             </section>
         }
 
-        if stats.is_none() && recent.is_none() && maintenance.is_none() {
+        if is_empty {
             empty_state(
                 title: "Nothing to show yet",
                 message: "Your role does not include any dashboard data. Ask an owner if you need more access.",
             )
         }
+    })
+}
+
+/// The cards of one group, then its charts. Nothing without cards.
+#[component]
+async fn group_section(cx: &Cx, group: Group, loaded: &[Loaded]) -> Result<impl View> {
+    let parts: Vec<&Loaded> = loaded.iter().filter(|part| part.group == group).collect();
+    let charts: Vec<&Chart> = parts
+        .iter()
+        .filter_map(|part| part.summary.chart.as_ref())
+        .collect();
+    Ok(view! {
+        if !parts.is_empty() {
+            <section>
+                <h2 class="mb-3 text-lg font-semibold">(group.heading())</h2>
+                <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                    for part in &parts {
+                        for card in &part.summary.cards {
+                            kpi_card(card: card, url: part.url.as_str())
+                        }
+                    }
+                </div>
+                if !charts.is_empty() {
+                    <div class="mt-4 grid gap-4 lg:grid-cols-2">
+                        for chart in &charts {
+                            day_chart(title: chart.title, days: &chart.days, distinct: chart.distinct)
+                        }
+                    </div>
+                }
+            </section>
+        }
+    })
+}
+
+/// Opens the page the number comes from.
+#[component]
+async fn kpi_card(cx: &Cx, card: &Card, url: &str) -> Result<impl View> {
+    let border = if card.needs_look {
+        "border-amber-300"
+    } else {
+        "border-slate-200"
+    };
+    Ok(view! {
+        <a
+            href=(url)
+            data-kpi=""
+            class=(format!("card-lift block rounded-xl border bg-white p-4 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:p-5 {border}"))
+        >
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <p class="text-sm font-medium text-slate-500">(card.label)</p>
+                if card.needs_look {
+                    badge(label: "Check", tone: Tone::Warning)
+                }
+            </div>
+            <p class="mt-2 text-xl font-semibold tracking-tight sm:text-2xl">(card.value.as_str())</p>
+            <p class="mt-1 text-xs text-slate-500">(card.hint.as_str())</p>
+        </a>
     })
 }
 

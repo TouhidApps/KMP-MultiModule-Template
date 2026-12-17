@@ -5,7 +5,7 @@
 
 pub mod rows;
 
-use app_core::pagination::PageRequest;
+use app_core::{error::AppResult, pagination::PageRequest};
 use app_domain::{
     app_status::Platform,
     devices::{ACTIVE_DAYS, DeviceFilter},
@@ -19,9 +19,10 @@ use topcoat::{
 };
 
 use crate::{
+    dashboard::{Card, DashboardPart, Group, Summary},
     http::ResultExt,
     state::state,
-    ui::{Column, data_table, page_header},
+    ui::{Column, data_table, number, page_header},
 };
 
 crate::auth::permission_layer!(app_domain::devices::permissions::VIEW);
@@ -37,6 +38,19 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
         exact: false,
     }],
 };
+
+/// On the dashboard ([`crate::dashboard`]).
+pub const DASHBOARD: DashboardPart = DashboardPart {
+    module: MODULE,
+    group: Group::People,
+    load: |cx| Box::pin(summary(cx)),
+};
+
+async fn summary(cx: &Cx) -> AppResult<Summary> {
+    let stats = state(cx).devices.stats().await?;
+    let hint = format!("{} seen in {ACTIVE_DAYS} days", number(stats.active));
+    Ok(Card::new("Devices", number(stats.total), hint).into())
+}
 
 /// On phones the app version and "Last seen" move under the device.
 pub(crate) const HEADERS: [Column; 4] = [

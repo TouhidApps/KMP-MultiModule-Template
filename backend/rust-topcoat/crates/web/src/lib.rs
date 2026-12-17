@@ -2,6 +2,7 @@
 //!
 //! - [`app`]: file-based routes. The module tree *is* the URL tree.
 //! - [`modules`]: what each feature adds to the sidebar (the module registry).
+//! - [`dashboard`]: what each feature shows on the dashboard.
 //! - [`ui`]: the design system (layout, sidebar shell, tables, forms, badges).
 //! - [`state`]: services shared by every request (the composition root).
 //! - [`auth`]: who is signed in.
@@ -16,6 +17,7 @@
 
 pub mod app;
 pub mod auth;
+pub mod dashboard;
 pub mod http;
 pub mod jobs;
 pub mod modules;

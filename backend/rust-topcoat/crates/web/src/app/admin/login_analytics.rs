@@ -5,7 +5,7 @@
 
 pub mod rows;
 
-use app_core::pagination::PageRequest;
+use app_core::{error::AppResult, pagination::PageRequest};
 use app_domain::{
     login_analytics::{
         AttemptFilter, Audience, Funnel, ResultFilter, permissions::VIEW, settings::KEEP_DAYS,
@@ -22,6 +22,7 @@ use topcoat::{
 
 use crate::{
     auth::signed_in,
+    dashboard::{Card, DashboardPart, Group, Summary},
     http::ResultExt,
     state::state,
     ui::{
@@ -43,6 +44,28 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
         exact: false,
     }],
 };
+
+/// On the dashboard ([`crate::dashboard`]).
+pub const DASHBOARD: DashboardPart = DashboardPart {
+    module: MODULE,
+    group: Group::People,
+    load: |cx| Box::pin(summary(cx)),
+};
+
+/// Of app users.
+async fn summary(cx: &Cx) -> AppResult<Summary> {
+    let period = Period::default();
+    let report = state(cx)
+        .login_analytics
+        .report(&signed_in(cx).actor(), Audience::App, period)
+        .await?;
+    let hint = format!(
+        "last {} days, {} failed tries",
+        period.days(),
+        number(report.failed)
+    );
+    Ok(Card::new("Sign-ins", number(report.signed_in), hint).into())
+}
 
 /// On phones everything moves under the person.
 pub(crate) const HEADERS: [Column; 4] = [

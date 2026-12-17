@@ -141,7 +141,7 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/faq`, `/{language}/faq`, `?view=app` | Every shown FAQ, with schema.org `FAQPage` data; the landing page shows the first six ([docs](../../docs/features/faqs.md)) |
 | GET | `/{slug}`, `/{language}/{slug}`, `?view=app` | Published pages such as `/about` and `/bn/about`; `?view=app` hides the site frame ([docs](../../docs/features/pages.md)) |
 | GET | `/robots.txt`, `/sitemap.xml` | Crawlers may index the public site only; the sitemap lists published pages and the FAQ page per language |
-| GET | `/admin` | Dashboard: KPIs and recent activity |
+| GET | `/admin` | Dashboard: cards from every module and recent activity ([docs](../../docs/features/dashboard.md)) |
 | GET | `/admin/users`, `/admin/users/rows` | Directory with live search, status filter, last sign-in and infinite scroll ([docs](../../docs/features/users-admin.md)) |
 | GET | `/admin/users/export?q=&status=` | The filtered list as CSV; needs `users.export`, audited ([docs](../../docs/features/users-admin.md)) |
 | GET | `/admin/users/{id}`, POST `./suspend`, `./reactivate`, `./sign-out-everywhere` | Profile, sign-in ways, sign-in history, devices; actions need `users.manage` ([docs](../../docs/features/users-admin.md)) |

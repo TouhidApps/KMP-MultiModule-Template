@@ -6,7 +6,7 @@
 pub mod feedback_id;
 pub mod rows;
 
-use app_core::pagination::PageRequest;
+use app_core::{error::AppResult, pagination::PageRequest};
 use app_domain::feedback::{FeedbackCategory, FeedbackFilter, FeedbackStatus, permissions::VIEW};
 use serde::Serialize;
 use topcoat::{
@@ -18,9 +18,10 @@ use topcoat::{
 
 use crate::{
     auth::signed_in,
+    dashboard::{Card, DashboardPart, Group, Summary},
     http::ResultExt,
     state::state,
-    ui::{Column, StatusTab, Tone, data_table, page_header, pill_tabs},
+    ui::{Column, StatusTab, Tone, data_table, number, page_header, pill_tabs},
 };
 
 crate::auth::permission_layer!(VIEW);
@@ -36,6 +37,29 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
         exact: false,
     }],
 };
+
+/// On the dashboard ([`crate::dashboard`]).
+pub const DASHBOARD: DashboardPart = DashboardPart {
+    module: MODULE,
+    group: Group::People,
+    load: |cx| Box::pin(summary(cx)),
+};
+
+async fn summary(cx: &Cx) -> AppResult<Summary> {
+    let counts = state(cx).feedback.counts(&signed_in(cx).actor()).await?;
+    let count = |wanted| {
+        counts
+            .iter()
+            .find(|(status, _)| *status == wanted)
+            .map_or(0, |(_, count)| *count)
+    };
+    let (new, started) = (
+        count(FeedbackStatus::New),
+        count(FeedbackStatus::InProgress),
+    );
+    let hint = format!("{} new, {} in progress", number(new), number(started));
+    Ok(Card::new("Open feedback", number(new + started), hint).into())
+}
 
 /// On phones the status, sender and date move under the message.
 pub(crate) const HEADERS: [Column; 4] = [

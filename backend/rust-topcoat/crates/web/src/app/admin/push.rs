@@ -16,7 +16,7 @@ pub mod rows;
 pub mod templates;
 
 use app_core::{
-    error::{AppError, FieldErrors},
+    error::{AppError, AppResult, FieldErrors},
     locale::Localized,
     pagination::PageRequest,
 };
@@ -38,11 +38,12 @@ use topcoat::{
 
 use crate::{
     auth::can,
+    dashboard::{Card, DashboardPart, Group, Summary},
     http::{ResultExt, datetime_local_value, fragment, parse_datetime_local},
     state::state,
     ui::{
         Column, FormNotice, StatusTab, Tone, alert, checkbox_field, data_table, first_error,
-        form_status, localized_field, page_header, pill_tabs, select_field, submit_button,
+        form_status, localized_field, number, page_header, pill_tabs, select_field, submit_button,
         text_field,
     },
 };
@@ -60,6 +61,33 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
         exact: false,
     }],
 };
+
+/// On the dashboard ([`crate::dashboard`]).
+pub const DASHBOARD: DashboardPart = DashboardPart {
+    module: MODULE,
+    group: Group::Usage,
+    load: |cx| Box::pin(summary(cx)),
+};
+
+/// The last one sent.
+async fn summary(cx: &Cx) -> AppResult<Summary> {
+    let sent = PushFilter {
+        status: Some(PushStatus::Sent),
+    };
+    let page = state(cx).push.list(&sent, &PageRequest::first(1)).await?;
+    let counts = page.items.first().map(|push| push.stats.total);
+    Ok(counts
+        .and_then(|counts| {
+            let rate = format!("{}%", counts.open_rate()?);
+            let hint = format!(
+                "{} of {} devices",
+                number(counts.opened),
+                number(counts.sent)
+            );
+            Some(Card::new("Last push opened", rate, hint).into())
+        })
+        .unwrap_or_default())
+}
 
 /// On phones the status, audience and results move under the title.
 pub(crate) const HEADERS: [Column; 4] = [

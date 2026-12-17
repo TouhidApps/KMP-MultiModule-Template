@@ -5,7 +5,7 @@
 pub mod error_id;
 pub mod rows;
 
-use app_core::pagination::PageRequest;
+use app_core::{error::AppResult, pagination::PageRequest};
 use app_domain::{
     app_errors::{ErrorFilter, ErrorStatus, permissions::VIEW, settings::REPORTING},
     app_status::Platform,
@@ -20,9 +20,10 @@ use topcoat::{
 
 use crate::{
     auth::signed_in,
+    dashboard::{Card, DashboardPart, Group, Summary},
     http::ResultExt,
     state::state,
-    ui::{Column, StatusTab, Tone, alert, data_table, page_header, pill_tabs, stat_card},
+    ui::{Column, StatusTab, Tone, alert, data_table, number, page_header, pill_tabs, stat_card},
 };
 
 crate::auth::permission_layer!(VIEW);
@@ -38,6 +39,25 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
         exact: false,
     }],
 };
+
+/// On the dashboard ([`crate::dashboard`]).
+pub const DASHBOARD: DashboardPart = DashboardPart {
+    module: MODULE,
+    group: Group::Health,
+    load: |cx| Box::pin(summary(cx)),
+};
+
+async fn summary(cx: &Cx) -> AppResult<Summary> {
+    let app = state(cx);
+    if !app.settings.snapshot().await?.bool(&REPORTING) {
+        return Ok(Summary::default());
+    }
+    let totals = app.app_errors.totals(&signed_in(cx).actor()).await?;
+    let hint = format!("last 24 hours, {} new", number(totals.new_groups));
+    Ok(Card::new("App errors", number(totals.errors), hint)
+        .needs_look(totals.new_groups > 0)
+        .into())
+}
 
 /// On phones the counts and dates move under the error.
 pub(crate) const HEADERS: [Column; 5] = [

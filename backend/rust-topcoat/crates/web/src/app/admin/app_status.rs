@@ -4,7 +4,7 @@
 //! Each form posts with htmx and swaps only itself, showing field errors
 //! inline or a "Saved" notice.
 
-use app_core::error::{AppError, FieldErrors};
+use app_core::error::{AppError, AppResult, FieldErrors};
 use app_domain::app_status::{
     Maintenance, MaintenanceInput, Platform, ReleasePolicy, ReleasePolicyInput,
 };
@@ -18,6 +18,7 @@ use topcoat::{
 
 use crate::{
     auth::signed_in,
+    dashboard::{Card, DashboardPart, Group, Summary},
     http::{ResultExt, fragment, to_http},
     state::state,
     ui::{
@@ -39,6 +40,25 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
         exact: false,
     }],
 };
+
+/// On the dashboard ([`crate::dashboard`]).
+pub const DASHBOARD: DashboardPart = DashboardPart {
+    module: MODULE,
+    group: Group::Health,
+    load: |cx| Box::pin(summary(cx)),
+};
+
+async fn summary(cx: &Cx) -> AppResult<Summary> {
+    let is_on = state(cx).app_status.maintenance().await?.enabled;
+    let (value, hint) = if is_on {
+        ("On", "the app shows it to every user")
+    } else {
+        ("Off", "the app works as usual")
+    };
+    Ok(Card::new("Maintenance", value, hint)
+        .needs_look(is_on)
+        .into())
+}
 
 #[page]
 pub async fn index(cx: &Cx) -> Result<impl View> {

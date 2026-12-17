@@ -5,7 +5,7 @@
 
 pub mod rows;
 
-use app_core::pagination::PageRequest;
+use app_core::{error::AppResult, pagination::PageRequest};
 use app_domain::outgoing_calls::{CallFilter, CallStats, Provider, permissions::VIEW};
 use serde::Serialize;
 use topcoat::{
@@ -17,9 +17,12 @@ use topcoat::{
 
 use crate::{
     auth::signed_in,
+    dashboard::{Card, DashboardPart, Group, Summary},
     http::ResultExt,
     state::state,
-    ui::{Column, PHONE_ONLY, SECONDARY_CELL, StatusTab, data_table, page_header, pill_tabs},
+    ui::{
+        Column, PHONE_ONLY, SECONDARY_CELL, StatusTab, data_table, number, page_header, pill_tabs,
+    },
 };
 
 crate::auth::permission_layer!(VIEW);
@@ -35,6 +38,27 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
         exact: false,
     }],
 };
+
+/// On the dashboard ([`crate::dashboard`]).
+pub const DASHBOARD: DashboardPart = DashboardPart {
+    module: MODULE,
+    group: Group::Health,
+    load: |cx| Box::pin(summary(cx)),
+};
+
+async fn summary(cx: &Cx) -> AppResult<Summary> {
+    let stats = state(cx)
+        .outgoing_calls
+        .stats(&signed_in(cx).actor())
+        .await?;
+    let failed: u64 = stats.iter().map(|row| row.tally.failures).sum();
+    let calls: u64 = stats.iter().map(|row| row.tally.calls).sum();
+    let hint = format!("last 24 hours, of {}", number(calls));
+    // Single failures are normal: networks fail, and push tokens expire.
+    Ok(Card::new("Failed outgoing calls", number(failed), hint)
+        .needs_look(failed * 10 >= calls.max(1))
+        .into())
+}
 
 /// On phones the result, time and date move under the call.
 pub(crate) const HEADERS: [Column; 4] = [

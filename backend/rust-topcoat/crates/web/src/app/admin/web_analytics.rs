@@ -1,6 +1,7 @@
 //! `GET /admin/web-analytics?days=`: visits of the public website, its
 //! pages, where visitors come from and clicks on the store buttons.
 
+use app_core::error::AppResult;
 use app_domain::{
     app_status::Platform,
     shared::Period,
@@ -19,6 +20,7 @@ use topcoat::{
 
 use crate::{
     auth::signed_in,
+    dashboard::{Card, Chart, DashboardPart, Group, Summary},
     http::ResultExt,
     state::state,
     ui::{
@@ -39,6 +41,38 @@ pub const MODULE: crate::modules::WebModule = crate::modules::WebModule {
         exact: false,
     }],
 };
+
+/// On the dashboard ([`crate::dashboard`]).
+pub const DASHBOARD: DashboardPart = DashboardPart {
+    module: MODULE,
+    group: Group::Usage,
+    load: |cx| Box::pin(summary(cx)),
+};
+
+async fn summary(cx: &Cx) -> AppResult<Summary> {
+    let app = state(cx);
+    if !app.settings.snapshot().await?.bool(&COLLECTING) {
+        return Ok(Summary::default());
+    }
+    let period = Period::default();
+    let report = app
+        .web_analytics
+        .report(&signed_in(cx).actor(), period)
+        .await?;
+    let days = format!("last {} days", period.days());
+    let today = format!("{days}, {} today", number(report.visits_today));
+    Ok(Summary {
+        cards: vec![
+            Card::new("Website visits", number(report.visits), today),
+            Card::new("Store button clicks", number(report.clicks), days),
+        ],
+        chart: Some(Chart {
+            title: "Visits per day",
+            days: report.days,
+            distinct: false,
+        }),
+    })
+}
 
 #[query_params(error = bad_request)]
 #[derive(Serialize, Clone, Default)]
