@@ -1,7 +1,7 @@
 # Landing page
 
-Status: **6.1 to 6.5 done** (content from admin, page cache, screenshots and
-how-it-works, languages, metadata, crawl files, cookie consent). Next: 6.6 (quality gates). Backend: `backend/rust-topcoat`.
+Status: **Phase 6 done** (content from admin, page cache, screenshots and
+how-it-works, languages, metadata, crawl files, cookie consent, quality gates). Backend: `backend/rust-topcoat`.
 
 ## What it does
 
@@ -196,6 +196,24 @@ from older content.
 | Language menu, translated menu and footer | `crates/web/src/ui/site_layout.rs`; words in `ui/site_texts.rs` |
 | Any admin change clears it | `crates/web/src/app/admin.rs` (`require_admin`) |
 
+## Quality gates
+
+`crates/web/tests/site_quality_test.rs` opens every public page (each
+language, the app view, with the cookie banner, after Accept and after
+Reject) on a site with pictures, FAQs and a page, and fails the build when a
+page:
+
+| Gate | Rule |
+|---|---|
+| Search tags | one `<title>`, `<html lang>`, a description of at most 160 characters, one canonical, `og:title`, `og:description`, `og:url`, `og:image`, viewport |
+| Headings | exactly one `h1` |
+| Pictures | every `img` has `alt`; an empty one only for the logo, which sits next to the app's name |
+| Scripts | a script with `src` is `async` or `defer`; inline ones are JSON-LD or Google Analytics' start after Accept; no script at all otherwise |
+| Size | `app.css` at most 80 KB, htmx (admin only) at most 60 KB, uncompressed; one stylesheet |
+
+A new public page goes in its `public_pages` list. If the stylesheet grows
+past its budget, look for unused classes before raising it.
+
 ## Tests
 
 - `crates/domain/src/landing/` (unit): links, field errors, order, built-in
@@ -210,6 +228,7 @@ from older content.
 - `crates/web/tests/languages_test.rs`: `/bn` and `/en`, `hreflang` and
   `x-default`, a cached copy per language, the startup render, the
   language menu, translated menu and footer, the sitemap.
+- `crates/web/tests/site_quality_test.rs`: the quality gates above.
 - `crates/web/tests/consent_test.rs`: no banner by default, the ID check,
   nothing loaded before an answer, accept, reject, GPC, forged answers,
   `/cookies`, the app view.
