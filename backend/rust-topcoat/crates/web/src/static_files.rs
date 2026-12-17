@@ -18,12 +18,18 @@ const IMMUTABLE: HeaderValue = HeaderValue::from_static("public, max-age=3153600
 const STYLESHEET: &str = include_str!(concat!(env!("OUT_DIR"), "/tailwind.css"));
 const HTMX: &str = include_str!("../assets/js/vendor/htmx-2.0.10.min.js");
 const LOGO: &str = include_str!("../assets/images/logo.svg");
+const SHARE: &[u8] = include_bytes!("../assets/images/share.png");
 
 /// URL of the compiled Tailwind stylesheet, versioned by its content hash.
 pub const STYLESHEET_URL: &str = concat!("/static/app.css?v=", env!("APP_CSS_VERSION"));
 pub const HTMX_URL: &str = "/static/htmx-2.0.10.min.js";
 /// URL of the logo, versioned by its content hash.
 pub const LOGO_URL: &str = concat!("/static/logo.svg?v=", env!("LOGO_VERSION"));
+/// The picture of link previews when admins set none: 1200 × 630, as social
+/// networks show them (they don't show SVG).
+pub const SHARE_URL: &str = concat!("/static/share.png?v=", env!("SHARE_VERSION"));
+pub const SHARE_WIDTH: &str = "1200";
+pub const SHARE_HEIGHT: &str = "630";
 
 type StaticFile = (
     [(topcoat::router::HeaderName, HeaderValue); 2],
@@ -53,4 +59,20 @@ pub async fn htmx_script(cx: &Cx) -> Result<StaticFile> {
 #[route(GET "/static/logo.svg")]
 pub async fn logo(cx: &Cx) -> Result<StaticFile> {
     Ok(immutable("image/svg+xml", LOGO))
+}
+
+#[route(GET "/static/share.png")]
+pub async fn share_image(
+    cx: &Cx,
+) -> Result<(
+    [(topcoat::router::HeaderName, HeaderValue); 2],
+    &'static [u8],
+)> {
+    Ok((
+        [
+            (CONTENT_TYPE, HeaderValue::from_static("image/png")),
+            (CACHE_CONTROL, IMMUTABLE),
+        ],
+        SHARE,
+    ))
 }

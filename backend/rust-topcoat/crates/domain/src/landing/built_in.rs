@@ -96,6 +96,16 @@ impl LandingContent {
                 "Free on Android and iOS. Desktop and web versions use the same account.",
                 "অ্যান্ড্রয়েড ও আইওএসে বিনামূল্যে। ডেস্কটপ ও ওয়েবেও একই অ্যাকাউন্ট চলে।",
             ),
+            seo_title: both(
+                "Android, iOS, desktop and web",
+                "অ্যান্ড্রয়েড, আইওএস, ডেস্কটপ ও ওয়েব",
+            ),
+            seo_description: both(
+                &format!(
+                    "{app_name} for Android, iOS, desktop and the web. Fast, private and always up to date."
+                ),
+                &format!("{app_name} অ্যান্ড্রয়েড, আইওএস, ডেস্কটপ ও ওয়েবে। দ্রুত, নিরাপদ ও সবসময় হালনাগাদ।"),
+            ),
             ..Self::default()
         };
         content.in_languages(locales)

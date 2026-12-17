@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **6.1b done (next: 6.3)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.10, 6.1, 6.1b done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
+Status: **6.3 done (next: 6.4)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.10, 6.1, 6.1b, 6.3 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -144,7 +144,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 | 6.1b | Page cache | `/` served from memory as ready HTML, with no database query per visitor; a save is live at once. See `docs/features/landing-page.md#cache` | ☑ |
 | 6.1c | More sections | Screenshots and how-it-works, editable like the rest; built after 6.3 and 6.4 | ☐ |
 | 6.2 | Languages | `/{locale}/...` URLs, `hreflang`, language switcher | ☐ |
-| 6.3 | Metadata | Title/description per page, canonical, Open Graph and Twitter cards, OG image, **JSON-LD** (`Organization`, `MobileApplication`, `FAQPage`) | ☐ |
+| 6.3 | Metadata | Title/description per page, canonical, Open Graph and Twitter cards, OG image, **JSON-LD** (`Organization`, `MobileApplication`, `FAQPage`). See `docs/features/landing-page.md#search-engines-and-link-previews` | ☑ |
 | 6.4 | Crawl files | `sitemap.xml` from published pages and locales, `robots.txt`, `site.webmanifest`, optional `app-ads.txt` | ☐ |
 | 6.5 | Consent | Cookie banner (reject by default for non-essential), stored choice | ☐ |
 | 6.6 | Quality gates | Tests for meta tags, one `h1`, alt text, no render-blocking JS; size budget for CSS and JS | ☐ |

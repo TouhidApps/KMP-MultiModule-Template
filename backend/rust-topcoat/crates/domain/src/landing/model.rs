@@ -53,6 +53,14 @@ pub struct LandingContent {
     pub features: Vec<Feature>,
     pub closing_title: Localized,
     pub closing_text: Localized,
+    /// In search results and the browser tab, after the app's name.
+    pub seo_title: Localized,
+    /// In search results and link previews.
+    pub seo_description: Localized,
+    /// The picture of link previews. Empty: the template's own
+    /// (`assets/images/share.png`).
+    pub share_image_url: String,
+    pub share_image_alt: Localized,
 }
 
 /// The content and which save it is from.
@@ -80,7 +88,7 @@ pub fn is_button_link(value: &str) -> bool {
 
 impl LandingContent {
     /// Every field that has a built-in text when it is empty.
-    fn texts_mut(&mut self) -> [&mut Localized; 7] {
+    fn texts_mut(&mut self) -> [&mut Localized; 9] {
         [
             &mut self.hero_label,
             &mut self.hero_title,
@@ -89,6 +97,8 @@ impl LandingContent {
             &mut self.features_title,
             &mut self.closing_title,
             &mut self.closing_text,
+            &mut self.seo_title,
+            &mut self.seo_description,
         ]
     }
 
@@ -151,6 +161,7 @@ impl LandingContent {
             locales,
         };
         let has_image = !self.hero_image_url.trim().is_empty();
+        let has_share_image = !self.share_image_url.trim().is_empty();
         let checked = Self {
             announcement: form.text("announcement", self.announcement, 120),
             announcement_link: form.link("announcement_link", &self.announcement_link),
@@ -181,6 +192,20 @@ impl LandingContent {
                 .collect(),
             closing_title: form.text("closing_title", self.closing_title, 80),
             closing_text: form.text("closing_text", self.closing_text, 300),
+            seo_title: form.text("seo_title", self.seo_title, 60),
+            seo_description: form.text("seo_description", self.seo_description, 160),
+            share_image_url: check_image_url(
+                &mut form.errors,
+                "share_image_url",
+                &self.share_image_url,
+                MAX_IMAGE_URL_CHARS,
+            )
+            .unwrap_or_default(),
+            share_image_alt: if has_share_image {
+                form.required_text("share_image_alt", self.share_image_alt, 150)
+            } else {
+                form.text("share_image_alt", self.share_image_alt, 150)
+            },
         };
         if checked.features.len() > MAX_FEATURES {
             form.problem("features", format!("Use at most {MAX_FEATURES} features."));

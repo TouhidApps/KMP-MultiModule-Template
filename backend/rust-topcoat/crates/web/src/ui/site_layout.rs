@@ -46,6 +46,12 @@ pub async fn site_page(
     /// read from the settings when not given.
     #[default]
     contact_form: Option<bool>,
+    /// See [`document`].
+    #[default]
+    share_image: Option<(&str, &str)>,
+    /// The landing page: the app's name comes first in the title.
+    #[default]
+    home_page: bool,
     #[default] child: Child<'_>,
 ) -> Result<impl View> {
     let app_name = state(cx).site.app_name.as_str();
@@ -69,7 +75,7 @@ pub async fn site_page(
     }
 
     Ok(view! {
-        document(title: title, seo: Some(seo), lang: lang, preview: preview,
+        document(title: title, seo: Some(seo), lang: lang, preview: preview, share_image: share_image, home: home_page,
             <div class="flex min-h-full flex-col bg-white">
                 if let Some((text, link)) = announcement {
                     announcement_bar(text: text, link: link)

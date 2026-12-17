@@ -28,8 +28,11 @@ async fn admin_pages_have_a_progress_bar_and_public_pages_stay_script_free() {
 
     assert!(admin.contains(r#"class="page-progress""#));
     assert!(!landing.contains("page-progress"));
-    assert!(
-        !landing.contains("<script"),
-        "the landing page has no JavaScript"
+    assert_eq!(
+        landing.matches("<script").count(),
+        landing
+            .matches(r#"<script type="application/ld+json">"#)
+            .count(),
+        "the landing page has no JavaScript, only data for search engines"
     );
 }

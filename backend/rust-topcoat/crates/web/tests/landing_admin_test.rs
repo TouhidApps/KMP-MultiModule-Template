@@ -126,10 +126,10 @@ async fn text_is_escaped_on_the_site_and_in_the_preview() {
     let site = app.get("/", None).await;
 
     assert!(site.body.contains("&lt;script&gt;alert(1)"));
-    assert!(!site.body.contains("<script"));
+    assert!(!site.body.contains("<script>alert"));
     assert!(!preview.body.contains("<script"));
     assert!(
-        !preview.body.contains("&lt;script"),
+        preview.body.contains("&amp;lt;script&amp;gt;alert(1)"),
         "escaped twice: once for the page, once for the attribute"
     );
 }
@@ -274,4 +274,71 @@ async fn the_form_needs_permission() {
 
     assert_eq!(page.status, StatusCode::FORBIDDEN);
     assert_eq!(preview.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn the_search_title_description_and_share_picture_are_written_in_the_admin() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+
+    let refused = app
+        .post_form(
+            "/admin/landing/save",
+            &form(&[
+                ("revision", "0"),
+                ("share_image_url", "http://example.com/a.png"),
+            ]),
+            Some(&cookie),
+            true,
+        )
+        .await;
+    app.post_form(
+        "/admin/landing/save",
+        &form(&[
+            ("revision", "0"),
+            ("seo_title[en]", "Budget app for families"),
+            (
+                "seo_description[en]",
+                "Plan the month </script><b>together</b>.",
+            ),
+            ("share_image_url", "https://cdn.example.com/share.png"),
+            ("share_image_alt[en]", "Three phones showing a budget"),
+        ]),
+        Some(&cookie),
+        true,
+    )
+    .await;
+    let page = app.get("/", None).await;
+
+    assert!(
+        refused
+            .body
+            .contains("Use an https:// address or an image from the media library.")
+    );
+    assert!(
+        page.body
+            .contains("<title>KMP.BD · Budget app for families</title>")
+    );
+    assert!(
+        page.body.contains(
+            r#"<meta name="description" content="Plan the month </script><b>together</b>.">"#
+        ),
+        "inside a quoted attribute, < is only text"
+    );
+    assert!(
+        page.body
+            .contains(r#"<meta property="og:image" content="https://cdn.example.com/share.png">"#)
+    );
+    assert!(
+        page.body
+            .contains(r#"<meta property="og:image:alt" content="Three phones showing a budget">"#)
+    );
+    assert!(
+        !page.body.contains(r#"<meta property="og:image:width""#),
+        "the size of an admin's picture is unknown"
+    );
+    assert!(
+        page.body.contains("Plan the month \\u003c/script\\u003e"),
+        "the text can't end the JSON-LD block"
+    );
 }

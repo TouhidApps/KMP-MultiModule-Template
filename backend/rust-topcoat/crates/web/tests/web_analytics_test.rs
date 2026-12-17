@@ -41,7 +41,13 @@ async fn pages_opened_in_a_browser_are_counted_without_cookies() {
 
     assert_eq!(home.status, StatusCode::OK);
     assert_eq!(home.header("set-cookie"), None);
-    assert!(!home.body.contains("<script"));
+    assert_eq!(
+        home.body.matches("<script").count(),
+        home.body
+            .matches(r#"<script type="application/ld+json">"#)
+            .count(),
+        "no tracking script: only data for search engines"
+    );
     assert_eq!(
         counted(&app).await,
         [

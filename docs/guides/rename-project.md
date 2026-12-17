@@ -12,6 +12,7 @@ The template ships under the **kmp.bd** brand:
 | App name | `KMP.BD` | `APP_NAME` in `config/*/env.properties`, `appName` in `StringsEn.kt` / `StringsBn.kt`, `app/iosApp/src/Info.plist`, `app/webApp/resources/index.html` |
 | Admin panel and landing page name | `KMP.BD` | `APP_NAME` in `backend/<stack>/.env*.example` and `docker-compose.yml`; default in `crates/core/src/config.rs` |
 | Admin logo | "K." mark | `backend/rust-topcoat/crates/web/assets/images/logo.svg` |
+| Link preview picture | "K." mark, 1200 × 630 | `backend/rust-topcoat/crates/web/assets/images/share.png` (or set one on `/admin/landing`) |
 | Demo API | `https://touhidapps.com/` | `BASE_URL` / `WEB_URL` in `config/*/env.properties` (serves the flower list demo; point it at your backend) |
 
 ## Steps
@@ -52,7 +53,7 @@ is the new base package and `com.example.app` the new app id.
    `./kotlin test --build-dir=<empty folder>`).
 7. **Admin panel.** In `backend/<stack>/`, set `APP_NAME` and `MAIL_FROM` in the
    `.env*.example` files and `docker-compose.yml`, change `DEFAULT_APP_NAME` in
-   `crates/core/src/config.rs`, replace `crates/web/assets/images/logo.svg`, and
+   `crates/core/src/config.rs`, replace `crates/web/assets/images/logo.svg` and `share.png` (1200 × 630), and
    update the name the tests expect (`grep -rn "KMP.BD" crates`).
    Run `cargo test --workspace`.
 8. **Icons and store listing.** Make your own logo and app icons with the

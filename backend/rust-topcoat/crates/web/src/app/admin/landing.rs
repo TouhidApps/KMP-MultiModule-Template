@@ -93,6 +93,10 @@ impl Values {
                 .collect(),
             closing_title: text("closing_title"),
             closing_text: text("closing_text"),
+            seo_title: text("seo_title"),
+            seo_description: text("seo_description"),
+            share_image_url: value("share_image_url"),
+            share_image_alt: text("share_image_alt"),
         };
         Self {
             content,
@@ -258,6 +262,7 @@ async fn landing_form(
                 top_fields(content: &values.content, errors: errors)
                 features_fields(content: &values.content, errors: errors, moved: moved)
                 closing_fields(content: &values.content, errors: errors)
+                search_fields(content: &values.content, errors: errors)
                 <div class=(CARD)>
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <button
@@ -392,6 +397,33 @@ async fn closing_fields(
             </div>
             localized_field(label: "Title", name: "closing_title", locales: locales, value: &content.closing_title, errors: errors, hint: Some("80 characters."))
             localized_field(label: "Text", name: "closing_text", locales: locales, value: &content.closing_text, errors: errors, multiline: true, rows: Some(2), hint: Some("300 characters."))
+        </section>
+    })
+}
+
+/// The title and description in search results, and the picture of link
+/// previews.
+#[component]
+async fn search_fields(
+    cx: &Cx,
+    content: &LandingContent,
+    errors: &FieldErrors,
+) -> Result<impl View> {
+    let site = &state(cx).site;
+    let title_hint = format!(
+        "Search results and the browser tab show \"{} · …\". 60 characters.",
+        site.app_name
+    );
+    Ok(view! {
+        <section class=(CARD)>
+            <div>
+                <h2 class="font-semibold">"Search and sharing"</h2>
+                <p class="text-xs text-slate-500">"What search engines show, and the preview when someone shares the page."</p>
+            </div>
+            localized_field(label: "Title", name: "seo_title", locales: &site.locales, value: &content.seo_title, errors: errors, hint: Some(title_hint.as_str()))
+            localized_field(label: "Description", name: "seo_description", locales: &site.locales, value: &content.seo_description, errors: errors, multiline: true, rows: Some(2), hint: Some("One or two sentences. 160 characters."))
+            text_field(label: "Share picture", name: "share_image_url", value: content.share_image_url.as_str(), error: first_error(errors, "share_image_url"), hint: Some("1200 × 630, PNG or JPEG. Empty: the logo on a light background."), image_picker: true)
+            localized_field(label: "What the share picture shows", name: "share_image_alt", locales: &site.locales, value: &content.share_image_alt, errors: errors, hint: Some("Needed with a picture."))
         </section>
     })
 }

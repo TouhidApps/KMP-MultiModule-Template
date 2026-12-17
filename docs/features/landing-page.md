@@ -1,7 +1,7 @@
 # Landing page
 
-Status: **6.1 and 6.1b done** (content from admin, page cache). Next: 6.3 and
-6.4 (search engines). Backend: `backend/rust-topcoat`.
+Status: **6.1, 6.1b and 6.3 done** (content from admin, page cache, metadata).
+Next: 6.4 (crawl files). Backend: `backend/rust-topcoat`.
 
 ## What it does
 
@@ -16,6 +16,7 @@ Admins write the public page at `/` themselves, with no deploy.
   | Main button | text, address (empty: the store buttons further down) |
   | Features | heading, up to 6 cards: emoji, title, text. **Up / Down** change the order |
   | Store buttons | title, text |
+  | Search and sharing | title, description, share picture, what it shows |
 
   - The form opens with what the website shows now. Emptying a field brings
     its built-in text back; emptying every feature brings the built-in six back.
@@ -31,6 +32,26 @@ Admins write the public page at `/` themselves, with no deploy.
 languages are stored and previewed; their addresses (`/bn`) come with step 6.2.
 The fixed words around the content (menu, "See what it does", "Coming soon") are
 English until then.
+
+## Search engines and link previews
+
+Every public page (landing, privacy, terms, FAQ, contact, pages) has:
+
+- a title (`Privacy policy · KMP.BD`; on `/` the app's name comes first:
+  `KMP.BD · Android, iOS, desktop and web`), a description and a canonical URL;
+- Open Graph tags and a large X (Twitter) card. The picture is the landing
+  page's share picture when admins set one there (on `/` only), else
+  `/static/share.png`: the logo on a light background, 1200 × 630, sent with
+  its size. Social networks don't show SVG, so the logo itself isn't used.
+
+`/` also has schema.org data (JSON-LD): an `Organization` (name, address,
+logo) and a `MobileApplication` (name, description, picture, and the
+platforms and store addresses set on App status). Ratings and prices are left
+out, as they must be real. The questions are marked up once, as `FAQPage`
+on `/faq`. Text in the data is escaped, so it can't end the `<script>`.
+
+Check a deployed page with Google's Rich Results Test and each network's link
+preview tool; they can't reach `localhost`.
 
 ## Cache
 
@@ -59,7 +80,7 @@ nothing from the database (`crates/web/src/landing_cache.rs`).
 - A field saved unchanged is stored empty, so it follows the built-in text
   when a later version of the app changes it.
 - A text written in any language needs the default language too.
-- **Picture:** the media library or `https://`. `http://` is refused. An image
+- **Pictures** (top of the page, share picture): the media library or `https://`. `http://` is refused. An image
   used here can't be deleted from the library.
 - **Links:** `https://…`, a path on this site (`/contact`) or a part of the page
   (`#features`). `javascript:`, `http://`, `mailto:` and `//other-site` are
@@ -85,6 +106,8 @@ from older content.
 | The page's layout | `crates/web/src/ui/landing_view.rs` (used by `/` and the preview) |
 | Announcement bar | `crates/web/src/ui/site_layout.rs` |
 | Admin form, preview, reorder | `crates/web/src/app/admin/landing.rs` |
+| Title, Open Graph, X card, share picture | `crates/web/src/ui/layout.rs` (`document`); `assets/images/share.png` |
+| JSON-LD | `crates/web/src/ui/landing_view.rs` (`structured_data`), `json_ld_script` in `ui/layout.rs` |
 | Cache, 15-second check, startup render | `crates/web/src/landing_cache.rs`; started in `main.rs` |
 | `GET /` with `ETag` and `304` | `crates/web/src/app/_site.rs` (`home`) |
 | Any admin change clears it | `crates/web/src/app/admin.rs` (`require_admin`) |
@@ -98,5 +121,6 @@ from older content.
 - `crates/web/tests/landing_cache_test.rs`: no database read per visit, `304`
   and a new `ETag` after a save, FAQs and store links, another server's save
   after a check, the database down, the startup render.
-- `crates/web/tests/landing_test.rs`: the public page.
+- `crates/web/tests/landing_test.rs`: the public page, its title, share
+  picture and JSON-LD.
 - `crates/infrastructure/tests/postgres_test.rs`: one row, revisions, image use.

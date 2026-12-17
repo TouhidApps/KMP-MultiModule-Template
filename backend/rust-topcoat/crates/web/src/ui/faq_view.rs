@@ -10,7 +10,7 @@ use topcoat::{
     view::{Unescaped, View, component, view},
 };
 
-use super::{Seo, language_tabs, markdown_html, prose, site_page};
+use super::{Seo, json_ld_script, language_tabs, markdown_html, prose, site_page};
 use crate::{app::_site, http::ResultExt, state::state};
 
 /// One FAQ in the language it is shown in.
@@ -102,12 +102,7 @@ fn json_ld(items: &[ShownFaq]) -> String {
             "acceptedAnswer": { "@type": "Answer", "text": markdown_html(&item.answer) },
         })).collect::<Vec<_>>(),
     });
-    let safe = data
-        .to_string()
-        .replace('<', "\\u003c")
-        .replace('>', "\\u003e")
-        .replace('&', "\\u0026");
-    format!("<script type=\"application/ld+json\">{safe}</script>")
+    json_ld_script(&data)
 }
 
 /// `/faq` and `/bn/faq`: every active FAQ in `locale`.

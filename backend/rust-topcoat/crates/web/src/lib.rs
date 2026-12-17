@@ -52,6 +52,7 @@ pub fn router_behind(state: AppState, trusted_proxies: &[String]) -> Router {
         .route(static_files::stylesheet)
         .route(static_files::htmx_script)
         .route(static_files::logo)
+        .route(static_files::share_image)
         .route(app::_site::robots)
         .route(app::_site::sitemap)
         .build()

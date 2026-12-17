@@ -6,7 +6,7 @@ use topcoat::{
 
 use crate::{
     state::state,
-    static_files::{HTMX_URL, LOGO_URL, STYLESHEET_URL},
+    static_files::{HTMX_URL, LOGO_URL, SHARE_HEIGHT, SHARE_URL, SHARE_WIDTH, STYLESHEET_URL},
 };
 
 /// Search-engine details for a public page. Pages without it are `noindex`.
@@ -36,15 +36,36 @@ pub async fn document(
     /// The page's language; English when not given.
     #[default]
     lang: Option<&str>,
+    /// The picture of link previews and its alt text; the template's own
+    /// when not given.
+    #[default]
+    share_image: Option<(&str, &str)>,
+    /// The landing page: the app's name comes first in the title.
+    #[default]
+    home: bool,
     /// A public page shown inside the admin: its links open nothing.
     #[default]
     preview: bool,
     #[default] child: Child<'_>,
 ) -> Result<impl View> {
     let site = &state(cx).site;
-    let full_title = format!("{title} · {}", site.app_name);
+    let full_title = if home {
+        format!("{} · {title}", site.app_name)
+    } else {
+        format!("{title} · {}", site.app_name)
+    };
     let canonical = seo.map(|seo| format!("{}{}", site.base_url, seo.path));
-    let image = format!("{}{LOGO_URL}", site.base_url);
+    let absolute = |url: &str| {
+        if url.starts_with('/') {
+            format!("{}{url}", site.base_url)
+        } else {
+            url.to_owned()
+        }
+    };
+    let (image, image_alt, own_image) = match share_image {
+        Some((url, alt)) => (absolute(url), alt.to_owned(), false),
+        None => (absolute(SHARE_URL), site.app_name.clone(), true),
+    };
 
     Ok(view! {
         <!DOCTYPE html>
@@ -71,7 +92,14 @@ pub async fn document(
                     <meta property="og:description" content=(seo.description)>
                     <meta property="og:url" content=(canonical.as_str())>
                     <meta property="og:image" content=(image.as_str())>
-                    <meta name="twitter:card" content="summary">
+                    if own_image {
+                        <meta property="og:image:width" content=(SHARE_WIDTH)>
+                        <meta property="og:image:height" content=(SHARE_HEIGHT)>
+                    }
+                    if !image_alt.is_empty() {
+                        <meta property="og:image:alt" content=(image_alt.as_str())>
+                    }
+                    <meta name="twitter:card" content="summary_large_image">
                     for (language, path) in seo.alternates {
                         <link rel="alternate" hreflang=(language.as_str()) href=(format!("{}{path}", site.base_url))>
                     }
@@ -94,4 +122,16 @@ pub async fn document(
             </body>
         </html>
     })
+}
+
+/// Structured data for search engines (schema.org JSON-LD) as a `<script>`.
+/// `<`, `>` and `&` are escaped, so no text in it can end the `<script>`.
+#[must_use]
+pub fn json_ld_script(data: &serde_json::Value) -> String {
+    let safe = data
+        .to_string()
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('&', "\\u0026");
+    format!("<script type=\"application/ld+json\">{safe}</script>")
 }

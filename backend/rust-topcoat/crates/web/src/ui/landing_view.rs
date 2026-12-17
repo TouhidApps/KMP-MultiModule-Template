@@ -10,14 +10,15 @@ use app_domain::{
     landing::{Feature, LandingContent, is_button_link},
     shared::is_image_url,
 };
+use serde_json::json;
 use topcoat::{
     Result,
     context::Cx,
     router::href,
-    view::{View, component, view},
+    view::{Unescaped, View, component, view},
 };
 
-use super::{CTA, SECONDARY_BUTTON, Seo, faq_list, shown_faqs, site_page};
+use super::{CTA, SECONDARY_BUTTON, Seo, faq_list, json_ld_script, shown_faqs, site_page};
 use crate::{
     app::_site::{
         faq,
@@ -25,6 +26,7 @@ use crate::{
     },
     landing_cache::LandingData,
     state::state,
+    static_files::{LOGO_URL, SHARE_URL},
 };
 
 /// Questions shown on the landing page; the rest are on `/faq`.
@@ -46,7 +48,6 @@ pub async fn landing_page(
     preview: bool,
 ) -> Result<impl View> {
     let site = &state(cx).site;
-    let app_name = site.app_name.as_str();
     let LandingData {
         content,
         policies,
@@ -54,9 +55,6 @@ pub async fn landing_page(
         contact_form,
     } = data;
     let text = |field: &Localized| field.get(&locale, &site.locales).to_owned();
-    let description = format!(
-        "{app_name} for Android, iOS, desktop and the web. Fast, private and always up to date."
-    );
     let announcement = text(&content.announcement);
     let announcement_link = Some(content.announcement_link.as_str())
         .filter(|link| is_button_link(link))
@@ -66,10 +64,24 @@ pub async fn landing_page(
     let features_title = text(&content.features_title);
     let closing_title = text(&content.closing_title);
     let closing_text = text(&content.closing_text);
+    let seo_title = text(&content.seo_title);
+    let description = text(&content.seo_description);
+    let share_alt = text(&content.share_image_alt);
+    let share_image = Some(content.share_image_url.as_str())
+        .filter(|url| is_image_url(url))
+        .map(str::to_owned);
+    let structured = Unescaped::new_unchecked(json_ld_script(&structured_data(
+        cx,
+        &description,
+        share_image.as_deref(),
+        &policies,
+    )));
 
     Ok(view! {
         site_page(
-            title: "Home",
+            title: seo_title.as_str(),
+            home_page: true,
+            share_image: share_image.as_deref().map(|url| (url, share_alt.as_str())),
             seo: Seo { description: &description, path: "/", alternates: &[] },
             lang: Some(locale.as_str()),
             announcement: (!announcement.is_empty()).then_some((announcement.as_str(), announcement_link.as_str())),
@@ -81,7 +93,72 @@ pub async fn landing_page(
                 download(title: closing_title.as_str(), text: closing_text.as_str(), policies: &policies)
                 faq_section(faqs: &faqs, locale: &locale)
             </div>
+            (structured)
         )
+    })
+}
+
+/// schema.org data: who makes the app, and where to get it. Questions are
+/// marked up once, on `/faq`. Ratings and prices are left out: they must be
+/// real.
+fn structured_data(
+    cx: &Cx,
+    description: &str,
+    share_image: Option<&str>,
+    policies: &[ReleasePolicy],
+) -> serde_json::Value {
+    let site = &state(cx).site;
+    let home = format!("{}/", site.base_url);
+    let absolute = |url: &str| {
+        if url.starts_with('/') {
+            format!("{}{url}", site.base_url)
+        } else {
+            url.to_owned()
+        }
+    };
+    let stores: Vec<&ReleasePolicy> = [Platform::Android, Platform::Ios]
+        .into_iter()
+        .filter_map(|platform| {
+            policies
+                .iter()
+                .find(|policy| policy.platform == platform && !policy.store_url.is_empty())
+        })
+        .collect();
+    let mut app = json!({
+        "@type": "MobileApplication",
+        "name": site.app_name,
+        "description": description,
+        "url": home,
+        "image": absolute(share_image.unwrap_or(SHARE_URL)),
+        "publisher": { "@id": format!("{home}#organization") },
+    });
+    if !stores.is_empty() {
+        app["operatingSystem"] = json!(
+            stores
+                .iter()
+                .map(|policy| policy.platform.label())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        app["installUrl"] = json!(
+            stores
+                .iter()
+                .map(|policy| policy.store_url.as_str())
+                .collect::<Vec<_>>()
+        );
+    }
+    json!({
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "Organization",
+                "@id": format!("{home}#organization"),
+                "name": site.app_name,
+                "url": home,
+                "logo": absolute(LOGO_URL),
+            },
+            app,
+        ],
     })
 }
 
