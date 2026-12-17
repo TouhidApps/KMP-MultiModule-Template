@@ -20,6 +20,7 @@ pub mod auth;
 pub mod dashboard;
 pub mod http;
 pub mod jobs;
+pub mod landing_cache;
 pub mod modules;
 mod sign_in_log;
 pub mod state;

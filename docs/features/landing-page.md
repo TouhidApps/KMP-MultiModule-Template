@@ -1,6 +1,6 @@
 # Landing page
 
-Status: **6.1 done** (content from admin). Next: 6.1b (page cache), then 6.3 and
+Status: **6.1 and 6.1b done** (content from admin, page cache). Next: 6.3 and
 6.4 (search engines). Backend: `backend/rust-topcoat`.
 
 ## What it does
@@ -31,6 +31,26 @@ Admins write the public page at `/` themselves, with no deploy.
 languages are stored and previewed; their addresses (`/bn`) come with step 6.2.
 The fixed words around the content (menu, "See what it does", "Coming soon") are
 English until then.
+
+## Cache
+
+`/` is kept in memory as ready HTML, one copy per language, so a visit reads
+nothing from the database (`crates/web/src/landing_cache.rs`).
+
+- **What it shows** is read in one go: the content, the store links (App
+  status), the shown FAQs and the contact form switch.
+- **Browsers** get `Cache-Control: no-cache` and an `ETag`. They ask on every
+  visit and get an empty `304` while the page is the same, so a save shows on
+  the next visit.
+- **A change on this server:** any admin change (a `POST` under `/admin` that
+  succeeds) makes the next visit read and render the page, once.
+- **Other servers** read what the page shows every 15 seconds, like settings,
+  and render it again when it changed.
+- **At startup** the server renders `/` before the first visitor. That request
+  is not counted as a visit.
+- **The database is down:** the page already shown stays. Without one yet, the
+  built-in texts show, without store links or FAQs, until a check can read
+  the database.
 
 ## Rules
 
@@ -65,6 +85,9 @@ from older content.
 | The page's layout | `crates/web/src/ui/landing_view.rs` (used by `/` and the preview) |
 | Announcement bar | `crates/web/src/ui/site_layout.rs` |
 | Admin form, preview, reorder | `crates/web/src/app/admin/landing.rs` |
+| Cache, 15-second check, startup render | `crates/web/src/landing_cache.rs`; started in `main.rs` |
+| `GET /` with `ETag` and `304` | `crates/web/src/app/_site.rs` (`home`) |
+| Any admin change clears it | `crates/web/src/app/admin.rs` (`require_admin`) |
 
 ## Tests
 
@@ -72,5 +95,8 @@ from older content.
   text, stale saves, permissions.
 - `crates/web/tests/landing_admin_test.rs`: save to website, refused links,
   escaping, preview, reorder, viewers.
+- `crates/web/tests/landing_cache_test.rs`: no database read per visit, `304`
+  and a new `ETag` after a save, FAQs and store links, another server's save
+  after a check, the database down, the startup render.
 - `crates/web/tests/landing_test.rs`: the public page.
 - `crates/infrastructure/tests/postgres_test.rs`: one row, revisions, image use.

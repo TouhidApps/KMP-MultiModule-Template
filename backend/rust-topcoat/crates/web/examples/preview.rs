@@ -131,7 +131,10 @@ async fn main() {
     tokio::spawn(app_web::jobs::save_api_calls(state.rate_limits.clone()));
 
     println!("Preview on http://127.0.0.1:3000 (owner@example.com / preview-password)");
-    topcoat::start(router(state)).await.expect("server");
+    let landing = state.landing_cache.clone();
+    let site = router(state);
+    tokio::spawn(app_web::landing_cache::keep_fresh(landing, site.clone()));
+    topcoat::start(site).await.expect("server");
 }
 
 /// 90 days of visits, with fewer on weekends and a campaign last week.

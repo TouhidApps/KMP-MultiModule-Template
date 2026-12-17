@@ -137,7 +137,7 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET/POST | `/auth/reset-password?token=` | Choose a new password (signs out every session) |
 | GET/POST | `/auth/register` | Request an account (404 when `REGISTRATION_ENABLED=false`) |
 | POST | `/auth/logout` | Sign out |
-| GET | `/` | Public landing page, written on `/admin/landing`: announcement, hero, features, store buttons, FAQ (indexable) ([docs](../../docs/features/landing-page.md)) |
+| GET | `/` | Public landing page, written on `/admin/landing`: announcement, hero, features, store buttons, FAQ (indexable). Served from memory with `ETag` / `304` ([docs](../../docs/features/landing-page.md)) |
 | GET | `/privacy`, `/terms`, `./v/{version}`, `/{language}/privacy` | Privacy policy and terms of service: the version in effect, older versions, translations; template text until the first publish ([docs](../../docs/features/legal.md)) |
 | GET | `/faq`, `/{language}/faq`, `?view=app` | Every shown FAQ, with schema.org `FAQPage` data; the landing page shows the first six ([docs](../../docs/features/faqs.md)) |
 | GET | `/{slug}`, `/{language}/{slug}`, `?view=app` | Published pages such as `/about` and `/bn/about`; `?view=app` hides the site frame ([docs](../../docs/features/pages.md)) |

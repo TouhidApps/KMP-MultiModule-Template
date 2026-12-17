@@ -1,10 +1,12 @@
 //! The landing page: what admins wrote ([`app_domain::landing`]) with the
 //! store buttons and the first FAQs. `GET /` and the admin's preview both
-//! show it, so the preview is the real page.
+//! show it, so the preview is the real page. It renders only the
+//! [`LandingData`] it is given, so `/` can be kept in memory.
 
 use app_core::locale::{Locale, Localized};
 use app_domain::{
-    app_status::Platform,
+    app_status::{Platform, ReleasePolicy},
+    faqs::Faq,
     landing::{Feature, LandingContent, is_button_link},
     shared::is_image_url,
 };
@@ -21,7 +23,7 @@ use crate::{
         faq,
         go::{self, store::store},
     },
-    http::ResultExt,
+    landing_cache::LandingData,
     state::state,
 };
 
@@ -31,13 +33,13 @@ const LANDING_FAQS: usize = 6;
 /// Where the main button leads when admins set no address.
 const DOWNLOAD: &str = "#download";
 
-/// `content` in `locale`, each text falling back to the default language.
+/// `data` in `locale`, each text falling back to the default language.
 /// Addresses were checked on save; a preview is not saved, so an address that
 /// would be refused is left out here.
 #[component]
 pub async fn landing_page(
     cx: &Cx,
-    content: LandingContent,
+    data: LandingData,
     locale: Locale,
     /// Inside the admin: links don't open.
     #[default]
@@ -45,6 +47,12 @@ pub async fn landing_page(
 ) -> Result<impl View> {
     let site = &state(cx).site;
     let app_name = site.app_name.as_str();
+    let LandingData {
+        content,
+        policies,
+        faqs,
+        contact_form,
+    } = data;
     let text = |field: &Localized| field.get(&locale, &site.locales).to_owned();
     let description = format!(
         "{app_name} for Android, iOS, desktop and the web. Fast, private and always up to date."
@@ -66,11 +74,12 @@ pub async fn landing_page(
             lang: Some(locale.as_str()),
             announcement: (!announcement.is_empty()).then_some((announcement.as_str(), announcement_link.as_str())),
             preview: preview,
+            contact_form: Some(contact_form),
             <div dir=(dir)>
                 hero(content: &content, locale: &locale)
                 features(title: features_title.as_str(), items: &content.features, locale: &locale)
-                download(title: closing_title.as_str(), text: closing_text.as_str())
-                faq_section(locale: &locale)
+                download(title: closing_title.as_str(), text: closing_text.as_str(), policies: &policies)
+                faq_section(faqs: &faqs, locale: &locale)
             </div>
         )
     })
@@ -175,8 +184,12 @@ async fn features(cx: &Cx, title: &str, items: &[Feature], locale: &Locale) -> R
 /// set in one place, and the buttons lead there through `/go/{store}`,
 /// which counts the click; a platform without a URL shows "Coming soon".
 #[component]
-async fn download(cx: &Cx, title: &str, text: &str) -> Result<impl View> {
-    let policies = state(cx).app_status.release_policies().await.or_http()?;
+async fn download(
+    cx: &Cx,
+    title: &str,
+    text: &str,
+    policies: &[ReleasePolicy],
+) -> Result<impl View> {
     let store_url = |platform: Platform| {
         policies
             .iter()
@@ -216,9 +229,7 @@ async fn download(cx: &Cx, title: &str, text: &str) -> Result<impl View> {
 /// The first [`LANDING_FAQS`] active FAQs, and a link to `/faq` when there
 /// are more. Hidden while there are none.
 #[component]
-async fn faq_section(cx: &Cx, locale: &Locale) -> Result<impl View> {
-    let app = state(cx);
-    let faqs = app.faqs.active().await.or_http()?;
+async fn faq_section(cx: &Cx, faqs: &[Faq], locale: &Locale) -> Result<impl View> {
     let more = faqs.len() > LANDING_FAQS;
     let items = shown_faqs(cx, &faqs[..faqs.len().min(LANDING_FAQS)], locale);
     let all = href!(faq::page).resolve(cx);

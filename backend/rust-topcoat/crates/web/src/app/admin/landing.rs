@@ -209,11 +209,12 @@ pub async fn preview(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Resul
     let app = state(cx);
     let mut content = Values::from_pairs(&pairs).content;
     content.features.retain(|feature| !feature.is_empty());
-    let content = app.landing.filled(content);
+    let mut data = app.landing_cache.load().await.or_http()?;
+    data.content = app.landing.filled(content);
     let mut pages = Vec::new();
     for locale in app.site.locales.all() {
-        let (content, language) = (content.clone(), locale.clone());
-        let page = view! { landing_page(content: content, locale: language, preview: true) };
+        let (data, language) = (data.clone(), locale.clone());
+        let page = view! { landing_page(data: data, locale: language, preview: true) };
         pages.push((locale, Box::pin(html(cx, page)).await?));
     }
     Box::pin(fragment(

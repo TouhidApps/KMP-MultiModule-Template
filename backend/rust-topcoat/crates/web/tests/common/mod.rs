@@ -19,6 +19,7 @@ use app_domain::{
     testing::InMemory,
     web_analytics::WebAnalyticsService,
 };
+use app_web::landing_cache::LandingCache;
 use app_web::{
     AppState, router,
     state::{Features, HealthCheck},
@@ -49,6 +50,9 @@ pub struct TestApp {
     /// The website's counts wait in this service's memory until a test
     /// saves them.
     pub web_analytics: Arc<WebAnalyticsService>,
+    /// `/` from memory; tests run its check by hand.
+    #[allow(dead_code)]
+    pub landing_cache: Arc<LandingCache>,
     #[allow(dead_code)]
     pub rate_limits: Arc<RateLimitsService>,
     #[allow(dead_code)]
@@ -154,7 +158,9 @@ impl TestApp {
             .await
             .expect("seed admin");
 
+        let landing_cache = state.landing_cache.clone();
         Self {
+            landing_cache,
             router: router(state),
             fakes,
             health,

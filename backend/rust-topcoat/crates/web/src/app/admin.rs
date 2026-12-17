@@ -38,7 +38,9 @@ pub mod web_analytics;
 use topcoat::{
     Result,
     context::Cx,
-    router::{Body, Next, Slot, href, layer, layout, page, response::Response},
+    router::{
+        Body, Method, Next, Slot, href, layer, layout, page, request::method, response::Response,
+    },
     view::{View, component, view},
 };
 
@@ -60,7 +62,16 @@ use crate::{
 #[layer]
 async fn require_admin(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
     match current_admin(cx).await? {
-        Some(admin) => next.run(&cx.with(SignedIn(admin)), body).await,
+        Some(admin) => {
+            let response = next.run(&cx.with(SignedIn(admin)), body).await?;
+            // Any change may be on the landing page (its content, FAQs, store
+            // links, settings): the next visit renders it again.
+            let status = response.status();
+            if method(cx) != Method::GET && (status.is_success() || status.is_redirection()) {
+                state(cx).landing_cache.changed();
+            }
+            Ok(response)
+        }
         None => navigate(cx, &href!(login::page).resolve(cx)),
     }
 }

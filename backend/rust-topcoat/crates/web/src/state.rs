@@ -73,6 +73,8 @@ use app_infrastructure::{
 use async_trait::async_trait;
 use topcoat::context::{Cx, context};
 
+use crate::landing_cache::{LandingCache, LandingSources};
+
 /// Reports whether the app's dependencies (the database) are reachable.
 #[async_trait]
 pub trait HealthCheck: Send + Sync {
@@ -111,6 +113,8 @@ pub struct AppState {
     pub legal: Arc<LegalService>,
     pub faqs: Arc<FaqsService>,
     pub landing: Arc<LandingService>,
+    /// `/` from memory ([`crate::landing_cache`]).
+    pub landing_cache: Arc<LandingCache>,
     pub notices: Arc<NoticesService>,
     pub banners: Arc<BannersService>,
     pub media: Arc<MediaService>,
@@ -245,7 +249,14 @@ impl ContentServices {
 impl AppState {
     /// Builds every account service from one set of dependencies.
     pub fn new(env: AppEnv, deps: AuthDeps, features: Features) -> AppResult<Self> {
+        let landing_cache = Arc::new(LandingCache::new(LandingSources {
+            landing: features.landing.clone(),
+            faqs: features.faqs.clone(),
+            app_status: features.app_status.clone(),
+            settings: features.settings.clone(),
+        }));
         Ok(Self {
+            landing_cache,
             env,
             site: deps.site.clone(),
             audit: deps.audit.clone(),

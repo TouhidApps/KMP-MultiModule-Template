@@ -2,7 +2,7 @@
 
 use app_core::config::Config;
 use app_infrastructure::{db, outgoing, telemetry};
-use app_web::{AppState, jobs, router_behind};
+use app_web::{AppState, jobs, landing_cache, router_behind};
 
 #[tokio::main]
 async fn main() {
@@ -38,7 +38,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (runner, scheduler) = jobs::postgres(&pool, &state);
     jobs::spawn(&runner, scheduler, config.job_workers);
 
+    let landing = state.landing_cache.clone();
+    let site = router_behind(state, &config.trusted_proxies);
+    // `/` is rendered now and kept up to date (docs/features/landing-page.md).
+    tokio::spawn(landing_cache::keep_fresh(landing, site.clone()));
     // Reads HOST and PORT (default 127.0.0.1:3000).
-    topcoat::start(router_behind(state, &config.trusted_proxies)).await?;
+    topcoat::start(site).await?;
     Ok(())
 }

@@ -42,11 +42,19 @@ pub async fn site_page(
     /// Shown in the admin: links don't open.
     #[default]
     preview: bool,
+    /// Whether the contact form is on, when the caller read it already;
+    /// read from the settings when not given.
+    #[default]
+    contact_form: Option<bool>,
     #[default] child: Child<'_>,
 ) -> Result<impl View> {
     let app_name = state(cx).site.app_name.as_str();
     let home = href!(app::_site::home).resolve(cx);
-    let contact = if bare || !contact_form_on(cx).await? {
+    let contact_on = match contact_form {
+        Some(on) => on,
+        None => contact_form_on(cx).await?,
+    };
+    let contact = if bare || !contact_on {
         None
     } else {
         Some(href!(app::_site::contact::page).resolve(cx))

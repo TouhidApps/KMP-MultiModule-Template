@@ -5,7 +5,10 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
 };
 
 use app_core::{
@@ -1467,16 +1470,26 @@ impl PageRepository for InMemoryPages {
 
 /// The one landing page row, with the revision check of the real one.
 #[derive(Debug, Default)]
-pub struct InMemoryLanding(Mutex<Option<Landing>>);
+pub struct InMemoryLanding {
+    row: Mutex<Option<Landing>>,
+    /// Reads so far, to check what a visit costs.
+    pub reads: AtomicUsize,
+    /// While set, reads fail like a database that is down.
+    pub down: AtomicBool,
+}
 
 #[async_trait]
 impl LandingRepository for InMemoryLanding {
     async fn get(&self) -> AppResult<Option<Landing>> {
-        Ok(self.0.lock().expect("lock").clone())
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        if self.down.load(Ordering::SeqCst) {
+            return Err(AppError::internal("the database is down"));
+        }
+        Ok(self.row.lock().expect("lock").clone())
     }
 
     async fn save(&self, landing: &Landing, _by: Uuid) -> AppResult<bool> {
-        let mut row = self.0.lock().expect("lock");
+        let mut row = self.row.lock().expect("lock");
         let stored = row.as_ref().map_or(0, |row| row.revision);
         if stored + 1 != landing.revision {
             return Ok(false);

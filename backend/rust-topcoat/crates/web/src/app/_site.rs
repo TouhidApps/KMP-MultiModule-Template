@@ -31,17 +31,17 @@ use topcoat::{
     context::Cx,
     router::{
         Body, HeaderValue, Method, Next, StatusCode,
-        header::{CONTENT_TYPE, HOST, REFERER, USER_AGENT},
-        href, layer, page,
+        header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, HOST, IF_NONE_MATCH, REFERER, USER_AGENT},
+        href, layer,
         request::{headers, method, uri},
-        response::Response,
+        response::{IntoResponse, Response},
         route,
     },
-    view::{View, view},
+    view::view,
 };
 
 use crate::{
-    http::ResultExt,
+    http::{ResultExt, html},
     state::state,
     ui::{contact_form_on, contact_translations, faq_translations, landing_page},
 };
@@ -101,13 +101,42 @@ fn utm(query: &str) -> Utm {
     }
 }
 
-/// `GET /`: what admins wrote on `/admin/landing`, in the default language.
-#[page]
-pub async fn home(cx: &Cx) -> Result<impl View> {
+/// `GET /`: what admins wrote on `/admin/landing`, in the default language,
+/// from memory ([`crate::landing_cache`]). Browsers ask every time and get
+/// an empty `304` while it is unchanged.
+#[route(GET)]
+pub async fn home(cx: &Cx) -> Result<Response> {
     let app = state(cx);
-    let landing = app.landing.current().await.or_http()?;
     let locale = app.site.locales.default_locale().clone();
-    Ok(view! { landing_page(content: landing.content, locale: locale) })
+    let language = locale.clone();
+    let page = app
+        .landing_cache
+        .page(&locale, async move |data| {
+            html(cx, view! { landing_page(data: data, locale: language) }).await
+        })
+        .await?;
+    // Hex digits in quotes: always a valid header.
+    let etag = HeaderValue::from_str(&page.etag).unwrap_or(HeaderValue::from_static("\"\""));
+    let cache = HeaderValue::from_static("no-cache");
+    if header(cx, IF_NONE_MATCH.as_str()).is_some_and(|tags| page.matches(tags)) {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [(ETAG, etag), (CACHE_CONTROL, cache)],
+        )
+            .into_response(cx);
+    }
+    (
+        [
+            (ETAG, etag),
+            (CACHE_CONTROL, cache),
+            (
+                CONTENT_TYPE,
+                HeaderValue::from_static("text/html; charset=utf-8"),
+            ),
+        ],
+        page.html.clone(),
+    )
+        .into_response(cx)
 }
 
 type TextFile = ([(topcoat::router::HeaderName, HeaderValue); 1], String);
