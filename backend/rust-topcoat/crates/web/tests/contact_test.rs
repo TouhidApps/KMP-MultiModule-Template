@@ -15,7 +15,7 @@ async fn post(app: &TestApp, uri: &str, form: &str) -> TestResponse {
 
 #[tokio::test]
 async fn a_message_arrives_as_feedback_and_a_reload_cannot_resend_it() {
-    let app = TestApp::new().await;
+    let app = TestApp::prod().await;
 
     let form = app.get("/contact", None).await;
     let sent = post(&app, "/contact", GOOD).await;

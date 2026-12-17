@@ -41,7 +41,8 @@ fn long_date(at: DateTime<Utc>) -> String {
 }
 
 /// Each language `shown` is written in, with its page.
-fn translations(cx: &Cx, shown: &LegalVersion) -> Vec<(Locale, String)> {
+#[must_use]
+pub fn legal_translations(cx: &Cx, shown: &LegalVersion) -> Vec<(Locale, String)> {
     state(cx)
         .site
         .locales
@@ -123,7 +124,7 @@ pub async fn legal_document(
     };
     let current_path = legal_path(cx, doc_type, locales.default_locale());
     let translations = if is_current {
-        translations(cx, &shown)
+        legal_translations(cx, &shown)
     } else {
         Vec::new()
     };

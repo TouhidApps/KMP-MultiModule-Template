@@ -8,7 +8,7 @@ use http::StatusCode;
 
 #[tokio::test]
 async fn landing_page_is_public_branded_and_indexable() {
-    let app = TestApp::new().await;
+    let app = TestApp::prod().await;
 
     let page = app.get("/", None).await;
 
@@ -64,7 +64,7 @@ async fn legal_pages_are_public() {
 
 #[tokio::test]
 async fn robots_and_sitemap_keep_crawlers_on_the_public_site() {
-    let app = TestApp::new().await;
+    let app = TestApp::prod().await;
 
     let robots = app.get("/robots.txt", None).await;
     assert_eq!(robots.status, StatusCode::OK);

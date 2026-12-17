@@ -141,7 +141,8 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/privacy`, `/terms`, `./v/{version}`, `/{language}/privacy` | Privacy policy and terms of service: the version in effect, older versions, translations; template text until the first publish ([docs](../../docs/features/legal.md)) |
 | GET | `/faq`, `/{language}/faq`, `?view=app` | Every shown FAQ, with schema.org `FAQPage` data; the landing page shows the first six ([docs](../../docs/features/faqs.md)) |
 | GET | `/{slug}`, `/{language}/{slug}`, `?view=app` | Published pages such as `/about` and `/bn/about`; `?view=app` hides the site frame ([docs](../../docs/features/pages.md)) |
-| GET | `/robots.txt`, `/sitemap.xml` | Crawlers may index the public site only; the sitemap lists published pages and the FAQ page per language |
+| GET | `/robots.txt`, `/sitemap.xml` | PROD: crawlers may index the public site only; the sitemap lists every public page with its translations (`hreflang`). UAT: crawlers are kept out of everything |
+| GET | `/site.webmanifest`, `/app-ads.txt` | Add to home screen with the app's icon; `app-ads.txt` from Settings, only when written |
 | GET | `/admin` | Dashboard: cards from every module and recent activity ([docs](../../docs/features/dashboard.md)) |
 | GET | `/admin/users`, `/admin/users/rows` | Directory with live search, status filter, last sign-in and infinite scroll ([docs](../../docs/features/users-admin.md)) |
 | GET | `/admin/users/export?q=&status=` | The filtered list as CSV; needs `users.export`, audited ([docs](../../docs/features/users-admin.md)) |

@@ -89,7 +89,7 @@ async fn robots_opt_outs_prefetches_missing_pages_and_the_app_do_not_count() {
 
 #[tokio::test]
 async fn store_buttons_are_counted_and_lead_to_the_store() {
-    let app = TestApp::new().await;
+    let app = TestApp::prod().await;
     app.set_store_url(Platform::Android, STORE).await;
 
     let home = open(&app, "/", &[]).await;

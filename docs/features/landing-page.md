@@ -1,7 +1,7 @@
 # Landing page
 
-Status: **6.1, 6.1b and 6.3 done** (content from admin, page cache, metadata).
-Next: 6.4 (crawl files). Backend: `backend/rust-topcoat`.
+Status: **6.1, 6.1b, 6.3 and 6.4 done** (content from admin, page cache,
+metadata, crawl files). Next: 6.1c (more sections). Backend: `backend/rust-topcoat`.
 
 ## What it does
 
@@ -52,6 +52,23 @@ on `/faq`. Text in the data is escaped, so it can't end the `<script>`.
 
 Check a deployed page with Google's Rich Results Test and each network's link
 preview tool; they can't reach `localhost`.
+
+## Crawl files
+
+| File | What it has |
+|---|---|
+| `/robots.txt` | PROD: everything but `/admin`, `/auth` and `/go/`, and the sitemap's address. UAT: `Disallow: /` |
+| `/sitemap.xml` | `/`, privacy, terms, FAQ, contact and published pages. Each page in every language it is written in, linked to its translations (`xhtml:link hreflang`, plus `x-default`). `lastmod` for `/` (last save), the legal pages (when the version took effect) and pages |
+| `/site.webmanifest` | The app's name, `start_url` `/`, theme colour, 192 and 512 PNG icons. Pages also link a 180 PNG `apple-touch-icon` |
+| `/app-ads.txt` | Settings → Landing page → `app-ads.txt`, as written. Not found while empty; only needed when the app shows ads |
+
+**UAT stays out of search engines.** Besides `robots.txt`, every UAT
+response has `X-Robots-Tag: noindex, nofollow` (`http/no_index.rs`), and
+public pages say `noindex` instead of `index, follow`. Every other tag is the
+same as in PROD, so previews can be checked on UAT.
+
+The icons (`assets/images/icon-180.png`, `-192`, `-512`) are the logo on its
+colour, square: phones round the corners themselves.
 
 ## Cache
 
@@ -121,6 +138,8 @@ from older content.
 - `crates/web/tests/landing_cache_test.rs`: no database read per visit, `304`
   and a new `ETag` after a save, FAQs and store links, another server's save
   after a check, the database down, the startup render.
+- `crates/web/tests/crawl_files_test.rs`: robots in PROD and UAT, the
+  sitemap's translations and `lastmod`, the manifest and icons, `app-ads.txt`.
 - `crates/web/tests/landing_test.rs`: the public page, its title, share
   picture and JSON-LD.
 - `crates/infrastructure/tests/postgres_test.rs`: one row, revisions, image use.

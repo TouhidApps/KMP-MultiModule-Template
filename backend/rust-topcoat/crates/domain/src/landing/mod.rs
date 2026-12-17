@@ -14,6 +14,7 @@ mod model;
 pub mod permissions;
 mod repository;
 mod service;
+pub mod settings;
 
 pub use model::{
     Feature, Landing, LandingContent, MAX_FEATURES, MAX_IMAGE_URL_CHARS, MAX_LINK_CHARS,
@@ -26,7 +27,7 @@ pub use service::{EDITED_ELSEWHERE, LandingService};
 pub const MODULE: crate::registry::Module = crate::registry::Module {
     key: "landing",
     permissions: permissions::GROUP,
-    settings: &[],
+    settings: settings::ALL,
     features: &[],
     jobs: &[],
     schedules: &[],

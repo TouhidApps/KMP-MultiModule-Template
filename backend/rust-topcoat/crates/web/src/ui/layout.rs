@@ -6,7 +6,9 @@ use topcoat::{
 
 use crate::{
     state::state,
-    static_files::{HTMX_URL, LOGO_URL, SHARE_HEIGHT, SHARE_URL, SHARE_WIDTH, STYLESHEET_URL},
+    static_files::{
+        HTMX_URL, ICON_180_URL, LOGO_URL, SHARE_HEIGHT, SHARE_URL, SHARE_WIDTH, STYLESHEET_URL,
+    },
 };
 
 /// Search-engine details for a public page. Pages without it are `noindex`.
@@ -49,6 +51,7 @@ pub async fn document(
     #[default] child: Child<'_>,
 ) -> Result<impl View> {
     let site = &state(cx).site;
+    let indexable = state(cx).env.is_prod();
     let full_title = if home {
         format!("{} · {title}", site.app_name)
     } else {
@@ -83,7 +86,12 @@ pub async fn document(
                 }
                 <title>(full_title.as_str())</title>
                 if let (Some(seo), Some(canonical)) = (seo, &canonical) {
-                    <meta name="robots" content="index, follow">
+                    if indexable {
+                        <meta name="robots" content="index, follow">
+                    } else {
+                        // UAT: the same tags, but out of search engines.
+                        <meta name="robots" content="noindex, nofollow">
+                    }
                     <meta name="description" content=(seo.description)>
                     <link rel="canonical" href=(canonical.as_str())>
                     <meta property="og:type" content="website">
@@ -108,6 +116,10 @@ pub async fn document(
                     <meta name="robots" content="noindex, nofollow">
                 }
                 <link rel="icon" type="image/svg+xml" href=(LOGO_URL)>
+                if seo.is_some() {
+                    <link rel="apple-touch-icon" href=(ICON_180_URL)>
+                    <link rel="manifest" href="/site.webmanifest">
+                }
                 <link rel="stylesheet" href=(STYLESHEET_URL)>
                 if seo.is_none() {
                     <script src=(HTMX_URL) defer=""></script>

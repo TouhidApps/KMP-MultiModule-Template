@@ -53,7 +53,8 @@ is the new base package and `com.example.app` the new app id.
    `./kotlin test --build-dir=<empty folder>`).
 7. **Admin panel.** In `backend/<stack>/`, set `APP_NAME` and `MAIL_FROM` in the
    `.env*.example` files and `docker-compose.yml`, change `DEFAULT_APP_NAME` in
-   `crates/core/src/config.rs`, replace `crates/web/assets/images/logo.svg` and `share.png` (1200 × 630), and
+   `crates/core/src/config.rs`, replace `crates/web/assets/images/logo.svg`, `share.png` (1200 × 630) and
+   the square icons `icon-180.png`, `icon-192.png`, `icon-512.png`, and
    update the name the tests expect (`grep -rn "KMP.BD" crates`).
    Run `cargo test --workspace`.
 8. **Icons and store listing.** Make your own logo and app icons with the

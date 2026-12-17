@@ -20,6 +20,7 @@ Settings that every project needs come with the template, under **General**:
 | `settings.about_text` | translated long text (1000 per language) | yes | About screen |
 | `settings.show_disclaimer` | on/off | yes | shows the disclaimer |
 | `settings.disclaimer` | translated long text (1000 per language) | yes | About screen |
+| `landing.app_ads_txt` | long text (10000) | no | served as `/app-ads.txt` when not empty ([landing page](landing-page.md#crawl-files)) |
 | `feedback.contact_form` | on/off | no | the website's `/contact` form ([feedback](feedback.md#contact-form)) |
 | `app_errors.reporting` | on/off | yes | collect [app errors](app-errors.md) |
 | `app_errors.alert_email` | email | no | gets app error alerts; empty sends none |

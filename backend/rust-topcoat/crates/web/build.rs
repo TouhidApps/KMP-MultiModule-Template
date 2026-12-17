@@ -24,6 +24,10 @@ fn main() {
     println!("cargo:rustc-env=LOGO_VERSION={}", short_hash(&logo));
     let share = fs::read("assets/images/share.png").expect("the share picture exists");
     println!("cargo:rustc-env=SHARE_VERSION={}", short_hash(&share));
+    for size in [180, 192, 512] {
+        let icon = fs::read(format!("assets/images/icon-{size}.png")).expect("the app icons exist");
+        println!("cargo:rustc-env=ICON_{size}_VERSION={}", short_hash(&icon));
+    }
 }
 
 fn short_hash(bytes: &[u8]) -> String {

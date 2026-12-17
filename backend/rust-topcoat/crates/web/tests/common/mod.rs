@@ -109,7 +109,17 @@ impl TestApp {
         Self::with(InMemory::new().with_registration(false)).await
     }
 
-    async fn with(mut fakes: InMemory) -> Self {
+    /// As in production, where search engines may index the public site.
+    #[allow(dead_code)]
+    pub async fn prod() -> Self {
+        Self::with_env(InMemory::new(), AppEnv::Prod).await
+    }
+
+    async fn with(fakes: InMemory) -> Self {
+        Self::with_env(fakes, AppEnv::Uat).await
+    }
+
+    async fn with_env(mut fakes: InMemory, env: AppEnv) -> Self {
         fakes.site.app_name = "KMP.BD".into();
         let health = Arc::new(FakeHealth(AtomicBool::new(true)));
         let settings = Arc::new(fakes.settings_service());
@@ -148,7 +158,7 @@ impl TestApp {
             devices: Arc::new(fakes.devices_service()),
             health: health.clone(),
         };
-        let state = AppState::new(AppEnv::Uat, fakes.auth_deps(), features).expect("state");
+        let state = AppState::new(env, fakes.auth_deps(), features).expect("state");
         state
             .auth
             .ensure_seed_admin(&SeedAdmin {

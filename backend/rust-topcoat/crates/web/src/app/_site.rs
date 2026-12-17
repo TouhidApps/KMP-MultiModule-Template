@@ -25,7 +25,12 @@ pub mod terms;
 
 use std::fmt::Write as _;
 
-use app_domain::web_analytics::{Client, PageView, Utm};
+use app_core::{error::AppError, locale::Locale};
+use app_domain::{
+    legal::LegalDocType,
+    web_analytics::{Client, PageView, Utm},
+};
+use chrono::{DateTime, Utc};
 use topcoat::{
     Result,
     context::Cx,
@@ -43,7 +48,11 @@ use topcoat::{
 use crate::{
     http::{ResultExt, html},
     state::state,
-    ui::{contact_form_on, contact_translations, faq_translations, landing_page},
+    static_files::{ICON_192_URL, ICON_512_URL},
+    ui::{
+        contact_form_on, contact_translations, faq_translations, landing_page, legal_path,
+        legal_translations,
+    },
 };
 
 /// Counts every page the site sends to a browser
@@ -141,76 +150,189 @@ pub async fn home(cx: &Cx) -> Result<Response> {
 
 type TextFile = ([(topcoat::router::HeaderName, HeaderValue); 1], String);
 
-/// Lets crawlers index the public site only. The admin pages also send
-/// `noindex`, which is what actually keeps them out of search results.
-#[route(GET "/robots.txt")]
-pub async fn robots(cx: &Cx) -> Result<TextFile> {
-    let base = &state(cx).site.base_url;
-    let body = format!(
-        "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /auth\nDisallow: /go/\n\nSitemap: {base}/sitemap.xml\n"
-    );
-    Ok((
-        [(
-            CONTENT_TYPE,
-            HeaderValue::from_static("text/plain; charset=utf-8"),
-        )],
+fn text_file(content_type: &'static str, body: String) -> TextFile {
+    (
+        [(CONTENT_TYPE, HeaderValue::from_static(content_type))],
         body,
-    ))
+    )
 }
 
+/// PROD: lets crawlers index the public site only. The admin pages also
+/// send `noindex`, which is what actually keeps them out of search results.
+/// UAT: keeps crawlers out of everything (see also `NoIndexOutsideProd`).
+#[route(GET "/robots.txt")]
+pub async fn robots(cx: &Cx) -> Result<TextFile> {
+    let app = state(cx);
+    let body = if app.env.is_prod() {
+        format!(
+            "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /auth\nDisallow: /go/\n\nSitemap: {}/sitemap.xml\n",
+            app.site.base_url
+        )
+    } else {
+        "User-agent: *\nDisallow: /\n".to_owned()
+    };
+    Ok(text_file("text/plain; charset=utf-8", body))
+}
+
+/// One page in its languages, for the sitemap.
+struct SitemapPage {
+    /// `(language, path)`, the default language first when it has one.
+    translations: Vec<(Locale, String)>,
+    lastmod: Option<DateTime<Utc>>,
+}
+
+impl SitemapPage {
+    /// A page in the default language only.
+    fn one(cx: &Cx, path: String, lastmod: Option<DateTime<Utc>>) -> Self {
+        let locale = state(cx).site.locales.default_locale().clone();
+        Self {
+            translations: vec![(locale, path)],
+            lastmod,
+        }
+    }
+}
+
+/// The public pages, each with its translations (`hreflang`), so search
+/// engines show people the page in their language.
 #[route(GET "/sitemap.xml")]
 pub async fn sitemap(cx: &Cx) -> Result<TextFile> {
-    let base = &state(cx).site.base_url;
-    let mut urls = String::new();
-    for path in [
-        href!(home).resolve(cx),
-        href!(privacy::page).resolve(cx),
-        href!(terms::page).resolve(cx),
-    ] {
-        let _ = writeln!(urls, "  <url><loc>{base}{path}</loc></url>");
-    }
     let app = state(cx);
-    // The FAQ page, once per language any FAQ is written in.
-    let faqs = app.faqs.active().await.or_http()?;
-    if !faqs.is_empty() {
-        for (_, path) in faq_translations(cx, &faqs) {
-            let _ = writeln!(urls, "  <url><loc>{base}{path}</loc></url>");
-        }
-    }
-    if contact_form_on(cx).await? {
-        for (_, path) in contact_translations(cx) {
-            let _ = writeln!(urls, "  <url><loc>{base}{path}</loc></url>");
-        }
-    }
-    // Published pages, once per language they are written in.
-    for page in app.pages.list().await.or_http()? {
-        if !page.published {
-            continue;
-        }
-        let lastmod = page.updated_at.format("%Y-%m-%d");
-        for locale in app.site.locales.all() {
-            if page
-                .languages
-                .iter()
-                .any(|language| language == locale.as_str())
-            {
-                let path = lang_or_slug::page_path(cx, &page.slug, locale);
+    let base = &app.site.base_url;
+    let mut urls = String::new();
+    for page in sitemap_pages(cx).await? {
+        let lastmod = page
+            .lastmod
+            .map(|at| format!("<lastmod>{}</lastmod>", at.format("%Y-%m-%d")))
+            .unwrap_or_default();
+        let mut links = String::new();
+        if page.translations.len() > 1 {
+            for (locale, path) in &page.translations {
                 let _ = writeln!(
-                    urls,
-                    "  <url><loc>{base}{path}</loc><lastmod>{lastmod}</lastmod></url>"
+                    links,
+                    "    <xhtml:link rel=\"alternate\" hreflang=\"{locale}\" href=\"{base}{path}\"/>"
                 );
             }
+            let default = &page.translations[0].1;
+            let _ = writeln!(
+                links,
+                "    <xhtml:link rel=\"alternate\" hreflang=\"x-default\" href=\"{base}{default}\"/>"
+            );
+        }
+        for (_, path) in &page.translations {
+            let _ = writeln!(
+                urls,
+                "  <url><loc>{base}{path}</loc>{lastmod}\n{links}  </url>"
+            );
         }
     }
     let body = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
-         <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n{urls}</urlset>\n"
+         <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" \
+         xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n{urls}</urlset>\n"
     );
-    Ok((
-        [(
-            CONTENT_TYPE,
-            HeaderValue::from_static("application/xml; charset=utf-8"),
-        )],
-        body,
-    ))
+    Ok(text_file("application/xml; charset=utf-8", body))
+}
+
+async fn sitemap_pages(cx: &Cx) -> Result<Vec<SitemapPage>> {
+    let app = state(cx);
+    let landing = app.landing.current().await.or_http()?;
+    let mut pages = vec![SitemapPage::one(
+        cx,
+        href!(home).resolve(cx),
+        landing.updated_at,
+    )];
+    for doc_type in [LegalDocType::Privacy, LegalDocType::Terms] {
+        let document = app.legal.document(doc_type).await.or_http()?;
+        pages.push(match &document.current {
+            Some(current) => SitemapPage {
+                translations: legal_translations(cx, current),
+                lastmod: current.effective_at,
+            },
+            None => SitemapPage::one(
+                cx,
+                legal_path(cx, doc_type, app.site.locales.default_locale()),
+                None,
+            ),
+        });
+    }
+    let faqs = app.faqs.active().await.or_http()?;
+    if !faqs.is_empty() {
+        pages.push(SitemapPage {
+            translations: faq_translations(cx, &faqs),
+            lastmod: None,
+        });
+    }
+    if contact_form_on(cx).await? {
+        pages.push(SitemapPage {
+            translations: contact_translations(cx),
+            lastmod: None,
+        });
+    }
+    for page in app.pages.list().await.or_http()? {
+        if !page.published {
+            continue;
+        }
+        let translations = app
+            .site
+            .locales
+            .all()
+            .iter()
+            .filter(|locale| {
+                page.languages
+                    .iter()
+                    .any(|language| language == locale.as_str())
+            })
+            .map(|locale| {
+                (
+                    locale.clone(),
+                    lang_or_slug::page_path(cx, &page.slug, locale),
+                )
+            })
+            .collect();
+        pages.push(SitemapPage {
+            translations,
+            lastmod: Some(page.updated_at),
+        });
+    }
+    Ok(pages)
+}
+
+/// Lets phones add the site to the home screen with the app's name and icon.
+#[route(GET "/site.webmanifest")]
+pub async fn web_manifest(cx: &Cx) -> Result<TextFile> {
+    let site = &state(cx).site;
+    let manifest = serde_json::json!({
+        "name": site.app_name,
+        "short_name": site.app_name,
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#ffffff",
+        "theme_color": "#4f46e5",
+        "icons": [
+            { "src": ICON_192_URL, "sizes": "192x192", "type": "image/png" },
+            { "src": ICON_512_URL, "sizes": "512x512", "type": "image/png" },
+            { "src": ICON_512_URL, "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+        ],
+    });
+    Ok(text_file("application/manifest+json", manifest.to_string()))
+}
+
+/// `app-ads.txt` as written in Settings, or not found when it is empty.
+#[route(GET "/app-ads.txt")]
+pub async fn app_ads(cx: &Cx) -> Result<TextFile> {
+    let settings = state(cx).settings.snapshot().await.or_http()?;
+    let lines = settings
+        .text(&app_domain::landing::settings::APP_ADS_TXT)
+        .trim();
+    if lines.is_empty() {
+        return Err(AppError::NotFound).or_http();
+    }
+    let body = lines
+        .lines()
+        .map(str::trim_end)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    Ok(text_file("text/plain; charset=utf-8", body))
 }
