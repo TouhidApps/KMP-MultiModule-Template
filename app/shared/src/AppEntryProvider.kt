@@ -4,6 +4,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import bd.kmp.about.aboutEntry
+import bd.kmp.auth.authEntry
 import bd.kmp.flowers.flowersEntry
 import bd.kmp.home.homeEntry
 import bd.kmp.language.languageEntry
@@ -20,4 +21,5 @@ fun appEntryProvider(): (NavKey) -> NavEntry<NavKey> = entryProvider {
     moreEntry()
     notificationEntry()
     settingsEntry()
+    authEntry()
 }

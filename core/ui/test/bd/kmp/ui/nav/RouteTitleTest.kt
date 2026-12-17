@@ -13,6 +13,9 @@ class RouteTitleTest {
         assertEquals(StringsEn.flowerList, Route.FlowerList.screenTitle(StringsEn))
         assertEquals(StringsBn.flowerDetails, Route.FlowerDetails(1).screenTitle(StringsBn))
         assertEquals(StringsEn.settings, Route.Settings.screenTitle(StringsEn))
+        assertEquals(StringsEn.account, Route.SignIn.screenTitle(StringsEn))
+        assertEquals(StringsBn.createAccount, Route.SignUp.screenTitle(StringsBn))
+        assertEquals(StringsEn.signInWithCode, Route.EmailCode().screenTitle(StringsEn))
     }
 
     @Test

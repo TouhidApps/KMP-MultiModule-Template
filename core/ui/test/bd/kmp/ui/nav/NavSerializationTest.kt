@@ -32,6 +32,7 @@ class NavSerializationTest {
         val routes: List<NavKey> = listOf(
             Route.FlowerDetails(flowerId = 7),
             Route.AboutNext(Route.AboutNext.Data(title = "Licenses", aboutType = "license")),
+            Route.EmailCode(email = "sam@example.com"),
             Route.Home,
         )
         routes.forEach { route ->

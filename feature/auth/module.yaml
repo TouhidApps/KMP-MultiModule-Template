@@ -1,0 +1,49 @@
+product:
+  type: kmp/lib
+  platforms: [ jvm, android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+# Sign in, sign up (with the legal consent checkbox), sign in with an emailed
+# code (also the "forgot password" path), Google/Apple through SocialSignIn,
+# sign out. API: docs/features/app-auth.md. Tokens: core/network's TokenStore.
+dependencies:
+  - //core/common
+  - //core/ui
+  - //core/network
+  - $compose.runtime
+  - $compose.foundation
+  - $compose.material3
+  - $compose.ui
+  - $compose.components.resources
+  - $compose.preview
+  - $libs.compose.iconExtended
+  - $libs.androidx.lifecycle.viewmodel.compose
+  - $libs.androidx.lifecycle.runtime.compose
+  - $libs.androidx.lifecycle.viewmodel.nav3
+  - $libs.androidx.nav3.ui
+  - $libs.androidx.material3.adaptive
+  - $libs.koin.core
+  - $libs.koin.compose
+  - $libs.koin.compose.viewmodel
+  - $libs.kotlinx.serialization.json
+  - $libs.ktor.client.core
+
+test-dependencies:
+  - $libs.kotlinx.coroutines.test
+  - $libs.ktor.client.mock
+  - $libs.turbine
+
+test-dependencies@jvm:
+  - $compose.desktop.currentOs
+
+dependencies@android:
+  - $compose.uiTooling
+
+settings:
+  compose:
+    enabled: true
+    resources:
+      packageName: bd.kmp.feature.auth.resources
+      exposedAccessors: true
+  kotlin:
+    serialization:
+      enabled: true

@@ -1,0 +1,133 @@
+package bd.kmp.auth.presentation.signin
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import bd.kmp.auth.domain.model.AuthField
+import bd.kmp.auth.domain.model.AuthUser
+import bd.kmp.auth.domain.model.SocialProvider
+import bd.kmp.auth.presentation.components.AuthForm
+import bd.kmp.auth.presentation.components.AuthTextField
+import bd.kmp.auth.presentation.components.FormError
+import bd.kmp.auth.presentation.components.PasswordField
+import bd.kmp.auth.presentation.components.authMessage
+import bd.kmp.auth.presentation.components.fieldMessage
+import bd.kmp.auth.presentation.components.general
+import bd.kmp.auth.presentation.components.on
+import bd.kmp.common.localization.Strings
+import bd.kmp.ui.customUI.ProgressUi
+import bd.kmp.ui.nav.Route
+import bd.kmp.ui.rememberScreenEnv
+
+@Composable
+fun SignInScreen(contract: SignInContract) {
+    val env = rememberScreenEnv()
+    val state by contract.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(contract) {
+        contract.actions.collect { action ->
+            when (action) {
+                SignInActions.SignedIn -> env.navigate(Route.Home)
+            }
+        }
+    }
+
+    val user = state.user
+    when {
+        state.isCheckingSession -> ProgressUi(true)
+        user != null -> AccountContent(user, env.strings) { contract.onEvent(SignInEvents.SignOut) }
+        else -> SignInContent(
+            state = state,
+            strings = env.strings,
+            onEvent = contract::onEvent,
+            onForgotPassword = { env.navigate(Route.EmailCode(state.email.trim())) },
+            onCreateAccount = { env.navigate(Route.SignUp) },
+        )
+    }
+    ProgressUi(state.isLoading)
+}
+
+@Composable
+private fun AccountContent(user: AuthUser, strings: Strings, onSignOut: () -> Unit) {
+    AuthForm {
+        user.name?.let { Text(it, style = MaterialTheme.typography.headlineSmall) }
+        Text(strings.signedInAs(user.email), style = MaterialTheme.typography.bodyLarge)
+        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text(strings.signOut) }
+    }
+}
+
+@Composable
+fun SignInContent(
+    state: SignInState,
+    strings: Strings,
+    onEvent: (SignInEvents) -> Unit,
+    onForgotPassword: () -> Unit,
+    onCreateAccount: () -> Unit,
+) {
+    AuthForm {
+        Text(strings.signIn, style = MaterialTheme.typography.headlineMedium)
+        AuthTextField(
+            value = state.email,
+            onValueChange = { onEvent(SignInEvents.EmailChanged(it)) },
+            label = strings.email,
+            keyboardType = KeyboardType.Email,
+            error = strings.fieldMessage(AuthField.Email).takeIf { state.error.on(AuthField.Email) },
+        )
+        PasswordField(
+            value = state.password,
+            onValueChange = { onEvent(SignInEvents.PasswordChanged(it)) },
+            error = strings.fieldMessage(AuthField.Password).takeIf { state.error.on(AuthField.Password) },
+            onDone = { onEvent(SignInEvents.Submit) },
+        )
+        FormError(state.error.general?.let(strings::authMessage))
+        Button(
+            onClick = { onEvent(SignInEvents.Submit) },
+            enabled = !state.isLoading,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(strings.signIn) }
+        TextButton(onClick = onForgotPassword, modifier = Modifier.fillMaxWidth()) { Text(strings.forgotPassword) }
+        TextButton(onClick = onCreateAccount, modifier = Modifier.fillMaxWidth()) { Text(strings.noAccountYet) }
+        if (state.providers.isNotEmpty()) {
+            OrDivider(strings.orDivider)
+            state.providers.forEach { provider ->
+                OutlinedButton(
+                    onClick = { onEvent(SignInEvents.SignInWith(provider)) },
+                    enabled = !state.isLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(provider.label(strings)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrDivider(text: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        HorizontalDivider(Modifier.weight(1f))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HorizontalDivider(Modifier.weight(1f))
+    }
+}
+
+private fun SocialProvider.label(strings: Strings) = when (this) {
+    SocialProvider.Google -> strings.continueWithGoogle
+    SocialProvider.Apple -> strings.continueWithApple
+}

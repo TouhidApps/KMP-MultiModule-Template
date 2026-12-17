@@ -44,10 +44,15 @@ val LocalStrings = staticCompositionLocalOf<Strings> {
  * created once, survives recomposition and rotation, and is cleared when the
  * screen leaves the back stack. Features get it with `koinViewModel()`.
  * Expects AppTheme and LocalAppEnvironment from the caller (App.kt).
+ * [overlay] is drawn above every screen and can navigate (e.g. the
+ * "session ended" dialog).
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun MainNavigation(appEntryProvider: (NavKey) -> NavEntry<NavKey>) {
+fun MainNavigation(
+    appEntryProvider: (NavKey) -> NavEntry<NavKey>,
+    overlay: @Composable () -> Unit = {},
+) {
 
     val backStack = rememberNavBackStack(navSavedStateConfig, Route.Home)
     val strings = LocalizationManager.strings
@@ -98,6 +103,7 @@ fun MainNavigation(appEntryProvider: (NavKey) -> NavEntry<NavKey>) {
                 }
             }
         }
+        overlay()
     }
 }
 

@@ -12,6 +12,7 @@ modules:
   - core/security
   - core/ui
   - feature/about
+  - feature/auth
   - feature/alertWelcome
   - feature/appStatus
   - feature/flowers

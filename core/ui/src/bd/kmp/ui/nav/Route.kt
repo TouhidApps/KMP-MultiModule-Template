@@ -47,6 +47,17 @@ sealed class Route : NavKey {
     @Serializable
     data object Notification : Route()
 
+    /** Sign in, or the signed-in account with Sign out (feature/auth). */
+    @Serializable
+    data object SignIn : Route()
+
+    @Serializable
+    data object SignUp : Route()
+
+    /** Sign in with an emailed code; also the "forgot password" path. */
+    @Serializable
+    data class EmailCode(val email: String = "") : Route()
+
     /** Not a screen: navigating to it pops the back stack. */
     @Serializable
     data object Back : Route()

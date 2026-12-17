@@ -97,4 +97,80 @@ object StringsEn : Strings {
     override fun maintenanceEndsAt(time: String) = "Expected back by $time"
     override fun maintenanceUpcomingMessage(start: String, end: String?) =
         if (end == null) "The app will be unavailable from $start." else "The app will be unavailable from $start to $end."
+    override val account: String
+        get() = "Account"
+    override val signIn: String
+        get() = "Sign in"
+    override val signOut: String
+        get() = "Sign out"
+    override val createAccount: String
+        get() = "Create account"
+    override val email: String
+        get() = "Email"
+    override val password: String
+        get() = "Password"
+    override val nameOptional: String
+        get() = "Name (optional)"
+    override val showPassword: String
+        get() = "Show password"
+    override val hidePassword: String
+        get() = "Hide password"
+    override val forgotPassword: String
+        get() = "Forgot password? Sign in with a code"
+    override val signInWithCode: String
+        get() = "Sign in with a code"
+    override val signInWithCodeHint: String
+        get() = "We'll email you a 6-digit code. No password needed."
+    override val sendCode: String
+        get() = "Email me a code"
+    override val code: String
+        get() = "6-digit code"
+    override val resendCode: String
+        get() = "Send a new code"
+    override val useAnotherEmail: String
+        get() = "Use another email"
+    override val noAccountYet: String
+        get() = "New here? Create an account"
+    override val haveAccount: String
+        get() = "Already have an account? Sign in"
+    override val continueWithGoogle: String
+        get() = "Continue with Google"
+    override val continueWithApple: String
+        get() = "Continue with Apple"
+    override val orDivider: String
+        get() = "or"
+    override val termsOfService: String
+        get() = "Terms of Service"
+    override val agreeToTerms: String
+        get() = "I have read and agree to the Terms of Service and the Privacy Policy."
+    override val errorInvalidCredentials: String
+        get() = "The email or password is not right."
+    override val errorInvalidCode: String
+        get() = "That code is wrong or has expired. Ask for a new one."
+    override val errorInvalidIdToken: String
+        get() = "Signing in with that account did not work. Please try again."
+    override val errorProviderDisabled: String
+        get() = "This sign-in option is not available."
+    override val errorAccountSuspended: String
+        get() = "This account is suspended. Please contact us."
+    override val errorSignUpClosed: String
+        get() = "New sign-ups are closed right now."
+    override val errorTooManyTries: String
+        get() = "Too many tries. Please wait a few minutes."
+    override val errorEmailField: String
+        get() = "Check this email address. If it already has an account, sign in."
+    override val errorPasswordField: String
+        get() = "Use 8 to 128 characters."
+    override val errorNameField: String
+        get() = "Check your name."
+    override val errorCodeField: String
+        get() = "Enter the 6-digit code from the email."
+    override val errorTermsField: String
+        get() = "Please agree to the Terms of Service and the Privacy Policy."
+    override val sessionEndedTitle: String
+        get() = "Signed out"
+    override val sessionEndedMessage: String
+        get() = "Your session ended. Please sign in again."
+    override fun codeSentTo(email: String) = "We sent a code to $email. It works for 10 minutes."
+    override fun signedInAs(email: String) = "Signed in as $email"
 }

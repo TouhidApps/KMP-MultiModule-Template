@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **7.1 done (next: 7.2)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.10, 6.1 to 6.6, 7.1 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
+Status: **7.2 done (next: 7.3)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.10, 6.1 to 6.6, 7.1, 7.2 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -208,7 +208,7 @@ another server catches up, the fallback without a row, escaping, refused links.
 | # | Step | What | Status |
 |---|---|---|---|
 | 7.1 | `core/network` auth | Token storage in `core/security`, refresh-token rotation, 401 → refresh → retry once. See `docs/features/app-tokens.md` | ☑ |
-| 7.2 | `feature/auth` | Sign in, sign up, email code, forgot password, Google/Apple sign-in, legal consent checkbox | ☐ |
+| 7.2 | `feature/auth` | Sign in, sign up, email code, forgot password, Google/Apple sign-in, legal consent checkbox. See `docs/features/app-sign-in.md` | ☑ |
 | 7.3 | `feature/user` | Profile, photo upload, change email/password, delete account | ☐ |
 | 7.4 | Remote config | `AppConfigRepository` in `core`, feature switches hide entry points; replaces the separate app-status call | ☐ |
 | 7.5 | Device registration | Send device info and FCM token at start and on token change | ☐ |

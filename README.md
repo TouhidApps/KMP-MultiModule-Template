@@ -37,6 +37,7 @@ Firebase config and the launcher name ("KMP.BD (UAT)"). A build that fails with
   - [/feature/notification](./feature/notification) — another `core/network`-backed list, same shape as `flowers` but simpler (no details screen); read/unread state is local-only, documented where a real app would persist or sync it.
   - [/feature/more](./feature/more) — a menu hub screen (Language/About/Notifications) that only issues navigation intents.
   - [/feature/language](./feature/language) — in-app language picker; the choice is persisted in `core/preferences`.
+  - [/feature/auth](./feature/auth) — sign in, sign up with the Terms/Privacy checkbox, sign in with an emailed code (also "forgot password"), Google/Apple behind `SocialSignIn`, sign out ([docs](./docs/features/app-sign-in.md)).
   - [/feature/about](./feature/about) — static product information plus license/disclosure/tools/contact sub-pages.
   - [/feature/settings](./feature/settings) — user settings (dark mode over `core/preferences`; Language/About rows just navigate).
   - `home`, `flowers`, `notification`, `more`, `language`, `about`, `settings` each expose a `fooEntry()` function wired into `app/shared`'s `AppEntryProvider` (reachable via `Route`/`MainNavigation`), and a `fooModule` Koin module listed in `app/shared`'s `appModules`.

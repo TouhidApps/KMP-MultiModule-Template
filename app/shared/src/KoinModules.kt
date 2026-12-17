@@ -1,6 +1,7 @@
 package bd.kmp.app
 
 import bd.kmp.about.di.aboutModule
+import bd.kmp.auth.di.authModule
 import bd.kmp.appstatus.di.LocaleProvider
 import bd.kmp.appstatus.di.appStatusModule
 import bd.kmp.common.env.AppEnvironment
@@ -71,6 +72,7 @@ val appModules: List<Module> = listOf(
     languageModule,
     aboutModule,
     moreModule,
+    authModule,
     notificationModule,
     settingsModule,
 )

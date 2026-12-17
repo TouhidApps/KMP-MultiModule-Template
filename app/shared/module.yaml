@@ -9,6 +9,7 @@ dependencies:
   - //core/security
   - //core/ui
   - //feature/about
+  - //feature/auth
   - //feature/appStatus
   - //feature/alertWelcome
   - //feature/flowers

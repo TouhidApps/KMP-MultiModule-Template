@@ -97,4 +97,80 @@ object StringsBn : Strings {
     override fun maintenanceEndsAt(time: String) = "আনুমানিক $time এর মধ্যে ফিরে আসবে"
     override fun maintenanceUpcomingMessage(start: String, end: String?) =
         if (end == null) "$start থেকে অ্যাপটি কিছু সময়ের জন্য বন্ধ থাকবে।" else "$start থেকে $end পর্যন্ত অ্যাপটি বন্ধ থাকবে।"
+    override val account: String
+        get() = "অ্যাকাউন্ট"
+    override val signIn: String
+        get() = "সাইন ইন"
+    override val signOut: String
+        get() = "সাইন আউট"
+    override val createAccount: String
+        get() = "অ্যাকাউন্ট খুলুন"
+    override val email: String
+        get() = "ইমেইল"
+    override val password: String
+        get() = "পাসওয়ার্ড"
+    override val nameOptional: String
+        get() = "নাম (ঐচ্ছিক)"
+    override val showPassword: String
+        get() = "পাসওয়ার্ড দেখান"
+    override val hidePassword: String
+        get() = "পাসওয়ার্ড লুকান"
+    override val forgotPassword: String
+        get() = "পাসওয়ার্ড ভুলে গেছেন? কোড দিয়ে সাইন ইন করুন"
+    override val signInWithCode: String
+        get() = "কোড দিয়ে সাইন ইন"
+    override val signInWithCodeHint: String
+        get() = "আমরা আপনার ইমেইলে ৬ অঙ্কের একটি কোড পাঠাব। পাসওয়ার্ড লাগবে না।"
+    override val sendCode: String
+        get() = "ইমেইলে কোড পাঠান"
+    override val code: String
+        get() = "৬ অঙ্কের কোড"
+    override val resendCode: String
+        get() = "নতুন কোড পাঠান"
+    override val useAnotherEmail: String
+        get() = "অন্য ইমেইল ব্যবহার করুন"
+    override val noAccountYet: String
+        get() = "নতুন? অ্যাকাউন্ট খুলুন"
+    override val haveAccount: String
+        get() = "আগে থেকেই অ্যাকাউন্ট আছে? সাইন ইন করুন"
+    override val continueWithGoogle: String
+        get() = "Google দিয়ে চালিয়ে যান"
+    override val continueWithApple: String
+        get() = "Apple দিয়ে চালিয়ে যান"
+    override val orDivider: String
+        get() = "অথবা"
+    override val termsOfService: String
+        get() = "সেবার শর্তাবলি"
+    override val agreeToTerms: String
+        get() = "আমি সেবার শর্তাবলি ও প্রাইভেসি পলিসি পড়েছি এবং এতে সম্মত।"
+    override val errorInvalidCredentials: String
+        get() = "ইমেইল বা পাসওয়ার্ড সঠিক নয়।"
+    override val errorInvalidCode: String
+        get() = "কোডটি ভুল বা মেয়াদ শেষ। নতুন কোড চান।"
+    override val errorInvalidIdToken: String
+        get() = "ওই অ্যাকাউন্ট দিয়ে সাইন ইন হয়নি। আবার চেষ্টা করুন।"
+    override val errorProviderDisabled: String
+        get() = "এই উপায়ে এখন সাইন ইন করা যাচ্ছে না।"
+    override val errorAccountSuspended: String
+        get() = "এই অ্যাকাউন্টটি স্থগিত। আমাদের সাথে যোগাযোগ করুন।"
+    override val errorSignUpClosed: String
+        get() = "এখন নতুন অ্যাকাউন্ট খোলা বন্ধ আছে।"
+    override val errorTooManyTries: String
+        get() = "অনেকবার চেষ্টা হয়েছে। কয়েক মিনিট পরে আবার চেষ্টা করুন।"
+    override val errorEmailField: String
+        get() = "ইমেইল ঠিকানাটি দেখুন। এতে আগে থেকে অ্যাকাউন্ট থাকলে সাইন ইন করুন।"
+    override val errorPasswordField: String
+        get() = "৮ থেকে ১২৮ অক্ষর ব্যবহার করুন।"
+    override val errorNameField: String
+        get() = "আপনার নামটি দেখুন।"
+    override val errorCodeField: String
+        get() = "ইমেইলে পাওয়া ৬ অঙ্কের কোডটি লিখুন।"
+    override val errorTermsField: String
+        get() = "অনুগ্রহ করে সেবার শর্তাবলি ও প্রাইভেসি পলিসিতে সম্মতি দিন।"
+    override val sessionEndedTitle: String
+        get() = "সাইন আউট হয়েছে"
+    override val sessionEndedMessage: String
+        get() = "আপনার সেশন শেষ হয়েছে। আবার সাইন ইন করুন।"
+    override fun codeSentTo(email: String) = "$email ঠিকানায় একটি কোড পাঠানো হয়েছে। এটি ১০ মিনিট কাজ করবে।"
+    override fun signedInAs(email: String) = "$email হিসেবে সাইন ইন করা আছে"
 }

@@ -9,7 +9,6 @@ import kotlinx.serialization.SerializationException
 /**
  * Runs [apiCall] and turns every failure into a typed [NetworkError], so no
  * exception reaches a ViewModel. Cancellation is rethrown, never swallowed.
- * The order of the catch blocks matters: specific types come first.
  */
 suspend inline fun <T> safeApiCall(
     crossinline apiCall: suspend () -> T
@@ -18,21 +17,24 @@ suspend inline fun <T> safeApiCall(
         ResultNet.Success(apiCall())
     } catch (e: CancellationException) {
         throw e
-    } catch (e: HttpStatusException) {
-        ResultNet.Error(e.toNetworkError())
-    } catch (e: ApiEnvelopeException) {
-        ResultNet.Error(NetworkError.ServerError(log = "Envelope error: ${e.code}"))
-    } catch (e: HttpRequestTimeoutException) {
-        ResultNet.Error(NetworkError.RequestTimeout(log = e.message.orEmpty()))
-    } catch (e: SerializationException) {
-        ResultNet.Error(NetworkError.Serialization(log = e.message.orEmpty()))
-    } catch (e: UnresolvedAddressException) {
-        ResultNet.Error(NetworkError.NoInternet(log = e.message.orEmpty()))
-    } catch (e: IOException) {
-        ResultNet.Error(NetworkError.NoInternet(log = e.message.orEmpty()))
     } catch (e: Exception) {
-        ResultNet.Error(NetworkError.Unknown(log = e.stackTraceToString()))
+        ResultNet.Error(e.asNetworkError())
     }
+}
+
+/**
+ * The [NetworkError] for a failed call. Features with their own error codes
+ * (feature/auth) read [HttpStatusException] first and use this for the rest.
+ * Specific types come first: a timeout is also an IOException.
+ */
+fun Exception.asNetworkError(): NetworkError = when (this) {
+    is HttpStatusException -> toNetworkError()
+    is ApiEnvelopeException -> NetworkError.ServerError(log = "Envelope error: $code")
+    is HttpRequestTimeoutException -> NetworkError.RequestTimeout(log = message.orEmpty())
+    is SerializationException -> NetworkError.Serialization(log = message.orEmpty())
+    is UnresolvedAddressException -> NetworkError.NoInternet(log = message.orEmpty())
+    is IOException -> NetworkError.NoInternet(log = message.orEmpty())
+    else -> NetworkError.Unknown(log = stackTraceToString())
 }
 
 fun HttpStatusException.toNetworkError(): NetworkError = when {

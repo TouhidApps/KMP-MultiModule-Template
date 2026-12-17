@@ -1,1 +1,2 @@
 Initial release
+- New: create an account, sign in with a password or an emailed code

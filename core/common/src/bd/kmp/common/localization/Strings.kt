@@ -53,4 +53,45 @@ interface Strings {
     fun maintenanceEndsAt(time: String): String
     /** [end] is null when the window has no known end. */
     fun maintenanceUpcomingMessage(start: String, end: String?): String
+
+    // Sign-in (feature/auth)
+    val account: String
+    val signIn: String
+    val signOut: String
+    val createAccount: String
+    val email: String
+    val password: String
+    val nameOptional: String
+    val showPassword: String
+    val hidePassword: String
+    val forgotPassword: String
+    val signInWithCode: String
+    val signInWithCodeHint: String
+    val sendCode: String
+    val code: String
+    val resendCode: String
+    val useAnotherEmail: String
+    val noAccountYet: String
+    val haveAccount: String
+    val continueWithGoogle: String
+    val continueWithApple: String
+    val orDivider: String
+    val termsOfService: String
+    val agreeToTerms: String
+    val errorInvalidCredentials: String
+    val errorInvalidCode: String
+    val errorInvalidIdToken: String
+    val errorProviderDisabled: String
+    val errorAccountSuspended: String
+    val errorSignUpClosed: String
+    val errorTooManyTries: String
+    val errorEmailField: String
+    val errorPasswordField: String
+    val errorNameField: String
+    val errorCodeField: String
+    val errorTermsField: String
+    val sessionEndedTitle: String
+    val sessionEndedMessage: String
+    fun codeSentTo(email: String): String
+    fun signedInAs(email: String): String
 }

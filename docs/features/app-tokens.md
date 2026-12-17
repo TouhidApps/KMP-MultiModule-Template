@@ -34,7 +34,8 @@ request ──▶ 401 ──▶ refresh (one at a time) ──▶ save the new p
   never start another refresh.
 - **Rejected** (`401`, `400` or `403`, for example `invalid_refresh_token`):
   the tokens are cleared and `SessionSignal.signedOut` fires. One app-level
-  observer shows sign-in (step 7.2); features don't watch it.
+  observer (`SessionEndedHost`, [sign-in screens](app-sign-in.md)) offers
+  sign-in; features don't watch it.
 - **No connection or a server error:** the tokens stay; the next request
   tries again.
 - **Tokens go only to the API's host** (`sendWithoutRequest`), never into

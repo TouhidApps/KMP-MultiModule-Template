@@ -12,6 +12,7 @@ data class MoreMenuItem(
 
 data class MoreState(
     val items: List<MoreMenuItem> = listOf(
+        MoreMenuItem({ it.account }, Route.SignIn),
         MoreMenuItem({ it.notifications }, Route.Notification),
         MoreMenuItem({ it.language }, Route.Language),
         MoreMenuItem({ it.titleAboutUs }, Route.About),
