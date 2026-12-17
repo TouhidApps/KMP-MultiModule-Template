@@ -1268,6 +1268,51 @@ async fn legal_versions_are_final_once_published_and_acceptances_unique(pool: Pg
 
 #[sqlx::test(migrations = "../../migrations")]
 #[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn the_landing_page_is_one_row_saved_by_revision(pool: PgPool) {
+    use app_core::locale::Localized;
+    use app_domain::landing::{Landing, LandingContent, LandingRepository};
+    use app_infrastructure::postgres::PgLandingRepository;
+
+    let landing = PgLandingRepository::new(pool.clone());
+    let version = |title: &str, revision: u32| Landing {
+        content: LandingContent {
+            hero_title: Localized::new().with("en", title).with("bn", "শিরোনাম"),
+            button_link: "/contact".into(),
+            ..LandingContent::default()
+        },
+        revision,
+        updated_at: chrono::DateTime::from_timestamp(1_767_225_600, 0),
+    };
+    let owner = admin("owner@example.com");
+    let by = owner.id;
+
+    let before = landing.get().await.unwrap();
+    let unknown_admin = landing.save(&version("No", 1), by).await;
+    PgAdminRepository::new(pool.clone())
+        .insert(&owner, "hash")
+        .await
+        .unwrap();
+    let first = landing.save(&version("First", 1), by).await.unwrap();
+    let also_first = landing.save(&version("Lost", 1), by).await.unwrap();
+    let second = landing.save(&version("Second", 2), by).await.unwrap();
+    let stale = landing.save(&version("Lost", 2), by).await.unwrap();
+    let second_row = sqlx::query(
+        "INSERT INTO landing_page (only_row, content, revision, updated_at)
+         VALUES (FALSE, '{}', 1, now())",
+    )
+    .execute(&pool)
+    .await;
+
+    assert_eq!(before, None);
+    assert!(unknown_admin.is_err());
+    assert!(first && second);
+    assert!(!also_first && !stale);
+    assert_eq!(landing.get().await.unwrap(), Some(version("Second", 2)));
+    assert!(second_row.is_err());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
 async fn faqs_keep_order_check_revisions_and_import_all_or_nothing(pool: PgPool) {
     use app_core::locale::{Locales, Localized};
     use app_domain::{
@@ -1669,6 +1714,14 @@ async fn media_joins_files_finds_copies_and_uses(pool: PgPool) {
     .execute(&pool)
     .await
     .expect("the notices check accepts library paths");
+    sqlx::query(
+        "INSERT INTO landing_page (content, revision, updated_at)
+         VALUES (jsonb_build_object('hero_image_url', $1::text), 1, now())",
+    )
+    .bind(sale.path())
+    .execute(&pool)
+    .await
+    .unwrap();
     let uses = usage.uses_of(&sale.path()).await.unwrap();
     let unused = usage.uses_of(&logo.path()).await.unwrap();
     let bad_notice = sqlx::query(
@@ -1701,7 +1754,8 @@ async fn media_joins_files_finds_copies_and_uses(pool: PgPool) {
         kinds,
         [
             (UsedIn::Page, "About us".to_owned()),
-            (UsedIn::Notice, "Sale notice".to_owned())
+            (UsedIn::Notice, "Sale notice".to_owned()),
+            (UsedIn::Landing, "Landing page".to_owned())
         ]
     );
     assert_eq!(unused, []);

@@ -194,10 +194,14 @@ impl MediaUsage for PgMediaUsage {
              SELECT 'notice', id, title ->> $2 FROM notices
               WHERE image_url = $1 OR strpos(body::text, $1) > 0
              UNION ALL
-             SELECT 'banner', id, title ->> $2 FROM banners WHERE strpos(image_url::text, $1) > 0",
+             SELECT 'banner', id, title ->> $2 FROM banners WHERE strpos(image_url::text, $1) > 0
+             UNION ALL
+             SELECT 'landing', $3, 'Landing page' FROM landing_page
+              WHERE content ->> 'hero_image_url' = $1",
         )
         .bind(path)
         .bind(&self.default_locale)
+        .bind(Uuid::nil())
         .fetch_all(&self.pool)
         .await
         .map_err(db_error)?;
@@ -209,6 +213,7 @@ impl MediaUsage for PgMediaUsage {
                     "legal" => UsedIn::Legal,
                     "notice" => UsedIn::Notice,
                     "banner" => UsedIn::Banner,
+                    "landing" => UsedIn::Landing,
                     other => return Err(AppError::internal(format!("unknown use `{other}`"))),
                 };
                 Ok(MediaUse {

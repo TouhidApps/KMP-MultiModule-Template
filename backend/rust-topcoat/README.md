@@ -106,6 +106,7 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | POST | `/api/v1/banners/{id}/clicks` | Count a tap on a live banner (`204`, or `404` when not live) ([docs](../../docs/features/banners.md)) |
 | GET | `/admin/banners?status=&placement=`, `./new`, `./{id}`; POST `./{id}/save`, `./{id}/end`, `./{id}/delete`, `./preview` | Promo banners: image and alt text per language, link, placement, priority, platforms, start and end, click count ([docs](../../docs/features/banners.md)) |
 | GET | `/admin/media?search=`, `./rows`, `./{id}`, `./picker`, `./picker/pick`; POST `./upload`, `./{id}/save`, `./{id}/delete` | Media library: upload (multipart, 10 files / 25 MB), copies kept once, title and alt text, where used, the picker under image fields ([docs](../../docs/features/media.md)) |
+| GET | `/admin/landing`; POST `./save`, `./preview`, `./move` | The landing page's texts, picture, main button and features, per language ([docs](../../docs/features/landing-page.md)) |
 | GET | `/admin/faqs`, `./new`, `./{id}`, `./import`, `./export`; POST `./{id}/save`, `./{id}/up`, `./{id}/down`, `./{id}/delete`, `./import/preview`, `./preview` | FAQs: per-language question and answer, order, hide, CSV or pasted-cells import with a check first, export ([docs](../../docs/features/faqs.md)) |
 | POST | `/api/v1/push/events` | The app reports pushes received and opened (`received`, `opened`, `list_opened`; at most 50) ([docs](../../docs/features/push.md)) |
 | GET | `/api/v1/push/inbox?locale=`, `./unread`; POST `./read`, `./read-all` | The app's notification list (latest 30), unread count and read state, for the install (`X-Installation-Id`) and the signed-in user ([docs](../../docs/features/push.md#inbox)) |
@@ -136,7 +137,7 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET/POST | `/auth/reset-password?token=` | Choose a new password (signs out every session) |
 | GET/POST | `/auth/register` | Request an account (404 when `REGISTRATION_ENABLED=false`) |
 | POST | `/auth/logout` | Sign out |
-| GET | `/` | Public landing page: hero, features, store buttons, FAQ (indexable) |
+| GET | `/` | Public landing page, written on `/admin/landing`: announcement, hero, features, store buttons, FAQ (indexable) ([docs](../../docs/features/landing-page.md)) |
 | GET | `/privacy`, `/terms`, `./v/{version}`, `/{language}/privacy` | Privacy policy and terms of service: the version in effect, older versions, translations; template text until the first publish ([docs](../../docs/features/legal.md)) |
 | GET | `/faq`, `/{language}/faq`, `?view=app` | Every shown FAQ, with schema.org `FAQPage` data; the landing page shows the first six ([docs](../../docs/features/faqs.md)) |
 | GET | `/{slug}`, `/{language}/{slug}`, `?view=app` | Published pages such as `/about` and `/bn/about`; `?view=app` hides the site frame ([docs](../../docs/features/pages.md)) |
@@ -157,8 +158,8 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 
 Every page under `app/admin/` is guarded by one `#[layer]` in `app/admin.rs`.
 The public site lives in the `app/_site/` route group (no URL segment). Its store
-buttons use the store URLs set on the App status page; edit the copy in
-`app/_site.rs`, and have `privacy.rs` / `terms.rs` reviewed before going live.
+buttons use the store URLs set on the App status page. Write the landing page on
+`/admin/landing`, and have `privacy.rs` / `terms.rs` reviewed before going live.
 
 ### Motion
 

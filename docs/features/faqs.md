@@ -163,7 +163,7 @@ KMP side, not built yet:
 | PostgreSQL | `crates/infrastructure/src/postgres/faqs.rs` |
 | Table and starting FAQs | `migrations/20260101000018_create_faqs.sql` |
 | Admin | `crates/web/src/app/admin/faqs.rs`, `faqs/new.rs`, `faqs/faq_id.rs`, `faqs/import.rs`, `faqs/export.rs` |
-| Website | `crates/web/src/ui/faq_view.rs`, `app/_site.rs` (landing section), `app/_site/faq.rs`, `lang_or_slug/slug.rs` |
+| Website | `crates/web/src/ui/faq_view.rs`, `ui/landing_view.rs` (landing section), `app/_site/faq.rs`, `lang_or_slug/slug.rs` |
 | API | `crates/web/src/app/api/v1/faqs.rs` |
 
 ## Tests

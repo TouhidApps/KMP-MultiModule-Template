@@ -18,7 +18,7 @@ use crate::{
     features::{self, FeatureCatalog, FeatureDef},
     feedback,
     jobs::{self, JobCatalog, JobDef, ScheduleDef},
-    legal, login_analytics, media, notices, outgoing_calls, pages, push, rate_limits,
+    landing, legal, login_analytics, media, notices, outgoing_calls, pages, push, rate_limits,
     server_errors,
     settings::{self, SettingDef, SettingsCatalog, SettingsGroup},
     shared::PermissionGroup,
@@ -51,6 +51,7 @@ pub fn modules() -> Vec<Module> {
     vec![
         users::MODULE,
         devices::MODULE,
+        landing::MODULE,
         pages::MODULE,
         legal::MODULE,
         faqs::MODULE,

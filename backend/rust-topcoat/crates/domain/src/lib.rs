@@ -26,6 +26,7 @@ pub mod features;
 pub mod feedback;
 pub mod files;
 pub mod jobs;
+pub mod landing;
 pub mod legal;
 pub mod login_analytics;
 pub mod media;

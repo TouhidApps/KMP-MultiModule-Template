@@ -21,6 +21,11 @@ pub fn navigate(cx: &Cx, url: &str) -> Result<Response> {
     }
 }
 
+/// Renders a view as text, to place it in another page.
+pub async fn html(cx: &Cx, view: impl View) -> Result<String> {
+    Ok(view.single().await?.render(cx))
+}
+
 /// Renders a view as an HTML fragment response (no layout).
 pub async fn fragment(cx: &Cx, view: impl View) -> Result<Response> {
     view.single().await?.into_response(cx)

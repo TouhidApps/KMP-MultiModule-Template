@@ -17,7 +17,8 @@ use uuid::Uuid;
 use super::index;
 use crate::{
     app::admin::{
-        banners::banner_id, faqs::faq_id, legal::version_id, notices::notice_id, pages::page_id,
+        banners::banner_id, faqs::faq_id, landing, legal::version_id, notices::notice_id,
+        pages::page_id,
     },
     auth::{can, signed_in},
     http::{ResultExt, fragment, navigate, to_http},
@@ -143,6 +144,7 @@ fn use_href(cx: &Cx, place: &MediaUse) -> String {
         UsedIn::Legal => href!(version_id::show, version_id: place.id).resolve(cx),
         UsedIn::Notice => href!(notice_id::edit, notice_id: place.id).resolve(cx),
         UsedIn::Banner => href!(banner_id::edit, banner_id: place.id).resolve(cx),
+        UsedIn::Landing => href!(landing::index).resolve(cx),
     }
 }
 

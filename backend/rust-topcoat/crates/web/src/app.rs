@@ -42,6 +42,7 @@
 //!     ├── pages.rs            GET  /admin/pages, POST ./preview
 //!     │   ├── new.rs          GET  /admin/pages/new, POST
 //!     │   └── page_id.rs      GET  /admin/pages/{page_id}, POST ./save, ./delete
+//!     ├── landing.rs          GET  /admin/landing, POST ./save, ./preview, ./move
 //!     ├── faqs.rs             GET  /admin/faqs, POST ./preview
 //!     │   ├── new.rs          GET  /admin/faqs/new, POST
 //!     │   ├── faq_id.rs       GET  /admin/faqs/{faq_id}, POST ./save, ./up, ./down, ./delete

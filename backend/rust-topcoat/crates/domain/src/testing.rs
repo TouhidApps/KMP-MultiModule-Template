@@ -51,6 +51,7 @@ use crate::{
         Job, JobCatalog, JobFilter, JobHandlers, JobRepository, JobRunner, JobStatus, JobsService,
         ScheduleState, Scheduler,
     },
+    landing::{Landing, LandingRepository, LandingService},
     legal::{
         AcceptanceCount, LegalAcceptance, LegalDocType, LegalRepository, LegalService, LegalVersion,
     },
@@ -116,6 +117,7 @@ pub struct InMemory {
     pub features: Arc<InMemoryFeatures>,
     pub pages: Arc<InMemoryPages>,
     pub faqs: Arc<InMemoryFaqs>,
+    pub landing: Arc<InMemoryLanding>,
     pub notices: Arc<InMemoryNotices>,
     pub banners: Arc<InMemoryBanners>,
     pub media: Arc<InMemoryMedia>,
@@ -194,6 +196,7 @@ impl InMemory {
             features: Arc::default(),
             pages: Arc::default(),
             faqs: Arc::default(),
+            landing: Arc::default(),
             notices: Arc::default(),
             banners: Arc::default(),
             media: Arc::default(),
@@ -405,6 +408,17 @@ impl InMemory {
             Arc::new(self.audit_service()),
             self.clock(),
             self.site.locales.clone(),
+        )
+    }
+
+    #[must_use]
+    pub fn landing_service(&self) -> LandingService {
+        LandingService::new(
+            self.landing.clone(),
+            Arc::new(self.audit_service()),
+            self.clock(),
+            self.site.locales.clone(),
+            self.site.app_name.clone(),
         )
     }
 
@@ -1448,6 +1462,27 @@ impl PageRepository for InMemoryPages {
         let before = rows.len();
         rows.retain(|row| row.id != id);
         Ok(rows.len() < before)
+    }
+}
+
+/// The one landing page row, with the revision check of the real one.
+#[derive(Debug, Default)]
+pub struct InMemoryLanding(Mutex<Option<Landing>>);
+
+#[async_trait]
+impl LandingRepository for InMemoryLanding {
+    async fn get(&self) -> AppResult<Option<Landing>> {
+        Ok(self.0.lock().expect("lock").clone())
+    }
+
+    async fn save(&self, landing: &Landing, _by: Uuid) -> AppResult<bool> {
+        let mut row = self.0.lock().expect("lock");
+        let stored = row.as_ref().map_or(0, |row| row.revision);
+        if stored + 1 != landing.revision {
+            return Ok(false);
+        }
+        *row = Some(landing.clone());
+        Ok(true)
     }
 }
 

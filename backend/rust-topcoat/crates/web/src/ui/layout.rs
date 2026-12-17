@@ -36,6 +36,9 @@ pub async fn document(
     /// The page's language; English when not given.
     #[default]
     lang: Option<&str>,
+    /// A public page shown inside the admin: its links open nothing.
+    #[default]
+    preview: bool,
     #[default] child: Child<'_>,
 ) -> Result<impl View> {
     let site = &state(cx).site;
@@ -53,6 +56,10 @@ pub async fn document(
                 <meta name="theme-color" content="#4f46e5">
                 // Reset links carry a token in the URL: never send it to other sites.
                 <meta name="referrer" content="same-origin">
+                if preview {
+                    // The preview's frame blocks new windows.
+                    <base target="_blank">
+                }
                 <title>(full_title.as_str())</title>
                 if let (Some(seo), Some(canonical)) = (seo, &canonical) {
                     <meta name="robots" content="index, follow">

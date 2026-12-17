@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **Phase 5 done (next: 6.1)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.10 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
+Status: **6.1 done (next: 6.1b)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.10, 6.1 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -140,7 +140,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 
 | # | Step | What | Status |
 |---|---|---|---|
-| 6.1 | Content from admin | `/admin/landing`: announcement bar, hero, main button, features and closing section, translated, with preview; FAQs stay in their own module. See [the plan](#landing-page-plan-61) | ☐ |
+| 6.1 | Content from admin | `/admin/landing`: announcement bar, hero, main button, features and closing section, translated, with preview; FAQs stay in their own module. See `docs/features/landing-page.md` | ☑ |
 | 6.1b | Page cache | `/` served from memory as ready HTML, with no database query per visitor; a save is live at once. See [the plan](#landing-page-plan-61) | ☐ |
 | 6.1c | More sections | Screenshots and how-it-works, editable like the rest; built after 6.3 and 6.4 | ☐ |
 | 6.2 | Languages | `/{locale}/...` URLs, `hreflang`, language switcher | ☐ |
@@ -151,8 +151,8 @@ page. Work top to bottom: later phases depend on earlier ones.
 
 #### Landing page plan (6.1)
 
-Today `/` works, but its text is written in `app/_site.rs` and every visit reads
-the store links and FAQs from the database. The plan:
+The content (6.1) is built: `docs/features/landing-page.md`. Every visit still reads
+it, the store links and the FAQs from the database; the cache (6.1b) is next. The plan:
 
 **Build order:**
 

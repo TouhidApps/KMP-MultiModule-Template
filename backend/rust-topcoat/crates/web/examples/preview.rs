@@ -80,6 +80,7 @@ async fn main() {
         legal: Arc::new(fakes.legal_service()),
         captcha: preview_captcha(&fakes),
         faqs: Arc::new(fakes.faqs_service()),
+        landing: Arc::new(fakes.landing_service()),
         notices: Arc::new(fakes.notices_service()),
         banners: Arc::new(fakes.banners_service()),
         media: Arc::new(fakes.media_service()),

@@ -193,6 +193,7 @@ pub enum UsedIn {
     Legal,
     Notice,
     Banner,
+    Landing,
 }
 
 impl UsedIn {
@@ -204,6 +205,7 @@ impl UsedIn {
             Self::Legal => "Privacy or terms",
             Self::Notice => "Notice",
             Self::Banner => "Banner",
+            Self::Landing => "Website",
         }
     }
 }
@@ -212,7 +214,8 @@ impl UsedIn {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaUse {
     pub used_in: UsedIn,
-    /// The page, FAQ, legal version, notice or banner.
+    /// The page, FAQ, legal version, notice or banner; nil for the one
+    /// landing page.
     pub id: Uuid,
     /// Its title in the default language.
     pub label: String,

@@ -43,6 +43,7 @@ mod faq_view;
 mod form;
 mod form_feedback;
 mod format;
+mod landing_view;
 mod layout;
 mod legal_view;
 mod library_picker;
@@ -69,6 +70,7 @@ pub use form::{
 };
 pub use form_feedback::{FormNotice, form_outcome, form_status};
 pub use format::{date_time, file_size, number, relative_or_never};
+pub use landing_view::landing_page;
 pub use layout::{Seo, document};
 pub use legal_view::{legal_document, legal_or_builtin, legal_path, legal_version_path};
 pub use library_picker::{media_picker, picked_input};

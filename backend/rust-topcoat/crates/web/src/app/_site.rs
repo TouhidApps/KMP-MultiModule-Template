@@ -13,7 +13,8 @@
 //! Everything here is designed for phones first (see `ui/mod.rs`), uses no
 //! JavaScript and is indexable. `count_view` counts the pages sent.
 //!
-//! Edit the copy in this file to fit your app.
+//! Admins write the landing page on `/admin/landing`; its layout is in
+//! `ui/landing_view.rs`.
 
 pub mod contact;
 pub mod faq;
@@ -24,10 +25,7 @@ pub mod terms;
 
 use std::fmt::Write as _;
 
-use app_domain::{
-    app_status::{Platform, ReleasePolicy},
-    web_analytics::{Client, PageView, Utm},
-};
+use app_domain::web_analytics::{Client, PageView, Utm};
 use topcoat::{
     Result,
     context::Cx,
@@ -39,17 +37,13 @@ use topcoat::{
         response::Response,
         route,
     },
-    view::{View, component, view},
+    view::{View, view},
 };
 
-use self::go::store::store;
 use crate::{
     http::ResultExt,
     state::state,
-    ui::{
-        CTA, SECONDARY_BUTTON, Seo, contact_form_on, contact_translations, faq_list,
-        faq_translations, shown_faqs, site_page,
-    },
+    ui::{contact_form_on, contact_translations, faq_translations, landing_page},
 };
 
 /// Counts every page the site sends to a browser
@@ -107,220 +101,13 @@ fn utm(query: &str) -> Utm {
     }
 }
 
-const FEATURES: [(&str, &str, &str); 6] = [
-    (
-        "📱",
-        "Every platform",
-        "One app for Android, iOS, desktop and the web, with the same features everywhere.",
-    ),
-    (
-        "⚡",
-        "Fast and native",
-        "Built with Kotlin Multiplatform and Compose, so it feels at home on each device.",
-    ),
-    (
-        "🌐",
-        "Your language",
-        "Use it in English or বাংলা. More languages are easy to add.",
-    ),
-    (
-        "🔔",
-        "Always up to date",
-        "The app tells you when a new version is out, and when an update is required.",
-    ),
-    (
-        "🛠️",
-        "Honest about downtime",
-        "Planned maintenance is announced in the app before it happens.",
-    ),
-    (
-        "🔒",
-        "Private by design",
-        "Sign-in is secure and we only keep what the app needs to work.",
-    ),
-];
-
-/// Questions shown on the landing page; the rest are on `/faq`.
-const LANDING_FAQS: usize = 6;
-
+/// `GET /`: what admins wrote on `/admin/landing`, in the default language.
 #[page]
 pub async fn home(cx: &Cx) -> Result<impl View> {
     let app = state(cx);
-    let app_name = app.site.app_name.as_str();
-    let policies = app.app_status.release_policies().await.or_http()?;
-    let description = format!(
-        "{app_name} for Android, iOS, desktop and the web. Fast, private and always up to date."
-    );
-
-    Ok(view! {
-        site_page(title: "Home", seo: Seo { description: &description, path: "/", alternates: &[] },
-            hero(app_name: app_name)
-            features()
-            download(policies: &policies)
-            faq_section()
-        )
-    })
-}
-
-#[component]
-async fn hero(cx: &Cx, app_name: &str) -> Result<impl View> {
-    Ok(view! {
-        <section class="relative overflow-hidden bg-gradient-to-b from-brand-50 to-white">
-            <div class="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-12 pb-16 sm:px-6 sm:pt-20 lg:grid-cols-2 lg:pb-24">
-                <div class="text-center lg:text-left">
-                    <p class="inline-flex rounded-full bg-white px-3 py-1 text-xs font-medium text-brand-700 ring-1 ring-brand-100">
-                        "Android · iOS · Desktop · Web"
-                    </p>
-                    <h1 class="mt-5 text-4xl leading-tight font-semibold tracking-tight text-slate-900 sm:text-5xl lg:text-6xl">
-                        (app_name) <span class="text-brand-600">" in your pocket"</span>
-                    </h1>
-                    <p class="mx-auto mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg lg:mx-0">
-                        "Everything you need, on every device you use. Fast, private and always up to date."
-                    </p>
-                    <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center lg:justify-start">
-                        <a href="#download" class=(CTA)>"Download the app"</a>
-                        <a href="#features" class=(SECONDARY_BUTTON)>"See what it does"</a>
-                    </div>
-                </div>
-                phone_mockup(app_name: app_name)
-            </div>
-        </section>
-    })
-}
-
-/// A phone drawn with CSS: no image to download, sharp on every screen.
-#[component]
-async fn phone_mockup(cx: &Cx, app_name: &str) -> Result<impl View> {
-    Ok(view! {
-        <div class="mx-auto w-56 sm:w-64 lg:w-72" aria-hidden="true">
-            <div class="rounded-[2.5rem] bg-slate-900 p-2.5 shadow-2xl ring-1 ring-slate-900/10">
-                <div class="overflow-hidden rounded-[2rem] bg-white">
-                    <div class="flex items-center justify-between bg-brand-600 px-5 pt-6 pb-5 text-white">
-                        <span class="text-sm font-semibold">(app_name)</span>
-                        <span class="size-7 rounded-full bg-white/25"></span>
-                    </div>
-                    <div class="space-y-3 p-4">
-                        <div class="rounded-xl bg-brand-50 p-3">
-                            <div class="h-2.5 w-24 rounded bg-brand-200"></div>
-                            <div class="mt-2 h-2 w-36 rounded bg-brand-100"></div>
-                        </div>
-                        for width in ["w-28", "w-20", "w-32", "w-24"] {
-                            <div class="flex items-center gap-3 rounded-xl border border-slate-100 p-3">
-                                <span class="size-8 shrink-0 rounded-lg bg-slate-100"></span>
-                                <div class="space-y-1.5">
-                                    <div class=(format!("h-2 rounded bg-slate-200 {width}"))></div>
-                                    <div class="h-2 w-14 rounded bg-slate-100"></div>
-                                </div>
-                            </div>
-                        }
-                        <div class="rounded-xl bg-brand-600 py-2.5 text-center text-xs font-semibold text-white">"Get started"</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    })
-}
-
-#[component]
-async fn features(cx: &Cx) -> Result<impl View> {
-    Ok(view! {
-        <section id="features" class="scroll-mt-20 py-16 sm:py-24">
-            <div class="mx-auto max-w-6xl px-4 sm:px-6">
-                section_heading(eyebrow: "Features", title: "Made for the way you use your phone")
-                <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
-                    for (icon, title, text) in FEATURES {
-                        <div class="card-lift rounded-2xl border border-slate-200 bg-white p-6">
-                            <span class="flex size-11 items-center justify-center rounded-xl bg-brand-50 text-xl" aria-hidden="true">(icon)</span>
-                            <h3 class="mt-4 font-semibold">(title)</h3>
-                            <p class="mt-2 text-sm leading-6 text-slate-600">(text)</p>
-                        </div>
-                    }
-                </div>
-            </div>
-        </section>
-    })
-}
-
-/// Store buttons. URLs come from the admin's App status page, so they are
-/// set in one place, and the buttons lead there through `/go/{store}`,
-/// which counts the click; a platform without a URL shows "Coming soon".
-#[component]
-async fn download(cx: &Cx, policies: &[ReleasePolicy]) -> Result<impl View> {
-    let store_url = |platform: Platform| {
-        policies
-            .iter()
-            .find(|policy| policy.platform == platform)
-            .filter(|policy| !policy.store_url.is_empty())
-            .map(|_| href!(go::store::go, store: platform.to_string()).resolve(cx))
-    };
-    let stores = [
-        ("Get it on", "Google Play", store_url(Platform::Android)),
-        ("Download on the", "App Store", store_url(Platform::Ios)),
-    ];
-
-    Ok(view! {
-        <section id="download" class="scroll-mt-20 bg-slate-900 py-16 text-white sm:py-24">
-            <div class="mx-auto max-w-6xl px-4 text-center sm:px-6">
-                <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">"Get the app"</h2>
-                <p class="mx-auto mt-4 max-w-xl text-slate-300">"Free on Android and iOS. Desktop and web versions use the same account."</p>
-                <div class="mx-auto mt-10 grid max-w-md gap-3 sm:max-w-xl sm:grid-cols-2">
-                    for (small, store, url) in &stores {
-                        if let Some(url) = url {
-                            <a href=(url.as_str()) rel="nofollow" class="flex min-h-14 flex-col items-center justify-center rounded-xl bg-white px-6 py-3 text-slate-900 hover:bg-slate-100">
-                                <span class="text-xs">(*small)</span>
-                                <span class="text-lg font-semibold">(*store)</span>
-                            </a>
-                        } else {
-                            <div class="flex min-h-14 flex-col items-center justify-center rounded-xl px-6 py-3 ring-1 ring-white/20">
-                                <span class="text-lg font-semibold text-slate-300">(*store)</span>
-                                <span class="text-xs text-slate-400">"Coming soon"</span>
-                            </div>
-                        }
-                    }
-                </div>
-            </div>
-        </section>
-    })
-}
-
-/// The first [`LANDING_FAQS`] active FAQs, and a link to `/faq` when there
-/// are more. Hidden while there are none.
-#[component]
-async fn faq_section(cx: &Cx) -> Result<impl View> {
-    let app = state(cx);
-    let faqs = app.faqs.active().await.or_http()?;
-    let more = faqs.len() > LANDING_FAQS;
-    let items = shown_faqs(
-        cx,
-        &faqs[..faqs.len().min(LANDING_FAQS)],
-        app.site.locales.default_locale(),
-    );
-    let all = href!(faq::page).resolve(cx);
-    Ok(view! {
-        if !items.is_empty() {
-            <section id="faq" class="scroll-mt-20 py-16 sm:py-24">
-                <div class="mx-auto max-w-3xl px-4 sm:px-6">
-                    section_heading(eyebrow: "FAQ", title: "Questions and answers")
-                    <div class="mt-10">faq_list(items: items)</div>
-                    if more {
-                        <p class="mt-6 text-center">
-                            <a href=(all.as_str()) class="text-sm font-semibold text-brand-700 hover:underline">"See all questions →"</a>
-                        </p>
-                    }
-                </div>
-            </section>
-        }
-    })
-}
-
-#[component]
-async fn section_heading(cx: &Cx, eyebrow: &str, title: &str) -> Result<impl View> {
-    Ok(view! {
-        <div class="mx-auto max-w-2xl text-center">
-            <p class="text-sm font-semibold text-brand-600">(eyebrow)</p>
-            <h2 class="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">(title)</h2>
-        </div>
-    })
+    let landing = app.landing.current().await.or_http()?;
+    let locale = app.site.locales.default_locale().clone();
+    Ok(view! { landing_page(content: landing.content, locale: locale) })
 }
 
 type TextFile = ([(topcoat::router::HeaderName, HeaderValue); 1], String);

@@ -6,7 +6,6 @@ use app_core::{
     clock::{Clock, SystemClock},
     config::{AppEnv, Config, SiteConfig},
     error::AppResult,
-    locale::Locales,
 };
 use app_domain::{
     access::RolesService,
@@ -29,6 +28,7 @@ use app_domain::{
     feedback::FeedbackService,
     files::{FilesService, UrlSigner},
     jobs::JobsService,
+    landing::LandingService,
     legal::LegalService,
     login_analytics::LoginAnalyticsService,
     media::MediaService,
@@ -59,12 +59,12 @@ use app_infrastructure::{
         PgAppErrorRepository, PgAppStatusRepository, PgAppTokenRepository, PgAuditRepository,
         PgBackupRepository, PgBannerRepository, PgDeviceRepository, PgEmailTemplateRepository,
         PgFaqRepository, PgFeatureRepository, PgFeedbackRepository, PgFileRepository,
-        PgJobRepository, PgLegalRepository, PgLoginAnalyticsRepository, PgMediaRepository,
-        PgMediaUsage, PgNoticeRepository, PgOneTimeTokenRepository, PgOutgoingCallRepository,
-        PgPageRepository, PgPushRepository, PgPushTemplateRepository, PgRateLimitRepository,
-        PgRoleRepository, PgServerErrorRepository, PgSessionRepository, PgSettingsRepository,
-        PgSignInHistoryRepository, PgSystemHealthRepository, PgTwoFactorRepository, PgUsedCaptchas,
-        PgUserRepository, PgWebAnalyticsRepository,
+        PgJobRepository, PgLandingRepository, PgLegalRepository, PgLoginAnalyticsRepository,
+        PgMediaRepository, PgMediaUsage, PgNoticeRepository, PgOneTimeTokenRepository,
+        PgOutgoingCallRepository, PgPageRepository, PgPushRepository, PgPushTemplateRepository,
+        PgRateLimitRepository, PgRoleRepository, PgServerErrorRepository, PgSessionRepository,
+        PgSettingsRepository, PgSignInHistoryRepository, PgSystemHealthRepository,
+        PgTwoFactorRepository, PgUsedCaptchas, PgUserRepository, PgWebAnalyticsRepository,
     },
     secrets::OsSecrets,
     service_checks::{LiveServiceChecks, NamedCheck},
@@ -110,6 +110,7 @@ pub struct AppState {
     pub pages: Arc<PagesService>,
     pub legal: Arc<LegalService>,
     pub faqs: Arc<FaqsService>,
+    pub landing: Arc<LandingService>,
     pub notices: Arc<NoticesService>,
     pub banners: Arc<BannersService>,
     pub media: Arc<MediaService>,
@@ -143,6 +144,7 @@ pub struct Features {
     pub pages: Arc<PagesService>,
     pub legal: Arc<LegalService>,
     pub faqs: Arc<FaqsService>,
+    pub landing: Arc<LandingService>,
     pub notices: Arc<NoticesService>,
     pub banners: Arc<BannersService>,
     pub media: Arc<MediaService>,
@@ -173,6 +175,7 @@ struct ContentServices {
     pages: Arc<PagesService>,
     legal: Arc<LegalService>,
     faqs: Arc<FaqsService>,
+    landing: Arc<LandingService>,
     notices: Arc<NoticesService>,
     banners: Arc<BannersService>,
     media: Arc<MediaService>,
@@ -183,10 +186,18 @@ impl ContentServices {
         pool: &Pool,
         audit: &Arc<AuditService>,
         clock: &Arc<dyn Clock>,
-        locales: &Locales,
+        site: &SiteConfig,
         files: &Arc<FilesService>,
     ) -> Self {
+        let locales = &site.locales;
         Self {
+            landing: Arc::new(LandingService::new(
+                Arc::new(PgLandingRepository::new(pool.clone())),
+                audit.clone(),
+                clock.clone(),
+                locales.clone(),
+                site.app_name.clone(),
+            )),
             media: Arc::new(MediaService::new(
                 Arc::new(PgMediaRepository::new(pool.clone())),
                 Arc::new(PgMediaUsage::new(
@@ -261,6 +272,7 @@ impl AppState {
             pages: features.pages,
             legal: features.legal,
             faqs: features.faqs,
+            landing: features.landing,
             notices: features.notices,
             banners: features.banners,
             media: features.media,
@@ -334,7 +346,7 @@ impl AppState {
             UrlSigner::new(config.files.signing_key.expose().as_bytes()),
             clock.clone(),
         ));
-        let content = ContentServices::postgres(pool, &audit, &clock, &config.site.locales, &files);
+        let content = ContentServices::postgres(pool, &audit, &clock, &config.site, &files);
         let jobs = Arc::new(JobsService::new(
             Arc::new(PgJobRepository::new(pool.clone())),
             audit.clone(),
@@ -373,6 +385,7 @@ impl AppState {
             pages: content.pages,
             legal: content.legal,
             faqs: content.faqs,
+            landing: content.landing,
             notices: content.notices,
             banners: content.banners,
             media: content.media,

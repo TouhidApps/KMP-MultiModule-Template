@@ -53,6 +53,7 @@ pub enum AuditAction {
     FaqDeleted,
     FaqMoved,
     FaqsImported,
+    LandingUpdated,
     NoticeCreated,
     NoticeUpdated,
     NoticeEnded,
@@ -90,7 +91,7 @@ pub enum AuditAction {
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 78] = [
+    pub const ALL: [Self; 79] = [
         Self::AdminSignedIn,
         Self::AdminSignedOut,
         Self::UserSuspended,
@@ -135,6 +136,7 @@ impl AuditAction {
         Self::FaqDeleted,
         Self::FaqMoved,
         Self::FaqsImported,
+        Self::LandingUpdated,
         Self::NoticeCreated,
         Self::NoticeUpdated,
         Self::NoticeEnded,
@@ -219,6 +221,7 @@ impl AuditAction {
             Self::FaqDeleted => "faq.deleted",
             Self::FaqMoved => "faq.moved",
             Self::FaqsImported => "faq.imported",
+            Self::LandingUpdated => "landing.updated",
             Self::NoticeCreated => "notice.created",
             Self::NoticeUpdated => "notice.updated",
             Self::NoticeEnded => "notice.ended",
@@ -303,6 +306,7 @@ impl AuditAction {
             Self::FaqDeleted => "Deleted a FAQ",
             Self::FaqMoved => "Moved a FAQ",
             Self::FaqsImported => "Imported FAQs",
+            Self::LandingUpdated => "Changed the landing page",
             Self::NoticeCreated => "Created a notice",
             Self::NoticeUpdated => "Changed a notice",
             Self::NoticeEnded => "Ended a notice",

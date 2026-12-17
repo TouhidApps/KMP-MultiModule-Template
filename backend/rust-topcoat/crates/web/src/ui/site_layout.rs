@@ -36,6 +36,12 @@ pub async fn site_page(
     /// Inside the app's browser: no header, footer or download buttons.
     #[default]
     bare: bool,
+    /// The bar above the menu: its text and, optionally, where it leads.
+    #[default]
+    announcement: Option<(&str, &str)>,
+    /// Shown in the admin: links don't open.
+    #[default]
+    preview: bool,
     #[default] child: Child<'_>,
 ) -> Result<impl View> {
     let app_name = state(cx).site.app_name.as_str();
@@ -55,8 +61,11 @@ pub async fn site_page(
     }
 
     Ok(view! {
-        document(title: title, seo: Some(seo), lang: lang,
+        document(title: title, seo: Some(seo), lang: lang, preview: preview,
             <div class="flex min-h-full flex-col bg-white">
+                if let Some((text, link)) = announcement {
+                    announcement_bar(text: text, link: link)
+                }
                 if !bare {
                     <header class="sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 backdrop-blur">
                         <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
@@ -96,6 +105,22 @@ pub async fn site_page(
                 }
             </div>
         )
+    })
+}
+
+/// One line of news above the menu; the whole bar is the link, if any.
+#[component]
+async fn announcement_bar(cx: &Cx, text: &str, link: &str) -> Result<impl View> {
+    Ok(view! {
+        <div id="announcement" class="bg-brand-700 text-sm font-medium text-white">
+            if link.is_empty() {
+                <p class="px-4 py-3 text-center">(text)</p>
+            } else {
+                <a href=(link) class="flex min-h-11 items-center justify-center px-4 py-2.5 text-center hover:bg-brand-800">
+                    <span>(text) <span aria-hidden="true">" →"</span></span>
+                </a>
+            }
+        </div>
     })
 }
 

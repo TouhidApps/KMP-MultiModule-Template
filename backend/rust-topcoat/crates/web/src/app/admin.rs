@@ -18,6 +18,7 @@ pub mod faqs;
 pub mod features;
 pub mod feedback;
 pub mod jobs;
+pub mod landing;
 pub mod legal;
 pub mod login_analytics;
 pub mod media;

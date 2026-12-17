@@ -1,0 +1,277 @@
+//! The landing page's content (roadmap 6.1): the form on `/admin/landing`,
+//! its preview, and what visitors see on `/`.
+
+mod common;
+
+use common::{TestApp, VIEWER_EMAIL};
+use http::StatusCode;
+
+/// A urlencoded form from `(name, value)` pairs.
+fn form(fields: &[(&str, &str)]) -> String {
+    form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(fields)
+        .finish()
+}
+
+const IMAGE: &str = "https://cdn.example.com/hero.png";
+
+#[tokio::test]
+async fn a_save_shows_on_the_next_visit() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+
+    let before = app.get("/", None).await;
+    let saved = app
+        .post_form(
+            "/admin/landing/save",
+            &form(&[
+                ("revision", "0"),
+                ("announcement[en]", "Eid sale: 20% off"),
+                ("announcement_link", "/contact"),
+                ("hero_title[en]", "Money, sorted"),
+                ("hero_title[bn]", "টাকার হিসাব"),
+                ("hero_image_url", IMAGE),
+                ("hero_image_alt[en]", "The app's home screen"),
+                ("button_label[en]", "Try it"),
+                ("button_link", "https://example.com/try"),
+                ("feature_0_icon", "💸"),
+                ("feature_0_title[en]", "Budgets"),
+                ("feature_0_text[en]", "Plan your month."),
+                ("closing_title[en]", "Start today"),
+            ]),
+            Some(&cookie),
+            true,
+        )
+        .await;
+    let after = app.get("/", None).await;
+
+    assert!(before.body.contains("KMP.BD in your pocket"));
+    assert!(!before.body.contains("id=\"announcement\""));
+    assert!(saved.body.contains("Saved."));
+    assert!(saved.body.contains("name=\"revision\" value=\"1\""));
+    for shown in [
+        "id=\"announcement\"",
+        "Eid sale: 20% off",
+        "href=\"/contact\"",
+        "Money, sorted",
+        IMAGE,
+        "href=\"https://example.com/try\"",
+        "Try it",
+        "Budgets",
+        "Start today",
+        // Not changed: still the built-in text.
+        "Made for the way you use your phone",
+    ] {
+        assert!(after.body.contains(shown), "missing {shown}");
+    }
+    assert!(!after.body.contains("KMP.BD in your pocket"));
+    assert!(
+        !after.body.contains("Every platform"),
+        "written features replace the built-in ones"
+    );
+}
+
+#[tokio::test]
+async fn bad_links_are_refused_and_the_text_stays_in_the_form() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+
+    let refused = app
+        .post_form(
+            "/admin/landing/save",
+            &form(&[
+                ("revision", "0"),
+                ("hero_title[en]", "Keep me"),
+                ("hero_image_url", "http://example.com/a.png"),
+                ("button_link", "javascript:alert(1)"),
+                ("announcement_link", "//other.example"),
+                ("feature_2_title[en]", "No icon"),
+            ]),
+            Some(&cookie),
+            true,
+        )
+        .await;
+    let site = app.get("/", None).await;
+
+    assert!(refused.body.contains("Check the fields marked in red"));
+    assert!(refused.body.contains("Keep me"));
+    assert_eq!(
+        refused.body.matches("a part of this page such as").count(),
+        2,
+        "both links"
+    );
+    assert!(
+        refused
+            .body
+            .contains("Use an https:// address or an image from the media library.")
+    );
+    assert!(refused.body.contains("Add an emoji."));
+    assert!(!site.body.contains("Keep me"));
+}
+
+#[tokio::test]
+async fn text_is_escaped_on_the_site_and_in_the_preview() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+    let attack = form(&[
+        ("revision", "0"),
+        ("hero_title[en]", "<script>alert(1)</script>"),
+    ]);
+
+    let preview = app
+        .post_form("/admin/landing/preview", &attack, Some(&cookie), true)
+        .await;
+    app.post_form("/admin/landing/save", &attack, Some(&cookie), true)
+        .await;
+    let site = app.get("/", None).await;
+
+    assert!(site.body.contains("&lt;script&gt;alert(1)"));
+    assert!(!site.body.contains("<script"));
+    assert!(!preview.body.contains("<script"));
+    assert!(
+        !preview.body.contains("&lt;script"),
+        "escaped twice: once for the page, once for the attribute"
+    );
+}
+
+#[tokio::test]
+async fn the_preview_shows_the_real_page_per_language_without_saving() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+
+    let preview = app
+        .post_form(
+            "/admin/landing/preview",
+            &form(&[
+                ("revision", "0"),
+                ("hero_title[en]", "Draft title"),
+                ("hero_title[bn]", "খসড়া শিরোনাম"),
+                ("button_link", "javascript:alert(1)"),
+            ]),
+            Some(&cookie),
+            true,
+        )
+        .await;
+    let site = app.get("/", None).await;
+
+    assert_eq!(preview.status, StatusCode::OK);
+    assert_eq!(preview.body.matches("<iframe").count(), 2);
+    assert_eq!(
+        preview.body.matches("sandbox=\"\"").count(),
+        2,
+        "nothing in the preview can run or open"
+    );
+    assert!(
+        !preview.body.contains("<head"),
+        "htmx removes the first <head> of a response, with its stylesheet, \
+         even inside an attribute"
+    );
+    assert_eq!(preview.body.matches("&lt;head>").count(), 2);
+    assert!(preview.body.contains("Draft title"));
+    assert!(preview.body.contains("খসড়া শিরোনাম"));
+    assert!(preview.body.contains("Google Play"), "the whole page");
+    assert!(
+        !preview.body.contains("javascript:"),
+        "a refused link is not used"
+    );
+    assert!(!site.body.contains("Draft title"));
+}
+
+#[tokio::test]
+async fn features_move_up_and_down_before_saving() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+    let fields = [
+        ("revision", "0"),
+        ("feature_0_icon", "1️⃣"),
+        ("feature_0_title[en]", "One"),
+        ("feature_1_icon", "2️⃣"),
+        ("feature_1_title[en]", "Two"),
+    ];
+
+    let moved = app
+        .post_form(
+            "/admin/landing/move",
+            &form(&[&fields[..], &[("move", "1-up")]].concat()),
+            Some(&cookie),
+            true,
+        )
+        .await;
+    let at_the_top = app
+        .post_form(
+            "/admin/landing/move",
+            &form(&[&fields[..], &[("move", "0-up")]].concat()),
+            Some(&cookie),
+            true,
+        )
+        .await;
+    let nonsense = app
+        .post_form(
+            "/admin/landing/move",
+            &form(&[&fields[..], &[("move", "99-down")]].concat()),
+            Some(&cookie),
+            true,
+        )
+        .await;
+
+    let first = |body: &str| body.find("value=\"One\"") < body.find("value=\"Two\"");
+    assert!(!first(&moved.body), "Two is first now");
+    assert!(moved.body.contains("Save to keep the new order."));
+    assert!(first(&at_the_top.body));
+    assert!(first(&nonsense.body));
+}
+
+#[tokio::test]
+async fn a_save_over_someone_elses_is_refused() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+    let save = |title: &'static str| form(&[("revision", "0"), ("hero_title[en]", title)]);
+
+    app.post_form("/admin/landing/save", &save("First"), Some(&cookie), true)
+        .await;
+    let stale = app
+        .post_form("/admin/landing/save", &save("Second"), Some(&cookie), true)
+        .await;
+
+    assert!(stale.body.contains("Someone else saved the landing page"));
+    assert!(stale.body.contains("Second"), "the text stays");
+    assert!(app.get("/", None).await.body.contains("First"));
+}
+
+#[tokio::test]
+async fn viewers_see_the_form_but_cannot_change_it() {
+    let app = TestApp::new().await;
+    app.add_viewer().await;
+    let cookie = app.sign_in_as(VIEWER_EMAIL).await;
+
+    let page = app.get("/admin/landing", Some(&cookie)).await;
+    let refused = app
+        .post_form(
+            "/admin/landing/save",
+            &form(&[("revision", "0"), ("hero_title[en]", "No")]),
+            Some(&cookie),
+            true,
+        )
+        .await;
+
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("KMP.BD in your pocket"), "pre-filled");
+    assert!(page.body.contains("<fieldset disabled"));
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn the_form_needs_permission() {
+    let app = TestApp::new().await;
+    app.add_admin_with_permissions("faqs@example.com", &["faqs.view"])
+        .await;
+    let cookie = app.sign_in_as("faqs@example.com").await;
+
+    let page = app.get("/admin/landing", Some(&cookie)).await;
+    let preview = app
+        .post_form("/admin/landing/preview", "revision=0", Some(&cookie), true)
+        .await;
+
+    assert_eq!(page.status, StatusCode::FORBIDDEN);
+    assert_eq!(preview.status, StatusCode::FORBIDDEN);
+}
