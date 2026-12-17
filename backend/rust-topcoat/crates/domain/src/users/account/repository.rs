@@ -39,6 +39,15 @@ pub trait AccountRepository: Send + Sync {
     /// Deletes the account and, through the database, its tokens. `false`
     /// when it did not exist.
     async fn delete(&self, id: Uuid) -> AppResult<bool>;
+    /// `None` clears the name.
+    async fn update_name(&self, id: Uuid, name: Option<&str>) -> AppResult<()>;
+    async fn update_password(&self, id: Uuid, password_hash: &str) -> AppResult<()>;
+    /// `email` is already lower case. Fails with `conflict` when it is taken.
+    async fn update_email(&self, id: Uuid, email: &str) -> AppResult<()>;
+    /// The profile photo (a file in `files`).
+    async fn photo(&self, id: Uuid) -> AppResult<Option<Uuid>>;
+    /// Sets or clears the photo and returns the one it replaced.
+    async fn set_photo(&self, id: Uuid, file_id: Option<Uuid>) -> AppResult<Option<Uuid>>;
 }
 
 /// The `app_user_tokens` table.
@@ -58,6 +67,13 @@ pub trait AppTokenRepository: Send + Sync {
     async fn mark_used(&self, id: Uuid, at: DateTime<Utc>) -> AppResult<bool>;
     async fn revoke_family(&self, family_id: Uuid, at: DateTime<Utc>) -> AppResult<()>;
     async fn revoke_user(&self, user_id: Uuid, at: DateTime<Utc>) -> AppResult<()>;
+    /// Every sign-in of the user except the family `keep` (this device).
+    async fn revoke_user_except(
+        &self,
+        user_id: Uuid,
+        keep: Uuid,
+        at: DateTime<Utc>,
+    ) -> AppResult<()>;
     /// Families of `user_id` with a pair that is unspent, unrevoked and whose
     /// refresh token works at `now`.
     async fn count_active_families(&self, user_id: Uuid, now: DateTime<Utc>) -> AppResult<u64>;

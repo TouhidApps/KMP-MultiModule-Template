@@ -169,6 +169,62 @@ impl AccountRepository for PgAccountRepository {
             .map_err(db_error)?;
         Ok(result.rows_affected() == 1)
     }
+
+    async fn update_name(&self, id: Uuid, name: Option<&str>) -> AppResult<()> {
+        sqlx::query("UPDATE app_users SET name = $2 WHERE id = $1")
+            .bind(id)
+            .bind(name)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn update_password(&self, id: Uuid, password_hash: &str) -> AppResult<()> {
+        sqlx::query("UPDATE app_users SET password_hash = $2 WHERE id = $1")
+            .bind(id)
+            .bind(password_hash)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn update_email(&self, id: Uuid, email: &str) -> AppResult<()> {
+        sqlx::query("UPDATE app_users SET email = $2 WHERE id = $1")
+            .bind(id)
+            .bind(email)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn photo(&self, id: Uuid) -> AppResult<Option<Uuid>> {
+        let photo: Option<Option<Uuid>> =
+            sqlx::query_scalar("SELECT photo_file_id FROM app_users WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(db_error)?;
+        Ok(photo.flatten())
+    }
+
+    async fn set_photo(&self, id: Uuid, file_id: Option<Uuid>) -> AppResult<Option<Uuid>> {
+        // The old value comes from the same statement, so two uploads at
+        // once each get the photo they replaced.
+        let previous: Option<Option<Uuid>> = sqlx::query_scalar(
+            "UPDATE app_users u SET photo_file_id = $2 \
+             FROM (SELECT id, photo_file_id FROM app_users WHERE id = $1 FOR UPDATE) old \
+             WHERE u.id = old.id RETURNING old.photo_file_id",
+        )
+        .bind(id)
+        .bind(file_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(previous.flatten())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -321,6 +377,25 @@ impl AppTokenRepository for PgAppTokenRepository {
             "UPDATE app_user_tokens SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL",
         )
         .bind(user_id)
+        .bind(at)
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn revoke_user_except(
+        &self,
+        user_id: Uuid,
+        keep: Uuid,
+        at: DateTime<Utc>,
+    ) -> AppResult<()> {
+        sqlx::query(
+            "UPDATE app_user_tokens SET revoked_at = $3 \
+             WHERE user_id = $1 AND family_id <> $2 AND revoked_at IS NULL",
+        )
+        .bind(user_id)
+        .bind(keep)
         .bind(at)
         .execute(&self.pool)
         .await

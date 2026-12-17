@@ -339,6 +339,23 @@ impl TestApp {
         screenshot: Option<&[u8]>,
         headers: &[(&str, &str)],
     ) -> TestResponse {
+        self.api_multipart_file(
+            uri,
+            texts,
+            screenshot.map(|bytes| ("screenshot", bytes)),
+            headers,
+        )
+        .await
+    }
+
+    /// A `multipart/form-data` API call with texts and one file part.
+    pub async fn api_multipart_file(
+        &self,
+        uri: &str,
+        texts: &[(&str, &str)],
+        file: Option<(&str, &[u8])>,
+        headers: &[(&str, &str)],
+    ) -> TestResponse {
         const BOUNDARY: &str = "api-boundary-7MA4YWxkTrZu0gW";
         let mut body = Vec::new();
         for (name, text) in texts {
@@ -349,10 +366,10 @@ impl TestApp {
                 .as_bytes(),
             );
         }
-        if let Some(bytes) = screenshot {
+        if let Some((field, bytes)) = file {
             body.extend(
                 format!(
-                    "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"screenshot\"; filename=\"screen.png\"\r\nContent-Type: image/png\r\n\r\n"
+                    "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"screen.png\"\r\nContent-Type: image/png\r\n\r\n"
                 )
                 .as_bytes(),
             );

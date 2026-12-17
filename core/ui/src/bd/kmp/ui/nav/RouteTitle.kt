@@ -17,5 +17,9 @@ fun NavKey?.screenTitle(strings: Strings): String = when (this) {
     is Route.SignIn -> strings.account
     is Route.SignUp -> strings.createAccount
     is Route.EmailCode -> strings.signInWithCode
+    is Route.Profile -> strings.profile
+    is Route.ChangePassword -> if (hasPassword) strings.changePassword else strings.setPassword
+    is Route.ChangeEmail -> strings.changeEmail
+    is Route.DeleteAccount -> strings.deleteAccount
     else -> strings.appName
 }

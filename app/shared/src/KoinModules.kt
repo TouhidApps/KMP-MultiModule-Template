@@ -34,6 +34,7 @@ import io.ktor.client.HttpClient
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
+import bd.kmp.user.di.userModule
 
 /** The client that refreshes tokens; it never sends one itself. */
 private val RefreshClient = named("refresh")
@@ -73,6 +74,7 @@ val appModules: List<Module> = listOf(
     aboutModule,
     moreModule,
     authModule,
+    userModule,
     notificationModule,
     settingsModule,
 )

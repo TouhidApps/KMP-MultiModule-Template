@@ -11,6 +11,7 @@ import bd.kmp.language.languageEntry
 import bd.kmp.more.moreEntry
 import bd.kmp.notification.notificationEntry
 import bd.kmp.settings.settingsEntry
+import bd.kmp.user.userEntry
 
 /** Every screen of the app. App status and welcome alerts are overlays, not routes. */
 fun appEntryProvider(): (NavKey) -> NavEntry<NavKey> = entryProvider {
@@ -22,4 +23,5 @@ fun appEntryProvider(): (NavKey) -> NavEntry<NavKey> = entryProvider {
     notificationEntry()
     settingsEntry()
     authEntry()
+    userEntry()
 }

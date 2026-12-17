@@ -173,4 +173,58 @@ object StringsBn : Strings {
         get() = "আপনার সেশন শেষ হয়েছে। আবার সাইন ইন করুন।"
     override fun codeSentTo(email: String) = "$email ঠিকানায় একটি কোড পাঠানো হয়েছে। এটি ১০ মিনিট কাজ করবে।"
     override fun signedInAs(email: String) = "$email হিসেবে সাইন ইন করা আছে"
+    override val profile: String
+        get() = "প্রোফাইল"
+    override val editProfile: String
+        get() = "প্রোফাইল সম্পাদনা"
+    override val name: String
+        get() = "নাম"
+    override val save: String
+        get() = "সংরক্ষণ করুন"
+    override val retry: String
+        get() = "আবার চেষ্টা করুন"
+    override val profilePhoto: String
+        get() = "প্রোফাইল ছবি"
+    override val changePhoto: String
+        get() = "ছবি বদলান"
+    override val removePhoto: String
+        get() = "ছবি সরান"
+    override val changePassword: String
+        get() = "পাসওয়ার্ড বদলান"
+    override val setPassword: String
+        get() = "পাসওয়ার্ড সেট করুন"
+    override val setPasswordHint: String
+        get() = "আপনার অ্যাকাউন্ট ইমেইলে পাঠানো কোড দিয়ে সাইন ইন করে। পাসওয়ার্ড দিয়েও সাইন ইন করতে একটি পাসওয়ার্ড যোগ করুন।"
+    override val currentPassword: String
+        get() = "বর্তমান পাসওয়ার্ড"
+    override val newPassword: String
+        get() = "নতুন পাসওয়ার্ড"
+    override val passwordChanged: String
+        get() = "পাসওয়ার্ড সংরক্ষণ হয়েছে। আপনার অন্য ডিভাইসগুলো থেকে সাইন আউট করা হয়েছে।"
+    override val changeEmail: String
+        get() = "ইমেইল বদলান"
+    override val newEmail: String
+        get() = "নতুন ইমেইল"
+    override val changeEmailHint: String
+        get() = "নতুন ঠিকানাটি আপনার কিনা যাচাই করতে সেখানে একটি কোড পাঠানো হবে।"
+    override val emailChanged: String
+        get() = "আপনার ইমেইল বদলানো হয়েছে।"
+    override val deleteAccount: String
+        get() = "অ্যাকাউন্ট মুছুন"
+    override val deleteAccountWarning: String
+        get() = "এতে আপনার অ্যাকাউন্ট, ছবি ও তথ্য চিরতরে মুছে যাবে। এটি আর ফেরানো যাবে না।"
+    override val deleteAccountWithCodeHint: String
+        get() = "আপনার ইমেইলে একটি কোড পাঠান, তারপর নিশ্চিত করতে কোডটি লিখুন।"
+    override val deleteMyAccount: String
+        get() = "আমার অ্যাকাউন্ট মুছুন"
+    override val accountDeleted: String
+        get() = "আপনার অ্যাকাউন্ট মুছে ফেলা হয়েছে।"
+    override val signInToSeeProfile: String
+        get() = "আপনার প্রোফাইল দেখতে সাইন ইন করুন।"
+    override val errorCurrentPasswordField: String
+        get() = "এটি আপনার বর্তমান পাসওয়ার্ড নয়।"
+    override val errorEmailUnavailable: String
+        get() = "এমন একটি সঠিক ইমেইল দিন যা অন্য কোনো অ্যাকাউন্ট ব্যবহার করে না।"
+    override val errorPhotoField: String
+        get() = "৫ MB পর্যন্ত একটি PNG, JPEG বা WebP ছবি বেছে নিন।"
 }

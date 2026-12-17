@@ -13,6 +13,7 @@ modules:
   - core/ui
   - feature/about
   - feature/auth
+  - feature/user
   - feature/alertWelcome
   - feature/appStatus
   - feature/flowers

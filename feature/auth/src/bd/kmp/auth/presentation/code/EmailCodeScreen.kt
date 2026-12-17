@@ -12,9 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.kmp.auth.domain.model.AuthField
-import bd.kmp.auth.presentation.components.AuthForm
-import bd.kmp.auth.presentation.components.AuthTextField
-import bd.kmp.auth.presentation.components.FormError
+import bd.kmp.ui.customUI.FormColumn
+import bd.kmp.ui.customUI.FormTextField
+import bd.kmp.ui.customUI.FormErrorText
 import bd.kmp.auth.presentation.components.authMessage
 import bd.kmp.auth.presentation.components.fieldMessage
 import bd.kmp.auth.presentation.components.general
@@ -43,11 +43,11 @@ fun EmailCodeScreen(contract: EmailCodeContract) {
 
 @Composable
 internal fun EmailCodeContent(state: EmailCodeState, strings: Strings, onEvent: (EmailCodeEvents) -> Unit) {
-    AuthForm {
+    FormColumn {
         Text(strings.signInWithCode, style = MaterialTheme.typography.headlineMedium)
         if (state.codeSent) {
             Text(strings.codeSentTo(state.email.trim()), style = MaterialTheme.typography.bodyMedium)
-            AuthTextField(
+            FormTextField(
                 value = state.code,
                 onValueChange = { onEvent(EmailCodeEvents.CodeChanged(it)) },
                 label = strings.code,
@@ -55,7 +55,7 @@ internal fun EmailCodeContent(state: EmailCodeState, strings: Strings, onEvent: 
                 error = strings.fieldMessage(AuthField.Code).takeIf { state.error.on(AuthField.Code) },
                 onDone = { onEvent(EmailCodeEvents.Verify) },
             )
-            FormError(state.error.general?.let(strings::authMessage))
+            FormErrorText(state.error.general?.let(strings::authMessage))
             Button(
                 onClick = { onEvent(EmailCodeEvents.Verify) },
                 enabled = !state.isLoading,
@@ -69,7 +69,7 @@ internal fun EmailCodeContent(state: EmailCodeState, strings: Strings, onEvent: 
             }
         } else {
             Text(strings.signInWithCodeHint, style = MaterialTheme.typography.bodyMedium)
-            AuthTextField(
+            FormTextField(
                 value = state.email,
                 onValueChange = { onEvent(EmailCodeEvents.EmailChanged(it)) },
                 label = strings.email,
@@ -77,7 +77,7 @@ internal fun EmailCodeContent(state: EmailCodeState, strings: Strings, onEvent: 
                 error = strings.fieldMessage(AuthField.Email).takeIf { state.error.on(AuthField.Email) },
                 onDone = { onEvent(EmailCodeEvents.SendCode) },
             )
-            FormError(state.error.general?.let(strings::authMessage))
+            FormErrorText(state.error.general?.let(strings::authMessage))
             Button(
                 onClick = { onEvent(EmailCodeEvents.SendCode) },
                 enabled = !state.isLoading,

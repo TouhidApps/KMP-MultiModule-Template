@@ -9,9 +9,11 @@ there are no newsletters or bulk emails.
 
 | Key | Sent when | Values | Built-in languages |
 |---|---|---|---|
-| `app.sign_in_code` | signing in to the app with a code; confirming account deletion | `code` (required), `minutes` | en, bn |
+| `app.sign_in_code` | signing in to the app with a code; confirming account deletion; confirming a new email (sent to the new address) | `code` (required), `minutes` | en, bn |
 | `app.welcome` | a new app account (password, code, Google or Apple). **Off until an admin turns it on** | | en, bn |
 | `app.account_deleted` | a user deleted their account | | en, bn |
+| `app.password_changed` | a user set or changed their password in the app | | en, bn |
+| `app.email_changed` | a user moved their account to another email (sent to the **old** address, without the new one) | | en, bn |
 | `admin.sign_in_code` | an admin signs in with a code | `code` (required), `minutes` | en |
 | `admin.password_reset` | an admin forgot their password | `link` (required), `minutes` | en |
 | `admin.already_registered` | registering with an email that has an account | | en |

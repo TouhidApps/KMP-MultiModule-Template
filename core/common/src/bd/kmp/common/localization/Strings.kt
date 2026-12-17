@@ -94,4 +94,33 @@ interface Strings {
     val sessionEndedMessage: String
     fun codeSentTo(email: String): String
     fun signedInAs(email: String): String
+
+    // Profile (feature/user)
+    val profile: String
+    val editProfile: String
+    val name: String
+    val save: String
+    val retry: String
+    val profilePhoto: String
+    val changePhoto: String
+    val removePhoto: String
+    val changePassword: String
+    val setPassword: String
+    val setPasswordHint: String
+    val currentPassword: String
+    val newPassword: String
+    val passwordChanged: String
+    val changeEmail: String
+    val newEmail: String
+    val changeEmailHint: String
+    val emailChanged: String
+    val deleteAccount: String
+    val deleteAccountWarning: String
+    val deleteAccountWithCodeHint: String
+    val deleteMyAccount: String
+    val accountDeleted: String
+    val signInToSeeProfile: String
+    val errorCurrentPasswordField: String
+    val errorEmailUnavailable: String
+    val errorPhotoField: String
 }

@@ -6,7 +6,8 @@ Status: **done** (roadmap step 7.2). App: `feature/auth`. API:
 ## What it does
 
 - **More → Account** opens sign-in. When signed in, the same screen shows
-  "Signed in as …" and **Sign out**.
+  "Signed in as …", **Edit profile** (opens the [profile](app-profile.md),
+  `feature/user`) and **Sign out**.
 - **Sign in** with email and password.
 - **Create account** with an optional name, email, password and a required
   checkbox: "I have read and agree to the Terms of Service and the Privacy
@@ -14,7 +15,7 @@ Status: **done** (roadmap step 7.2). App: `feature/auth`. API:
 - **Sign in with a code**: the app emails a 6-digit code (10 minutes). A first
   code sign-in creates the account. This is also **Forgot password**: the
   backend has no reset link, so the user signs in with a code and changes the
-  password in their profile (step 7.3).
+  password in their [profile](app-profile.md).
 - **Continue with Google / Apple** buttons, shown only when the app has a
   provider (see below).
 - **Session ended**: when the server refuses the refresh token, a dialog says

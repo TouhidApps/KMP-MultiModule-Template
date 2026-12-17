@@ -20,10 +20,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.kmp.auth.domain.model.AuthField
 import bd.kmp.auth.domain.model.AuthUser
 import bd.kmp.auth.domain.model.SocialProvider
-import bd.kmp.auth.presentation.components.AuthForm
-import bd.kmp.auth.presentation.components.AuthTextField
-import bd.kmp.auth.presentation.components.FormError
-import bd.kmp.auth.presentation.components.PasswordField
+import bd.kmp.ui.customUI.FormColumn
+import bd.kmp.ui.customUI.FormTextField
+import bd.kmp.ui.customUI.FormErrorText
+import bd.kmp.ui.customUI.PasswordTextField
 import bd.kmp.auth.presentation.components.authMessage
 import bd.kmp.auth.presentation.components.fieldMessage
 import bd.kmp.auth.presentation.components.general
@@ -49,7 +49,12 @@ fun SignInScreen(contract: SignInContract) {
     val user = state.user
     when {
         state.isCheckingSession -> ProgressUi(true)
-        user != null -> AccountContent(user, env.strings) { contract.onEvent(SignInEvents.SignOut) }
+        user != null -> AccountContent(
+            user = user,
+            strings = env.strings,
+            onEditProfile = { env.navigate(Route.Profile) },
+            onSignOut = { contract.onEvent(SignInEvents.SignOut) },
+        )
         else -> SignInContent(
             state = state,
             strings = env.strings,
@@ -62,10 +67,12 @@ fun SignInScreen(contract: SignInContract) {
 }
 
 @Composable
-private fun AccountContent(user: AuthUser, strings: Strings, onSignOut: () -> Unit) {
-    AuthForm {
+private fun AccountContent(user: AuthUser, strings: Strings, onEditProfile: () -> Unit, onSignOut: () -> Unit) {
+    FormColumn {
         user.name?.let { Text(it, style = MaterialTheme.typography.headlineSmall) }
         Text(strings.signedInAs(user.email), style = MaterialTheme.typography.bodyLarge)
+        // feature/user's screen, opened by route: the features don't depend on each other.
+        Button(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) { Text(strings.editProfile) }
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text(strings.signOut) }
     }
 }
@@ -78,22 +85,22 @@ fun SignInContent(
     onForgotPassword: () -> Unit,
     onCreateAccount: () -> Unit,
 ) {
-    AuthForm {
+    FormColumn {
         Text(strings.signIn, style = MaterialTheme.typography.headlineMedium)
-        AuthTextField(
+        FormTextField(
             value = state.email,
             onValueChange = { onEvent(SignInEvents.EmailChanged(it)) },
             label = strings.email,
             keyboardType = KeyboardType.Email,
             error = strings.fieldMessage(AuthField.Email).takeIf { state.error.on(AuthField.Email) },
         )
-        PasswordField(
+        PasswordTextField(
             value = state.password,
             onValueChange = { onEvent(SignInEvents.PasswordChanged(it)) },
             error = strings.fieldMessage(AuthField.Password).takeIf { state.error.on(AuthField.Password) },
             onDone = { onEvent(SignInEvents.Submit) },
         )
-        FormError(state.error.general?.let(strings::authMessage))
+        FormErrorText(state.error.general?.let(strings::authMessage))
         Button(
             onClick = { onEvent(SignInEvents.Submit) },
             enabled = !state.isLoading,

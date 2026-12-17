@@ -18,11 +18,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.kmp.auth.domain.model.AuthField
-import bd.kmp.auth.presentation.components.AuthForm
-import bd.kmp.auth.presentation.components.AuthTextField
-import bd.kmp.auth.presentation.components.FormError
+import bd.kmp.ui.customUI.FormColumn
+import bd.kmp.ui.customUI.FormTextField
+import bd.kmp.ui.customUI.FormErrorText
 import bd.kmp.auth.presentation.components.LegalPage
-import bd.kmp.auth.presentation.components.PasswordField
+import bd.kmp.ui.customUI.PasswordTextField
 import bd.kmp.auth.presentation.components.authMessage
 import bd.kmp.auth.presentation.components.fieldMessage
 import bd.kmp.auth.presentation.components.general
@@ -68,30 +68,30 @@ internal fun SignUpContent(
     onOpenLegal: (LegalPage) -> Unit,
     onSignIn: () -> Unit,
 ) {
-    AuthForm {
+    FormColumn {
         Text(strings.createAccount, style = MaterialTheme.typography.headlineMedium)
-        AuthTextField(
+        FormTextField(
             value = state.name,
             onValueChange = { onEvent(SignUpEvents.NameChanged(it)) },
             label = strings.nameOptional,
             keyboardType = KeyboardType.Text,
             error = strings.fieldMessage(AuthField.Name).takeIf { state.error.on(AuthField.Name) },
         )
-        AuthTextField(
+        FormTextField(
             value = state.email,
             onValueChange = { onEvent(SignUpEvents.EmailChanged(it)) },
             label = strings.email,
             keyboardType = KeyboardType.Email,
             error = strings.fieldMessage(AuthField.Email).takeIf { state.error.on(AuthField.Email) },
         )
-        PasswordField(
+        PasswordTextField(
             value = state.password,
             onValueChange = { onEvent(SignUpEvents.PasswordChanged(it)) },
             error = strings.fieldMessage(AuthField.Password).takeIf { state.error.on(AuthField.Password) },
             onDone = {},
         )
         TermsCheckbox(state, strings, onEvent, onOpenLegal)
-        FormError(state.error.general?.let(strings::authMessage))
+        FormErrorText(state.error.general?.let(strings::authMessage))
         Button(
             onClick = { onEvent(SignUpEvents.Submit) },
             enabled = !state.isLoading,
@@ -120,7 +120,7 @@ private fun TermsCheckbox(
         Checkbox(checked = state.acceptedTerms, onCheckedChange = null)
         Text(strings.agreeToTerms, style = MaterialTheme.typography.bodyMedium)
     }
-    if (state.error.on(AuthField.Terms)) FormError(strings.fieldMessage(AuthField.Terms))
+    if (state.error.on(AuthField.Terms)) FormErrorText(strings.fieldMessage(AuthField.Terms))
     Row {
         TextButton(onClick = { onOpenLegal(LegalPage.Terms) }) { Text(strings.termsOfService) }
         TextButton(onClick = { onOpenLegal(LegalPage.Privacy) }) { Text(strings.privacyPolicy) }

@@ -20,7 +20,8 @@ app). Every response that carries tokens or the user has `Cache-Control: no-stor
 | POST | `/api/v1/auth/apple` | `{idToken, nonce?, name?}` | tokens |
 | POST | `/api/v1/auth/refresh` | `{refreshToken}` | a new pair of tokens |
 | POST | `/api/v1/auth/sign-out` | — (Bearer) | `{signedOut: true}`, always |
-| GET | `/api/v1/me` | — (Bearer) | the user |
+| GET | `/api/v1/me` | — (Bearer) | the profile: the user plus `hasPassword` and `photoUrl` |
+| POST | `/api/v1/me/profile`, `/me/photo`, `/me/remove-photo`, `/me/password`, `/me/email-code`, `/me/email` | see [app profile](app-profile.md) | |
 | POST | `/api/v1/me/delete-code` | — (Bearer) | emails a code (accounts with no password) |
 | POST | `/api/v1/me/delete` | `{password}` or `{code}` (Bearer) | `{deleted: true}` |
 
@@ -117,5 +118,6 @@ Send the access token as `Authorization: Bearer <accessToken>`.
 ## Next
 
 - The app's screens are done: [app sign-in screens](app-sign-in.md); tokens:
-  [app sign-in tokens](app-tokens.md).
+  [app sign-in tokens](app-tokens.md); profile, password, email and photo:
+  [app profile](app-profile.md).
 - The admin user page (step 1.4): linked providers, sign-in history.

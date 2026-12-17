@@ -131,6 +131,7 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | GET | `/admin/rate-limits?days=&kind=` | API calls, top callers and refused calls. Every `/api/` call is limited per IP address, install and user ([docs](../../docs/features/rate-limits.md)) |
 | GET | `/admin/devices?test=1`; POST `./rows/mark` | App installs, search, platform and test device filters, mark test devices ([docs](../../docs/features/devices.md)) |
 | GET | `/api/v1/me`; POST `./delete-code`, `./delete` | The signed-in app user; delete account ([docs](../../docs/features/app-auth.md)) |
+| POST | `/api/v1/me/profile`, `./photo`, `./remove-photo`, `./password`, `./email-code`, `./email` | Name, photo, password and email of the signed-in app user ([docs](../../docs/features/app-profile.md)) |
 | GET/POST | `/auth/login` | Branded sign-in with a password |
 | GET | `/auth/email-code`, POST `./send`, `./verify` | Sign in with a 6-digit code sent by email |
 | GET/POST | `/auth/forgot-password` | Emails a reset link |

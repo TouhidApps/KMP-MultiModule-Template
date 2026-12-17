@@ -1,4 +1,6 @@
-package bd.kmp.auth.presentation.components
+package bd.kmp.ui.customUI
+
+// Form building blocks shared by every feature with a form (sign in, profile).
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,14 +35,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import bd.kmp.ui.customUI.clearFocusOnTapOutside
 import bd.kmp.ui.nav.LocalStrings
 
 private val FORM_MAX_WIDTH = 480.dp
 
 /** A centred, scrolling form column that stays above the keyboard. */
 @Composable
-internal fun AuthForm(content: @Composable () -> Unit) {
+fun FormColumn(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -59,7 +60,7 @@ internal fun AuthForm(content: @Composable () -> Unit) {
 
 /** A single-line field; [error] is shown under it. [onDone] makes the key "Done", otherwise "Next". */
 @Composable
-internal fun AuthTextField(
+fun FormTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -98,18 +99,19 @@ internal fun AuthTextField(
 }
 
 @Composable
-internal fun PasswordField(
+fun PasswordTextField(
     value: String,
     onValueChange: (String) -> Unit,
     error: String?,
-    onDone: () -> Unit,
+    onDone: (() -> Unit)?,
+    label: String = LocalStrings.current.password,
 ) {
     val strings = LocalStrings.current
     var visible by rememberSaveable { mutableStateOf(false) }
-    AuthTextField(
+    FormTextField(
         value = value,
         onValueChange = onValueChange,
-        label = strings.password,
+        label = label,
         keyboardType = KeyboardType.Password,
         error = error,
         onDone = onDone,
@@ -127,7 +129,7 @@ internal fun PasswordField(
 
 /** An error that belongs to no field. */
 @Composable
-internal fun FormError(text: String?) {
+fun FormErrorText(text: String?) {
     if (text == null) return
     Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
 }

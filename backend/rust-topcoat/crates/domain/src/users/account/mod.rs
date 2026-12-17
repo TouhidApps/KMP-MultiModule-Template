@@ -7,6 +7,7 @@ pub(crate) mod emails;
 mod history;
 mod identity;
 mod model;
+mod profile;
 mod repository;
 mod service;
 
@@ -22,5 +23,6 @@ pub use model::{
     EmailCode, IssuedTokens, MIN_PASSWORD_CHARS, REFRESH_TOKEN_DAYS, SIGN_UP_CLOSED_MESSAGE,
     SUSPENDED_MESSAGE, SignUp, TokenPair,
 };
+pub use profile::Profile;
 pub use repository::{AccountRepository, AppCodeRepository, AppTokenRepository};
 pub use service::{AccountDeps, AccountService};

@@ -184,6 +184,7 @@ impl InMemory {
                 users: users.clone(),
                 passwords: Mutex::default(),
                 identities: Mutex::default(),
+                photos: Mutex::default(),
             }),
             app_tokens: Arc::default(),
             devices: Arc::new(InMemoryDevices {
@@ -2873,6 +2874,7 @@ pub struct InMemoryAccounts {
     users: Arc<InMemoryUsers>,
     passwords: Mutex<HashMap<Uuid, String>>,
     identities: Mutex<Vec<(IdentityProvider, String, Uuid)>>,
+    photos: Mutex<HashMap<Uuid, Uuid>>,
 }
 
 impl InMemoryAccounts {
@@ -2995,7 +2997,56 @@ impl AccountRepository for InMemoryAccounts {
             .lock()
             .expect("lock")
             .retain(|(_, _, user)| *user != id);
+        self.photos.lock().expect("lock").remove(&id);
         Ok(users.len() < before)
+    }
+
+    async fn update_name(&self, id: Uuid, name: Option<&str>) -> AppResult<()> {
+        if let Some(user) = self
+            .users
+            .0
+            .lock()
+            .expect("lock")
+            .iter_mut()
+            .find(|user| user.id == id)
+        {
+            user.name = name.map(str::to_owned);
+        }
+        Ok(())
+    }
+
+    async fn update_password(&self, id: Uuid, password_hash: &str) -> AppResult<()> {
+        self.passwords
+            .lock()
+            .expect("lock")
+            .insert(id, password_hash.to_owned());
+        Ok(())
+    }
+
+    async fn update_email(&self, id: Uuid, email: &str) -> AppResult<()> {
+        let mut users = self.users.0.lock().expect("lock");
+        if users
+            .iter()
+            .any(|user| user.email == email && user.id != id)
+        {
+            return Err(AppError::Conflict("email taken".into()));
+        }
+        if let Some(user) = users.iter_mut().find(|user| user.id == id) {
+            email.clone_into(&mut user.email);
+        }
+        Ok(())
+    }
+
+    async fn photo(&self, id: Uuid) -> AppResult<Option<Uuid>> {
+        Ok(self.photos.lock().expect("lock").get(&id).copied())
+    }
+
+    async fn set_photo(&self, id: Uuid, file_id: Option<Uuid>) -> AppResult<Option<Uuid>> {
+        let mut photos = self.photos.lock().expect("lock");
+        Ok(match file_id {
+            Some(file_id) => photos.insert(id, file_id),
+            None => photos.remove(&id),
+        })
     }
 }
 
@@ -3123,6 +3174,20 @@ impl AppTokenRepository for InMemoryAppTokens {
     async fn revoke_user(&self, user_id: Uuid, at: DateTime<Utc>) -> AppResult<()> {
         for pair in self.0.lock().expect("lock").iter_mut() {
             if pair.user_id == user_id && pair.revoked_at.is_none() {
+                pair.revoked_at = Some(at);
+            }
+        }
+        Ok(())
+    }
+
+    async fn revoke_user_except(
+        &self,
+        user_id: Uuid,
+        keep: Uuid,
+        at: DateTime<Utc>,
+    ) -> AppResult<()> {
+        for pair in self.0.lock().expect("lock").iter_mut() {
+            if pair.user_id == user_id && pair.family_id != keep && pair.revoked_at.is_none() {
                 pair.revoked_at = Some(at);
             }
         }

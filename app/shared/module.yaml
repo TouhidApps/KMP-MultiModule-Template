@@ -10,6 +10,7 @@ dependencies:
   - //core/ui
   - //feature/about
   - //feature/auth
+  - //feature/user
   - //feature/appStatus
   - //feature/alertWelcome
   - //feature/flowers

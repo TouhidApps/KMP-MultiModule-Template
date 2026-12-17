@@ -3239,3 +3239,117 @@ async fn backups_are_made_listed_and_expire(pool: PgPool) {
         (Some(at(30)), false)
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn app_users_change_their_profile(pool: PgPool) {
+    use app_domain::{
+        files::{FileRepository, StoredFile, Uploader, Visibility},
+        users::{
+            AppUser,
+            account::{AccountRepository, AppTokenRepository, TokenPair},
+        },
+    };
+    use app_infrastructure::postgres::{PgAccountRepository, PgAppTokenRepository};
+
+    let accounts = PgAccountRepository::new(pool.clone());
+    let tokens = PgAppTokenRepository::new(pool.clone());
+    let files = PgFileRepository::new(pool.clone());
+    let user = |email: &str| AppUser {
+        id: Uuid::now_v7(),
+        email: email.into(),
+        name: None,
+        status: UserStatus::Active,
+        created_at: now(),
+        last_sign_in_at: None,
+    };
+    let ada = user("ada@example.com");
+    let other = user("other@example.com");
+    accounts.create(&ada, None).await.unwrap();
+    accounts.create(&other, None).await.unwrap();
+
+    accounts.update_name(ada.id, Some("Ada")).await.unwrap();
+    accounts.update_password(ada.id, "hash 2").await.unwrap();
+    accounts
+        .update_email(ada.id, "new@example.com")
+        .await
+        .unwrap();
+    let taken = accounts.update_email(ada.id, "other@example.com").await;
+    let found = accounts
+        .find_credentials_by_id(ada.id)
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(found.user.name.as_deref(), Some("Ada"));
+    assert_eq!(found.user.email, "new@example.com");
+    assert_eq!(found.password_hash.as_deref(), Some("hash 2"));
+    assert!(matches!(taken, Err(app_core::error::AppError::Conflict(_))));
+
+    let file = |name: &str| {
+        let id = Uuid::now_v7();
+        StoredFile {
+            id,
+            key: format!("public/2026/12/{id}.png"),
+            visibility: Visibility::Public,
+            content_type: "image/png".into(),
+            original_name: name.into(),
+            size_bytes: 10,
+            width: Some(1),
+            height: Some(1),
+            sha256: "a".repeat(64),
+            uploaded_by: Uploader::AppUser(ada.id),
+            created_at: now(),
+        }
+    };
+    let (first, second) = (file("a.png"), file("b.png"));
+    files.insert(&first).await.unwrap();
+    files.insert(&second).await.unwrap();
+
+    assert_eq!(
+        accounts.set_photo(ada.id, Some(first.id)).await.unwrap(),
+        None
+    );
+    assert_eq!(
+        accounts.set_photo(ada.id, Some(second.id)).await.unwrap(),
+        Some(first.id)
+    );
+    assert_eq!(accounts.photo(ada.id).await.unwrap(), Some(second.id));
+    files.delete(second.id).await.unwrap();
+    assert_eq!(accounts.photo(ada.id).await.unwrap(), None);
+
+    let pair = |family_id: Uuid, seed: u8| TokenPair {
+        id: Uuid::now_v7(),
+        user_id: ada.id,
+        family_id,
+        access_hash: [seed; 32],
+        refresh_hash: [seed + 1; 32],
+        access_expires_at: now() + Duration::minutes(15),
+        refresh_expires_at: now() + Duration::days(30),
+        created_at: now(),
+        used_at: None,
+        revoked_at: None,
+    };
+    let (here, elsewhere) = (Uuid::now_v7(), Uuid::now_v7());
+    tokens.insert(&pair(here, 10)).await.unwrap();
+    tokens.insert(&pair(elsewhere, 20)).await.unwrap();
+    tokens
+        .revoke_user_except(ada.id, here, now())
+        .await
+        .unwrap();
+
+    assert!(
+        tokens
+            .find_by_access(&[10; 32], now())
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        tokens
+            .find_by_access(&[20; 32], now())
+            .await
+            .unwrap()
+            .is_none()
+    );
+}

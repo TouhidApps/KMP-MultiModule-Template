@@ -58,6 +58,22 @@ sealed class Route : NavKey {
     @Serializable
     data class EmailCode(val email: String = "") : Route()
 
+    /** The signed-in user's profile: photo, name, email (feature/user). */
+    @Serializable
+    data object Profile : Route()
+
+    /** [hasPassword] false: a code-only account sets its first password. */
+    @Serializable
+    data class ChangePassword(val hasPassword: Boolean = true) : Route()
+
+    /** Moves the account to another email, confirmed with a code sent there. */
+    @Serializable
+    data object ChangeEmail : Route()
+
+    /** [hasPassword] false: deletion is confirmed with an emailed code. */
+    @Serializable
+    data class DeleteAccount(val hasPassword: Boolean = true) : Route()
+
     /** Not a screen: navigating to it pops the back stack. */
     @Serializable
     data object Back : Route()

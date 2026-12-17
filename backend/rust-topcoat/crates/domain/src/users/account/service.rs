@@ -49,9 +49,9 @@ pub struct AccountDeps {
 
 /// The app's sign-in API: accounts, tokens and account deletion.
 pub struct AccountService {
-    deps: AccountDeps,
+    pub(super) deps: AccountDeps,
     /// Wrong passwords per email.
-    passwords: LoginThrottle,
+    pub(super) passwords: LoginThrottle,
     /// Codes requested per email.
     code_requests: LoginThrottle,
     /// Verified for unknown emails, so timing does not reveal accounts.
@@ -469,7 +469,7 @@ impl AccountService {
         Ok(())
     }
 
-    async fn check_code(&self, email: &str, raw_code: &str) -> AppResult<()> {
+    pub(super) async fn check_code(&self, email: &str, raw_code: &str) -> AppResult<()> {
         let code: String = raw_code.chars().filter(char::is_ascii_digit).collect();
         let now = self.deps.clock.now();
         let pending = self
@@ -548,7 +548,7 @@ impl AccountService {
     }
 }
 
-fn token_hash(token: &str) -> [u8; 32] {
+pub(super) fn token_hash(token: &str) -> [u8; 32] {
     sha256(&["app_token", token])
 }
 

@@ -33,6 +33,10 @@ class NavSerializationTest {
             Route.FlowerDetails(flowerId = 7),
             Route.AboutNext(Route.AboutNext.Data(title = "Licenses", aboutType = "license")),
             Route.EmailCode(email = "sam@example.com"),
+            Route.Profile,
+            Route.ChangePassword(hasPassword = false),
+            Route.ChangeEmail,
+            Route.DeleteAccount(hasPassword = false),
             Route.Home,
         )
         routes.forEach { route ->

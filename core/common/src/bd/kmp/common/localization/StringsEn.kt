@@ -173,4 +173,58 @@ object StringsEn : Strings {
         get() = "Your session ended. Please sign in again."
     override fun codeSentTo(email: String) = "We sent a code to $email. It works for 10 minutes."
     override fun signedInAs(email: String) = "Signed in as $email"
+    override val profile: String
+        get() = "Profile"
+    override val editProfile: String
+        get() = "Edit profile"
+    override val name: String
+        get() = "Name"
+    override val save: String
+        get() = "Save"
+    override val retry: String
+        get() = "Try again"
+    override val profilePhoto: String
+        get() = "Profile photo"
+    override val changePhoto: String
+        get() = "Change photo"
+    override val removePhoto: String
+        get() = "Remove photo"
+    override val changePassword: String
+        get() = "Change password"
+    override val setPassword: String
+        get() = "Set a password"
+    override val setPasswordHint: String
+        get() = "Your account signs in with emailed codes. Add a password to sign in with it too."
+    override val currentPassword: String
+        get() = "Current password"
+    override val newPassword: String
+        get() = "New password"
+    override val passwordChanged: String
+        get() = "Password saved. Your other devices were signed out."
+    override val changeEmail: String
+        get() = "Change email"
+    override val newEmail: String
+        get() = "New email"
+    override val changeEmailHint: String
+        get() = "We'll send a code to the new address to check that it's yours."
+    override val emailChanged: String
+        get() = "Your email was changed."
+    override val deleteAccount: String
+        get() = "Delete account"
+    override val deleteAccountWarning: String
+        get() = "This deletes your account, your photo and your data for good. It can't be undone."
+    override val deleteAccountWithCodeHint: String
+        get() = "Send a code to your email, then enter it to confirm."
+    override val deleteMyAccount: String
+        get() = "Delete my account"
+    override val accountDeleted: String
+        get() = "Your account was deleted."
+    override val signInToSeeProfile: String
+        get() = "Sign in to see your profile."
+    override val errorCurrentPasswordField: String
+        get() = "That is not your current password."
+    override val errorEmailUnavailable: String
+        get() = "Enter a valid email that no other account uses."
+    override val errorPhotoField: String
+        get() = "Choose a PNG, JPEG or WebP photo up to 5 MB."
 }
