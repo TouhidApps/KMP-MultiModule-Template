@@ -37,6 +37,22 @@ object StringsEn : Strings {
         get() = "Notifications"
     override val notificationsEmpty: String
         get() = "No notifications yet"
+    override val notices: String
+        get() = "Notices"
+    override val notice: String
+        get() = "Notice"
+    override val noticesEmpty: String
+        get() = "No notices right now"
+    override val noticeEnded: String
+        get() = "This notice has ended."
+    override val closeNotice: String
+        get() = "Close notice"
+    override val noticeInfo: String
+        get() = "Info"
+    override val noticeWarning: String
+        get() = "Warning"
+    override val noticeCritical: String
+        get() = "Important"
     override val markAllRead: String
         get() = "Mark all read"
     override val settings: String

@@ -129,15 +129,10 @@ as for [notices](notices.md#statuses): Hidden, Scheduled, Live, Ended.
   (an old screen). The app can ignore the answer.
 - Send one per tap, and don't retry in a loop.
 
-KMP side, not built yet (roadmap phase 7):
-- A `feature/banners` module: fetch on start and on resume (`core/network`,
-  `ResultNet`), and keep the last answer and `ETag` in `core/database`.
-- `home_top` as a pager with dots that turns every few seconds;
-  `home_feed` as a card; `more` as a strip. Load images with the app's
-  image loader, with `title` as the content description.
-- On tap: `web` opens the `InAppBrowser`; `screen` maps the route to a
-  Navigation 3 `Route` (unknown routes do nothing). Send the click in the
-  background, and log a `ui_click` with the banner id.
+KMP side: done in roadmap 7.7, in `feature/notice` (not a separate
+module): `home_top` on Home and `more` on More, as a pager with dots; taps
+count a click and open the link. See [app notices](app-notices.md).
+`home_feed` has no slot yet, and the cache with `ETag` comes with 7.9.
 
 ## Table
 

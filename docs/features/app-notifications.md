@@ -35,7 +35,7 @@ the list and the tray alike. Anything it doesn't trust opens the list.
 | `type` | Opens | Rules |
 |---|---|---|
 | `default` | the notification list | |
-| `deeplink` | `home` → Home, `notices` and `notice_details` → the list (until notices exist, 7.7), `profile`, `settings`, `more` | unknown page → the list; `notice_details` needs an `id` of letters, digits, `-`, `_` |
+| `deeplink` | `home` → Home, `notices` → Notices, `notice_details` → that notice ([app notices](app-notices.md)), `profile`, `settings`, `more` | unknown page → the list; `notice_details` needs an `id` of letters, digits, `-`, `_`, or it opens the list |
 | `app_update` | this app's store page (`StoreLink`); the list where there is none | never a link from the push |
 | `web_url` | the page in the browser | `https://` only, no spaces, no `user@`, up to 500 characters |
 

@@ -21,5 +21,6 @@ modules:
   - feature/language
   - feature/more
   - feature/notification
+  - feature/notice
   - feature/settings
   - server

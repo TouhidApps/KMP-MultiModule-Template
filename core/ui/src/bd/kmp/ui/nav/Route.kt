@@ -47,6 +47,14 @@ sealed class Route : NavKey {
     @Serializable
     data object Notification : Route()
 
+    /** Announcements from the admin (feature/notice). */
+    @Serializable
+    data object Notices : Route()
+
+    /** One notice; it is loaded from the notices the app has now. */
+    @Serializable
+    data class NoticeDetails(val noticeId: String) : Route()
+
     /** Sign in, or the signed-in account with Sign out (feature/auth). */
     @Serializable
     data object SignIn : Route()

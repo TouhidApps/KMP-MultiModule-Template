@@ -17,6 +17,8 @@ val navSerializersModule = SerializersModule {
         subclass(Route.More::class, Route.More.serializer())
         subclass(Route.Settings::class, Route.Settings.serializer())
         subclass(Route.Notification::class, Route.Notification.serializer())
+        subclass(Route.Notices::class, Route.Notices.serializer())
+        subclass(Route.NoticeDetails::class, Route.NoticeDetails.serializer())
         subclass(Route.SignIn::class, Route.SignIn.serializer())
         subclass(Route.SignUp::class, Route.SignUp.serializer())
         subclass(Route.EmailCode::class, Route.EmailCode.serializer())

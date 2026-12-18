@@ -19,6 +19,14 @@ interface Strings {
     val more: String
     val notifications: String
     val notificationsEmpty: String
+    val notices: String
+    val notice: String
+    val noticesEmpty: String
+    val noticeEnded: String
+    val closeNotice: String
+    val noticeInfo: String
+    val noticeWarning: String
+    val noticeCritical: String
     val markAllRead: String
     val settings: String
     val darkMode: String

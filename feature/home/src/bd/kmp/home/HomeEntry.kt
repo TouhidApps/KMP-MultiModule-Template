@@ -1,5 +1,6 @@
 package bd.kmp.home
 
+import androidx.compose.runtime.Composable
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import bd.kmp.home.presentation.HomeViewModel
@@ -10,14 +11,15 @@ import bd.kmp.ui.nav.TwoPaneScene
 import org.koin.compose.viewmodel.koinViewModel
 
 
-fun EntryProviderScope<NavKey>.homeEntry() {
+/** [top] goes above the home content: the app puts notices and banners there. */
+fun EntryProviderScope<NavKey>.homeEntry(top: @Composable () -> Unit = {}) {
     entry<Route.Home>(
         metadata = TwoPaneScene.twoPane()
     ) { key ->
 
         val homeContract: HomeContract = koinViewModel<HomeViewModel>()
 
-        HomeScreen(homeContract)
+        HomeScreen(homeContract, top)
 
     }
 }

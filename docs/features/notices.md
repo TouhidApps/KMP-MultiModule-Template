@@ -109,15 +109,10 @@ Worked out from the flag and the clock, never stored:
   and revision. It changes when a notice starts, ends, changes or is
   hidden. Send it back in `If-None-Match` to get `304`.
 
-KMP side, not built yet (roadmap phase 7):
-- A `feature/notice` module: fetch on start and on resume (`core/network`,
-  `ResultNet`), keep the last answer and `ETag` in `core/database`.
-- Show the first notice as a banner or card on the home screen, coloured
-  by `severity`, with a close button only when `dismissible`.
-- Remember closed notice `id`s in `core/preferences`, so a closed notice
-  stays closed. An edited notice keeps its id and stays closed too.
-- Render `bodyHtml`, or `bodyMd` with a Markdown renderer. Open links in
-  the `InAppBrowser`.
+KMP side: done in roadmap 7.7 (`feature/notice`): the home card, the list
+and a notice's page, with closed notices kept on the device. See
+[app notices](app-notices.md). The cache with `ETag` comes with the offline
+cache (7.9).
 
 ## Table
 

@@ -38,6 +38,8 @@ class NavSerializationTest {
             Route.ChangeEmail,
             Route.DeleteAccount(hasPassword = false),
             Route.Home,
+            Route.Notices,
+            Route.NoticeDetails(noticeId = "01a2b3"),
         )
         routes.forEach { route ->
             val restored = json.decodeFromString(serializer, json.encodeToString(serializer, route))

@@ -18,6 +18,7 @@ dependencies:
   - //feature/language
   - //feature/more
   - //feature/notification
+  - //feature/notice
   - //feature/settings
   - $compose.runtime
   - $compose.foundation

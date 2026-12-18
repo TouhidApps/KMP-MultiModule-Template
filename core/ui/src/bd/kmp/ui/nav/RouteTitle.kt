@@ -14,6 +14,8 @@ fun NavKey?.screenTitle(strings: Strings): String = when (this) {
     is Route.More -> strings.more
     is Route.Settings -> strings.settings
     is Route.Notification -> strings.notifications
+    is Route.Notices -> strings.notices
+    is Route.NoticeDetails -> strings.notice
     is Route.SignIn -> strings.account
     is Route.SignUp -> strings.createAccount
     is Route.EmailCode -> strings.signInWithCode

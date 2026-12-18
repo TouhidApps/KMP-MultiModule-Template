@@ -16,6 +16,8 @@ class RouteTitleTest {
         assertEquals(StringsEn.account, Route.SignIn.screenTitle(StringsEn))
         assertEquals(StringsBn.createAccount, Route.SignUp.screenTitle(StringsBn))
         assertEquals(StringsEn.signInWithCode, Route.EmailCode().screenTitle(StringsEn))
+        assertEquals(StringsEn.notices, Route.Notices.screenTitle(StringsEn))
+        assertEquals(StringsBn.notice, Route.NoticeDetails("n1").screenTitle(StringsBn))
     }
 
     @Test

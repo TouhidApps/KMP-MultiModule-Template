@@ -42,7 +42,8 @@ import org.koin.compose.viewmodel.koinViewModel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    contract: HomeContract
+    contract: HomeContract,
+    top: @Composable () -> Unit = {},
 ) {
     val env = rememberScreenEnv()
 
@@ -59,6 +60,7 @@ fun HomeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        top()
         Spacer(modifier = Modifier.height(15.dp))
 
         Row(

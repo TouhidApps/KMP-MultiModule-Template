@@ -48,6 +48,7 @@ import bd.kmp.network.config.AppConfigSource
 import bd.kmp.network.createHttpClient
 import bd.kmp.common.platform.currentAppPlatform
 import bd.kmp.notification.di.notificationModule
+import bd.kmp.notice.di.noticeModule
 import bd.kmp.settings.di.settingsModule
 import io.ktor.client.HttpClient
 import org.koin.core.module.Module
@@ -137,5 +138,6 @@ val appModules: List<Module> = listOf(
     authModule,
     userModule,
     notificationModule,
+    noticeModule,
     settingsModule,
 )

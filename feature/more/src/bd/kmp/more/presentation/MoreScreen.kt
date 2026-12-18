@@ -21,7 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.kmp.ui.rememberScreenEnv
 
 @Composable
-fun MoreScreen(contract: MoreContract) {
+fun MoreScreen(contract: MoreContract, top: @Composable () -> Unit = {}) {
     val env = rememberScreenEnv()
     val state by contract.state.collectAsStateWithLifecycle()
 
@@ -31,6 +31,7 @@ fun MoreScreen(contract: MoreContract) {
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.padding(24.dp),
         )
+        top()
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             items(state.items, key = { it.route.toString() }) { item ->
                 ListItem(

@@ -10,10 +10,11 @@ import bd.kmp.ui.nav.Route
 import bd.kmp.ui.rememberScreenEnv
 import org.koin.compose.getKoin
 
-/** The route each page opens. One notice opens the list until notices exist (roadmap 7.7). */
-internal fun AppPage.route(): Route = when (this) {
+/** The route each page opens; [param] is the notice id for [AppPage.NoticeDetails]. */
+internal fun AppPage.route(param: String?): Route = when (this) {
     AppPage.Home -> Route.Home
-    AppPage.Notices, AppPage.NoticeDetails -> Route.Notification
+    AppPage.Notices -> Route.Notices
+    AppPage.NoticeDetails -> param?.let { Route.NoticeDetails(it) } ?: Route.Notices
     AppPage.Profile -> Route.Profile
     AppPage.Settings -> Route.Settings
     AppPage.More -> Route.More
@@ -29,7 +30,7 @@ internal fun rememberPushActionPerformer(): (PushAction) -> Unit {
         { action ->
             when (action) {
                 PushAction.OpenList -> env.navigate(Route.Notification)
-                is PushAction.OpenPage -> env.navigate(action.page.route())
+                is PushAction.OpenPage -> env.navigate(action.page.route(action.param))
                 is PushAction.OpenWeb -> uriHandler.openUri(action.url)
                 PushAction.UpdateApp -> koin.getOrNull<StoreLink>()?.url()
                     ?.let(uriHandler::openUri)

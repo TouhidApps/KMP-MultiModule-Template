@@ -1,0 +1,49 @@
+product:
+  type: kmp/lib
+  platforms: [ jvm, android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+# Notices (GET api/v1/notices) and promo banners (GET api/v1/banners):
+# the list, one notice, the home card and the banner slots (docs/features/app-notices.md).
+dependencies:
+  - //core/common
+  - //core/ui
+  - //core/network
+  - //core/preferences
+  - $compose.runtime
+  - $compose.foundation
+  - $compose.material3
+  - $compose.ui
+  - $compose.components.resources
+  - $compose.preview
+  - $libs.compose.iconExtended
+  - $libs.androidx.lifecycle.viewmodel.compose
+  - $libs.androidx.lifecycle.runtime.compose
+  - $libs.androidx.lifecycle.viewmodel.nav3
+  - $libs.androidx.nav3.ui
+  - $libs.androidx.material3.adaptive
+  - $libs.koin.core
+  - $libs.koin.compose
+  - $libs.koin.compose.viewmodel
+  - $libs.kotlinx.serialization.json
+  - $libs.ktor.client.core
+
+test-dependencies:
+  - $libs.kotlinx.coroutines.test
+  - $libs.ktor.client.mock
+
+test-dependencies@jvm:
+  - $compose.desktop.currentOs
+
+dependencies@android:
+  - $compose.uiTooling
+
+settings:
+  compose:
+    enabled: true
+    resources:
+      packageName: bd.kmp.feature.notice.resources
+      exposedAccessors: true
+  kotlin:
+    serialization:
+      enabled: true
+    optIns: [ kotlin.time.ExperimentalTime ]

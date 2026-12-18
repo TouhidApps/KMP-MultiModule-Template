@@ -37,6 +37,22 @@ object StringsBn : Strings {
         get() = "নোটিফিকেশন"
     override val notificationsEmpty: String
         get() = "কোনো নোটিফিকেশন নেই"
+    override val notices: String
+        get() = "নোটিশ"
+    override val notice: String
+        get() = "নোটিশ"
+    override val noticesEmpty: String
+        get() = "এখন কোনো নোটিশ নেই"
+    override val noticeEnded: String
+        get() = "এই নোটিশের সময় শেষ হয়ে গেছে।"
+    override val closeNotice: String
+        get() = "নোটিশ বন্ধ করুন"
+    override val noticeInfo: String
+        get() = "তথ্য"
+    override val noticeWarning: String
+        get() = "সতর্কতা"
+    override val noticeCritical: String
+        get() = "জরুরি"
     override val markAllRead: String
         get() = "সব পড়া হয়েছে"
     override val settings: String
