@@ -10,6 +10,7 @@ import bd.kmp.common.env.AppEnvironment
 import bd.kmp.feature.alertwelcome.WelcomeAlert
 import bd.kmp.feature.alertwelcome.WelcomeAlertViewModel
 import bd.kmp.language.domain.usecase.GetLanguageUseCase
+import bd.kmp.network.device.DeviceRegistration
 import bd.kmp.ui.LocalizationManager
 import bd.kmp.ui.env.LocalAppEnvironment
 import bd.kmp.ui.nav.MainNavigation
@@ -25,9 +26,12 @@ fun App() {
     val environment: AppEnvironment = koinInject()
     val getLanguage: GetLanguageUseCase = koinInject()
 
-    // Restore the language the user picked last time.
+    val deviceRegistration: DeviceRegistration = koinInject()
+
+    // Restore the language the user picked last time, then check in with it.
     LaunchedEffect(Unit) {
         LocalizationManager.updateLanguage(getLanguage())
+        deviceRegistration.start()
     }
 
     CompositionLocalProvider(LocalAppEnvironment provides environment) {

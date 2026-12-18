@@ -1,5 +1,6 @@
 package bd.kmp.user.di
 
+import bd.kmp.network.AccountSignal
 import bd.kmp.network.forgetCachedTokens
 import bd.kmp.user.data.datasource.remote.api.UserApi
 import bd.kmp.user.data.datasource.remote.api.UserApiImpl
@@ -26,7 +27,15 @@ val userModule: Module = module {
     factory<UserApi> { UserApiImpl(get()) }
     single<UserRepository> {
         val client: HttpClient = get()
-        UserRepositoryImpl(api = get(), store = get(), onTokensChanged = { client.forgetCachedTokens() })
+        val account: AccountSignal = get()
+        UserRepositoryImpl(
+            api = get(),
+            store = get(),
+            onTokensChanged = {
+                client.forgetCachedTokens()
+                account.notifyChanged()
+            },
+        )
     }
     factory { GetProfileUseCase(get()) }
     factory { UpdateNameUseCase(get()) }

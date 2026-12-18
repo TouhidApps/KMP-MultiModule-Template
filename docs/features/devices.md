@@ -1,6 +1,7 @@
 # Devices
 
-Status: **done** (roadmap step 1.2). Backend: `backend/rust-topcoat`.
+Status: **done** (backend: roadmap step 1.2, `backend/rust-topcoat`; app: step 7.5,
+`core/network` + `core/firebase`).
 
 Every install of the KMP app reports itself, so admins can see who uses which
 platform and version, and later steps can send [pushes](push.md) (Phase 3) and count
@@ -63,8 +64,44 @@ exists, never the token itself.
 
 ## KMP app
 
-Send `testBuild: EnvConfig.isUat` with every check-in, so every UAT build
-on a tester's phone gets test sends without anyone marking it.
+`DeviceRegistration` (`core/network/.../device/`) checks in:
+
+- **on start**, once the app has restored the user's language (`App.kt`);
+- **when the push token changes** (a new FCM token, or notifications turned
+  on or off as seen at the next token);
+- **when the account changes**: sign-in, sign-out and account deletion raise
+  `AccountSignal` (where `feature/auth` and `feature/user` already drop the
+  client's cached tokens), and a session the server ended raises `SessionSignal`.
+
+A newer reason replaces a check-in still in flight. A failed one is only
+logged; the next start or change sends it again. The check-in goes through the
+app's `HttpClient`, so a signed-in user's token goes along and links the device.
+
+What it sends:
+
+| Field | From |
+|---|---|
+| `installationId` | `InstallationIdStore` (`core/preferences`): a random UUID made once, the same one [remote config](remote-config.md) sends |
+| `platform`, `appVersion`, `build` | `currentAppPlatform`, `AppEnvironment.versionName` / `versionCode` |
+| `osVersion`, `model` | `currentDeviceDetails()` (`core/common`, per platform; cut to 100 characters). Android: release and maker + model. iOS: system version and `UIDevice.model`. Desktop: OS name + version and CPU arch. Web: none. |
+| `locale` | the app's language (`en`, `bn`), the language pushes should use |
+| `pushToken` | `PushTokenSource` (`core/common`); left out when null |
+| `testBuild` | `true` in UAT and debug builds |
+
+**Push token per platform**
+
+- **Android:** `FcmPushTokens` (`core/firebase`), bound only when the
+  environment has a Firebase project. It gives the token only while
+  notifications are allowed. `AppMessagingService` (declared in
+  `app/androidApp`'s manifest) passes new tokens on. On Android 13+ nothing
+  asks for the notification permission yet (that comes with the notification
+  inbox, step 7.6), so those devices check in without a token until then.
+- **iOS, desktop, web:** `NoPushTokens`. iOS needs the Firebase iOS SDK linked
+  from Xcode (`core/firebase` is Android only); it checks in without a token.
+
+App tests: `DeviceRegistrationTest` (body, null token left out, start, token
+change, account change, failures, start once, long values) and
+`DeviceDetailsTest`.
 
 ## Code
 

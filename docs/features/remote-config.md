@@ -114,7 +114,7 @@ and when any API call answers "under maintenance". It no longer calls
   kept offline, others for 24 hours) is unchanged.
 - **Install id:** `InstallationIdStore` (`core/preferences`) makes a random UUID
   the first time and keeps it (`app.installation_id`). It decides partial
-  rollouts. [Device registration](devices.md) (step 7.5) sends the same id.
+  rollouts. [Device registration](devices.md) sends the same id.
 - Still to do: the About texts in `core/common/.../Const.kt` keep their
   built-in values; read them from `settings.*` when the About page is reworked.
 

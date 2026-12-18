@@ -20,7 +20,19 @@ import bd.kmp.core.preferences.SettingsKeyValueStore
 import bd.kmp.feature.alertwelcome.alertWelcomeModule
 import bd.kmp.language.di.languageModule
 import bd.kmp.more.di.moreModule
+import bd.kmp.network.AccountSignal
 import bd.kmp.network.ApiTokenRefresher
+import bd.kmp.network.device.DeviceApp
+import bd.kmp.network.device.DeviceRegistration
+import bd.kmp.network.device.DeviceSource
+import bd.kmp.common.device.NoPushTokens
+import bd.kmp.common.device.PushTokenSource
+import bd.kmp.common.platform.currentDeviceDetails
+import bd.kmp.ui.LocalizationManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.merge
 import bd.kmp.network.MaintenanceSignal
 import bd.kmp.network.NetworkConfig
 import bd.kmp.network.NoTokenProvider
@@ -56,6 +68,7 @@ val coreModule: Module = module {
     single { get<AppEnvironment>().let { NetworkConfig(baseUrl = it.baseUrl, isDebug = it.isDebug) } }
     single { MaintenanceSignal() }
     single { SessionSignal() }
+    single { AccountSignal() }
     // Sign-in tokens (docs/features/app-tokens.md). SecureStorage is bound
     // by each platform's Koin module.
     single<TokenStore> { SecureTokenStore(get()) }
@@ -84,6 +97,28 @@ val coreModule: Module = module {
     }
     single<AppConfigRepository> { get<AppConfigRepositoryImpl>() }
     single<RemoteConfig> { get<AppConfigRepositoryImpl>() }
+
+    // Device check-ins (docs/features/devices.md), started from App.kt.
+    // Android binds an FCM PushTokenSource when it has a Firebase project.
+    single {
+        val env = get<AppEnvironment>()
+        DeviceRegistration(
+            api = DeviceSource(get()),
+            app = DeviceApp(
+                platform = currentAppPlatform.apiValue,
+                appVersion = env.versionName,
+                build = env.versionCode,
+                testBuild = !env.isProduction || env.isDebug,
+            ),
+            installationId = get(),
+            details = ::currentDeviceDetails,
+            language = { LocalizationManager.currentLanguage.name.lowercase() },
+            pushTokens = getOrNull<PushTokenSource>() ?: NoPushTokens,
+            accountChanges = merge(get<AccountSignal>().changes, get<SessionSignal>().signedOut),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            logger = get(),
+        )
+    }
 }
 
 /** Every module the app starts Koin with, besides the platform module. */

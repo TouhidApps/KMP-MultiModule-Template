@@ -5,6 +5,9 @@ import bd.kmp.core.common.NoOpAnalytics
 import bd.kmp.core.database.AppDatabase
 import bd.kmp.core.database.androidDatabaseBuilder
 import bd.kmp.core.database.buildDatabase
+import bd.kmp.common.device.NoPushTokens
+import bd.kmp.common.device.PushTokenSource
+import bd.kmp.core.firebase.FcmPushTokens
 import bd.kmp.core.firebase.FirebaseAnalytics
 import bd.kmp.core.firebase.generatedFirebaseConfig
 import org.koin.android.ext.koin.androidContext
@@ -24,4 +27,9 @@ val androidKoinModule: Module = module {
 
     // Real analytics only when this environment has a Firebase project.
     single<Analytics> { if (generatedFirebaseConfig != null) FirebaseAnalytics else NoOpAnalytics }
+
+    // FCM token for device check-ins; without a Firebase project, no push.
+    single<PushTokenSource> {
+        if (generatedFirebaseConfig != null) FcmPushTokens(androidContext()) else NoPushTokens
+    }
 }

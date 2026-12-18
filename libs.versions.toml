@@ -106,6 +106,7 @@ sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sql
 
 firebase-gitlive-analytics = { module = "dev.gitlive:firebase-analytics", version.ref = "firebase" }
 firebase-gitlive-common = { module = "dev.gitlive:firebase-common", version.ref = "firebase" }
+firebase-gitlive-messaging = { module = "dev.gitlive:firebase-messaging", version.ref = "firebase" }
 
 androidx-lifecycle-viewmodel-nav3 = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "androidx-lifecycle" }
 androidx-nav3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "androidx-nav3" }

@@ -19,6 +19,7 @@ import bd.kmp.auth.presentation.signin.SignInViewModel
 import bd.kmp.auth.presentation.signup.SignUpViewModel
 import bd.kmp.common.env.AppEnvironment
 import bd.kmp.common.platform.currentAppPlatform
+import bd.kmp.network.AccountSignal
 import bd.kmp.network.forgetCachedTokens
 import bd.kmp.ui.LocalizationManager
 import io.ktor.client.HttpClient
@@ -30,10 +31,15 @@ val authModule: Module = module {
     factory<AuthApi> { AuthApiImpl(get()) }
     single<AuthRepository> {
         val client: HttpClient = get()
+        val account: AccountSignal = get()
         AuthRepositoryImpl(
             api = get(),
             store = get(),
-            onTokensChanged = { client.forgetCachedTokens() },
+            // Drop the client's cached tokens, and let device registration check in again.
+            onTokensChanged = {
+                client.forgetCachedTokens()
+                account.notifyChanged()
+            },
             client = AuthClientInfo(
                 platform = currentAppPlatform.apiValue,
                 appBuild = get<AppEnvironment>().versionCode,
