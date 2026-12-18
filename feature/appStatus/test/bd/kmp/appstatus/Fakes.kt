@@ -8,8 +8,6 @@ import bd.kmp.appstatus.domain.model.UpdateInfo
 import bd.kmp.appstatus.domain.model.UpdateType
 import bd.kmp.appstatus.domain.repository.AppStatusLocalStore
 import bd.kmp.appstatus.domain.repository.AppStatusRepository
-import bd.kmp.common.env.AppEnvironment
-import bd.kmp.common.env.EnvName
 import bd.kmp.network.NetworkError
 import bd.kmp.network.ResultNet
 import kotlin.time.Clock
@@ -89,14 +87,3 @@ fun status(
     maintenance: MaintenanceInfo? = null,
     checkedAt: Instant = T0,
 ) = AppStatus(update = update, maintenance = maintenance, checkedAt = checkedAt)
-
-fun testEnvironment() = AppEnvironment(
-    name = EnvName.UAT,
-    baseUrl = "https://test.local/uat/",
-    webUrl = "https://test.local/uat/",
-    isDebug = false,
-    versionName = "1.1.1",
-    versionCode = 12,
-    supabaseUrl = null,
-    supabasePublishableKey = null,
-)

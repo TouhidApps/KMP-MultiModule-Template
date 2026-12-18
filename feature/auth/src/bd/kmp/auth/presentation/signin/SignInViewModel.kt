@@ -9,6 +9,9 @@ import bd.kmp.auth.domain.usecase.SignInUseCase
 import bd.kmp.auth.domain.usecase.SignOutUseCase
 import bd.kmp.auth.domain.usecase.SocialSignInUseCase
 import bd.kmp.common.base.BaseViewModel
+import bd.kmp.common.config.FeatureSwitches
+import bd.kmp.common.config.RemoteConfig
+import bd.kmp.common.config.observe
 import bd.kmp.network.ResultNet
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -23,6 +26,7 @@ class SignInViewModel(
     private val socialSignIn: SocialSignInUseCase,
     private val getCurrentUser: GetCurrentUserUseCase,
     private val signOut: SignOutUseCase,
+    remoteConfig: RemoteConfig,
 ) : BaseViewModel(), SignInContract {
 
     private val _state = MutableStateFlow(SignInState(providers = socialSignIn.availableProviders()))
@@ -35,6 +39,10 @@ class SignInViewModel(
         viewModelScope.launch {
             val user = (getCurrentUser() as? ResultNet.Success)?.data
             _state.update { it.copy(isCheckingSession = false, user = user) }
+        }
+        // Admins can close sign-ups (users.sign_up); the link follows the switch.
+        viewModelScope.launch {
+            remoteConfig.observe(FeatureSwitches.SignUp).collect { on -> _state.update { it.copy(canSignUp = on) } }
         }
     }
 

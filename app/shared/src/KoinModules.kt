@@ -2,8 +2,9 @@ package bd.kmp.app
 
 import bd.kmp.about.di.aboutModule
 import bd.kmp.auth.di.authModule
-import bd.kmp.appstatus.di.LocaleProvider
 import bd.kmp.appstatus.di.appStatusModule
+import bd.kmp.common.config.InstallationId
+import bd.kmp.common.config.RemoteConfig
 import bd.kmp.common.env.AppEnvironment
 import bd.kmp.common.env.GeneratedEnvironment
 import bd.kmp.common.logging.AppLogger
@@ -13,6 +14,7 @@ import bd.kmp.flowers.di.flowersModule
 import bd.kmp.home.di.homeModule
 import bd.kmp.core.preferences.AppPreferences
 import bd.kmp.core.preferences.AppPreferencesImpl
+import bd.kmp.core.preferences.InstallationIdStore
 import bd.kmp.core.preferences.KeyValueStore
 import bd.kmp.core.preferences.SettingsKeyValueStore
 import bd.kmp.feature.alertwelcome.alertWelcomeModule
@@ -26,10 +28,14 @@ import bd.kmp.network.RefreshingTokenProvider
 import bd.kmp.network.SessionSignal
 import bd.kmp.network.TokenProvider
 import bd.kmp.network.TokenStore
+import bd.kmp.network.config.AppConfigClient
+import bd.kmp.network.config.AppConfigRepository
+import bd.kmp.network.config.AppConfigRepositoryImpl
+import bd.kmp.network.config.AppConfigSource
 import bd.kmp.network.createHttpClient
+import bd.kmp.common.platform.currentAppPlatform
 import bd.kmp.notification.di.notificationModule
 import bd.kmp.settings.di.settingsModule
-import bd.kmp.ui.LocalizationManager
 import io.ktor.client.HttpClient
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
@@ -60,7 +66,24 @@ val coreModule: Module = module {
 
     single<AppPreferences> { AppPreferencesImpl() }
     single<KeyValueStore> { SettingsKeyValueStore() }
-    single<() -> String>(LocaleProvider) { { LocalizationManager.currentLanguage.name.lowercase() } }
+    single<InstallationId> { InstallationIdStore(get()) }
+
+    // Remote config (docs/features/remote-config.md): one instance, so the
+    // switches features read follow every refresh feature/appStatus makes.
+    single {
+        val installationId = get<InstallationId>()
+        AppConfigRepositoryImpl(
+            api = AppConfigSource(get()),
+            cache = PreferencesAppConfigCache(get()),
+            client = AppConfigClient(
+                platform = currentAppPlatform.apiValue,
+                build = get<AppEnvironment>().versionCode,
+                installationId = installationId::get,
+            ),
+        )
+    }
+    single<AppConfigRepository> { get<AppConfigRepositoryImpl>() }
+    single<RemoteConfig> { get<AppConfigRepositoryImpl>() }
 }
 
 /** Every module the app starts Koin with, besides the platform module. */

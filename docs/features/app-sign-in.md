@@ -9,7 +9,8 @@ Status: **done** (roadmap step 7.2). App: `feature/auth`. API:
   "Signed in as …", **Edit profile** (opens the [profile](app-profile.md),
   `feature/user`) and **Sign out**.
 - **Sign in** with email and password.
-- **Create account** with an optional name, email, password and a required
+- **Create account** (hidden while admins have turned off the `users.sign_up`
+  [feature switch](feature-switches.md)) with an optional name, email, password and a required
   checkbox: "I have read and agree to the Terms of Service and the Privacy
   Policy", with links to both pages.
 - **Sign in with a code**: the app emails a 6-digit code (10 minutes). A first
@@ -26,6 +27,7 @@ After any sign-in the app goes to Home.
 ![Sign in](../screenshots/auth/sign-in-light.png)
 ![Sign up](../screenshots/auth/sign-up-light.png)
 ![Email code, dark](../screenshots/auth/email-code-dark.png)
+![Sign-ups closed](../screenshots/auth/sign-in-sign-ups-closed-light.png)
 
 More screenshots (dark, Bangla) are in `docs/screenshots/auth/`. Render them
 again with `SCREENSHOTS=1 ./kotlin test -p jvm -m auth`.

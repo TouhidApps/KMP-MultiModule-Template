@@ -1,7 +1,7 @@
 # Remote config (app API)
 
-Status: **done on the backend** (roadmap step 1.3). Backend: `backend/rust-topcoat`.
-The KMP app does not call it yet (see "In the app" below).
+Status: **done** (backend: roadmap step 1.3, `backend/rust-topcoat`; app: step 7.4,
+`core/network` + `feature/appStatus`). See "In the app" below.
 
 ## What it does
 
@@ -83,18 +83,55 @@ No sign-in is needed: the app calls it before sign-in.
 | 400 | `bad_request` | `platform` or `build` is missing, or `build` is not a number |
 | 422 | `validation_error` | unknown `platform` (`fields.platform`), or `installation_id` is not a UUID (`fields.installation_id`) |
 
-## In the app (next)
+## In the app
 
-The KMP app still uses `GET /api/v1/app/status` (`feature/appStatus`). Moving it to
-this call is planned with the app side of Phase 1:
+The app makes **this one call** on start, on resume (at most every 5 minutes)
+and when any API call answers "under maintenance". It no longer calls
+`GET /api/v1/app/status`.
 
-- call it on start and on resume, sending the stored `ETag`; keep the last good
-  config in `core/preferences` and use it offline;
-- feed `status` to the existing maintenance and update dialogs;
-- expose switches and settings through one `RemoteConfig` interface in
-  `core/common`, so features read `remoteConfig.isOn("users.sign_up")` and never
-  parse JSON themselves;
-- replace the `TODO` constants in `core/common/.../Const.kt` with the settings.
+- `AppConfigRepositoryImpl` (`core/network`) sends `platform`, `build`
+  (`VERSION_CODE`), the install's UUID and the stored `ETag`. On `304` it reuses
+  the cached config.
+- The last good response is kept in plain preferences (`app_config.body`,
+  `app_config.etag`, by `PreferencesAppConfigCache` in `app/shared`). The app
+  **starts with it** and keeps it when a call fails, so switches still apply offline.
+- The same object is the app's `RemoteConfig` (`core/common`). Features read
+  switches and settings through it and never parse JSON:
+
+  ```kotlin
+  remoteConfig.isOn(FeatureSwitches.SignUp)                 // now
+  remoteConfig.observe(FeatureSwitches.SignUp).collect { }  // now and on every change
+  remoteConfig.values.value.text("settings.about_text", language = "bn")
+  remoteConfig.values.value.flag("settings.show_disclaimer", default = false)
+  ```
+
+  Until the app has loaded a config once, each switch uses its built-in
+  default (`FeatureSwitch.defaultOn`). After that, a switch the server doesn't
+  send is off. `text` falls back to `settings.default_language`, then any
+  language; blank means "use the app's own text".
+- `feature/appStatus` reads the `status` part and shows the maintenance screen
+  and the update dialogs, as before. Its own last-good status (force updates
+  kept offline, others for 24 hours) is unchanged.
+- **Install id:** `InstallationIdStore` (`core/preferences`) makes a random UUID
+  the first time and keeps it (`app.installation_id`). It decides partial
+  rollouts. [Device registration](devices.md) (step 7.5) sends the same id.
+- Still to do: the About texts in `core/common/.../Const.kt` keep their
+  built-in values; read them from `settings.*` when the About page is reworked.
+
+### Where things are in the app
+
+| Piece | Path |
+|---|---|
+| `RemoteConfig`, `FeatureSwitch(es)`, `ConfigValue`, `InstallationId` | `core/common/src/bd/kmp/common/config/` |
+| Call, `304`, cache, mapping | `core/network/src/bd/kmp/network/config/` |
+| Install id | `core/preferences/src/InstallationIdStore.kt` |
+| Cache in preferences, Koin bindings | `app/shared/src/PreferencesAppConfigCache.kt`, `app/shared/src/KoinModules.kt` |
+| Status from the config | `feature/appStatus/.../data/repository/AppStatusRepositoryImpl.kt` |
+
+Tests: `RemoteConfigValuesTest` (core/common), `AppConfigRepositoryImplTest`
+(core/network: query, `ETag` and `304`, cache on start, offline, odd values),
+`InstallationIdStoreTest`, `PreferencesAppConfigCacheTest`,
+`AppStatusRepositoryImplTest`.
 
 ## Where things are
 

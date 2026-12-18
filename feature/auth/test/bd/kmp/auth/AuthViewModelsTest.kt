@@ -12,6 +12,7 @@ import bd.kmp.auth.domain.usecase.SignOutUseCase
 import bd.kmp.auth.domain.usecase.SocialSignInUseCase
 import bd.kmp.auth.domain.usecase.VerifyCodeUseCase
 import bd.kmp.auth.fake.FakeAuthRepository
+import bd.kmp.auth.fake.FakeRemoteConfig
 import bd.kmp.auth.fake.FakeSocialSignIn
 import bd.kmp.auth.fake.sampleUser
 import bd.kmp.auth.presentation.code.EmailCodeActions
@@ -23,6 +24,7 @@ import bd.kmp.auth.presentation.signin.SignInViewModel
 import bd.kmp.auth.presentation.signup.SignUpActions
 import bd.kmp.auth.presentation.signup.SignUpEvents
 import bd.kmp.auth.presentation.signup.SignUpViewModel
+import bd.kmp.common.config.RemoteConfigValues
 import bd.kmp.network.ResultNet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,6 +47,7 @@ class AuthViewModelsTest {
     private val dispatcher = StandardTestDispatcher()
     private val repository = FakeAuthRepository()
     private val social = FakeSocialSignIn(available = setOf(SocialProvider.Google))
+    private val remoteConfig = FakeRemoteConfig()
 
     @BeforeTest fun setUp() = Dispatchers.setMain(dispatcher)
     @AfterTest fun tearDown() = Dispatchers.resetMain()
@@ -54,7 +57,23 @@ class AuthViewModelsTest {
         socialSignIn = SocialSignInUseCase(repository, social),
         getCurrentUser = GetCurrentUserUseCase(repository),
         signOut = SignOutUseCase(repository),
+        remoteConfig = remoteConfig,
     )
+
+    @Test
+    fun createAccountIsOfferedUntilTheSignUpSwitchIsTurnedOff() = runTest(dispatcher) {
+        val vm = signInViewModel()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.canSignUp)
+
+        remoteConfig.values.value = RemoteConfigValues(features = mapOf("users.sign_up" to false))
+        advanceUntilIdle()
+        assertFalse(vm.state.value.canSignUp)
+
+        remoteConfig.values.value = RemoteConfigValues(features = mapOf("users.sign_up" to true))
+        advanceUntilIdle()
+        assertTrue(vm.state.value.canSignUp)
+    }
 
     @Test
     fun signInScreenShowsTheSignedInUserAndTheProviders() = runTest(dispatcher) {

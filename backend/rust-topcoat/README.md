@@ -89,7 +89,7 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 | Method | Path | What |
 |---|---|---|
 | GET | `/health` | `{"ok": true}` or 503 when the DB is down |
-| GET | `/api/v1/app/status?platform=android&build=12` | KMP app: maintenance + soft/force update (matches `feature/appStatus`) |
+| GET | `/api/v1/app/status?platform=android&build=12` | Maintenance + soft/force update only; the KMP app gets the same status from `/api/v1/app/config` |
 | GET | `/api/v1/app/config?platform=android&build=12&installation_id=` | KMP app: public settings + feature switches + app status in one call, with `ETag` ([docs](../../docs/features/remote-config.md)) |
 | GET | `/admin/features`, POST `./save` | Feature switches: on/off, platforms, from build, rollout % ([docs](../../docs/features/feature-switches.md)) |
 | POST | `/api/v1/auth/register`, `sign-in`, `code`, `verify-code`, `google`, `apple`, `refresh`, `sign-out` | KMP app sign-in: bearer access token + rotating refresh token ([docs](../../docs/features/app-auth.md)) |

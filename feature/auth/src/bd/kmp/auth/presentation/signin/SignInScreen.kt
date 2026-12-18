@@ -107,7 +107,9 @@ fun SignInContent(
             modifier = Modifier.fillMaxWidth(),
         ) { Text(strings.signIn) }
         TextButton(onClick = onForgotPassword, modifier = Modifier.fillMaxWidth()) { Text(strings.forgotPassword) }
-        TextButton(onClick = onCreateAccount, modifier = Modifier.fillMaxWidth()) { Text(strings.noAccountYet) }
+        if (state.canSignUp) {
+            TextButton(onClick = onCreateAccount, modifier = Modifier.fillMaxWidth()) { Text(strings.noAccountYet) }
+        }
         if (state.providers.isNotEmpty()) {
             OrDivider(strings.orDivider)
             state.providers.forEach { provider ->

@@ -13,6 +13,8 @@ data class SignInState(
     val email: String = "",
     val password: String = "",
     val providers: List<SocialProvider> = emptyList(),
+    /** False while the users.sign_up switch is off: "Create account" is hidden. */
+    val canSignUp: Boolean = true,
     val isLoading: Boolean = false,
     val error: AuthError? = null,
 )

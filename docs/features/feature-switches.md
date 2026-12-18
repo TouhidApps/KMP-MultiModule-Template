@@ -24,7 +24,7 @@ Switches that come with the template:
 
 | Key | Default | Effect |
 |---|---|---|
-| `users.sign_up` | on | **New sign-ups.** Off: the app hides sign-up, and the API refuses to create accounts (`403 sign_up_closed` on register, on a first emailed-code sign-in, and on a first Google or Apple sign-in). People who already have an account still sign in. |
+| `users.sign_up` | on | **New sign-ups.** Off: the app hides "Create account" on the sign-in screen, and the API refuses to create accounts (`403 sign_up_closed` on register, on a first emailed-code sign-in, and on a first Google or Apple sign-in). People who already have an account still sign in. |
 
 ## Rules
 
@@ -76,8 +76,11 @@ service share **one** instance, so a save applies to sign-up at once.
    ```
 
 2. Point the module's `MODULE.features` at `ALL`. A card appears on the page.
-3. In the app, read `features["<module>.chat"]` from remote config. Treat a
-   missing key as off.
+3. In the app, add it to `FeatureSwitches` in
+   `core/common/src/bd/kmp/common/config/FeatureSwitch.kt` with the same key and
+   default, and read it through `RemoteConfig` (`isOn` or `observe`), as the
+   sign-in screen does for `FeatureSwitches.SignUp`. Hide the entry point
+   (button, tab, menu row) while it is off. See [remote config](remote-config.md).
 
 `registry::tests::feature_switches_belong_to_their_module_and_have_clean_keys`
 fails on a wrong prefix or a bad key. Never rename a key: the app and the stored

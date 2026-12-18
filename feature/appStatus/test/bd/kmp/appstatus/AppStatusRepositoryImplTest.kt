@@ -1,21 +1,17 @@
 package bd.kmp.appstatus
 
 import bd.kmp.appstatus.data.repository.AppStatusRepositoryImpl
-import bd.kmp.appstatus.data.source.AppStatusSource
 import bd.kmp.appstatus.domain.model.AppStatus
+import bd.kmp.appstatus.domain.model.MaintenancePhase
 import bd.kmp.appstatus.domain.model.UpdateType
-import bd.kmp.common.platform.AppPlatform
-import bd.kmp.network.NetworkConfig
+import bd.kmp.common.config.RemoteConfigValues
 import bd.kmp.network.NetworkError
 import bd.kmp.network.ResultNet
-import bd.kmp.network.createHttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.MockRequestHandler
-import io.ktor.client.engine.mock.respond
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.headersOf
+import bd.kmp.network.config.AppConfig
+import bd.kmp.network.config.AppConfigRepository
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -23,52 +19,73 @@ import kotlin.time.Duration.Companion.hours
 
 class AppStatusRepositoryImplTest {
 
+    private class FakeAppConfigRepository(
+        var result: ResultNet<AppConfig, NetworkError>,
+    ) : AppConfigRepository {
+        var refreshes = 0
+            private set
+
+        override suspend fun refresh(): ResultNet<AppConfig, NetworkError> {
+            refreshes++
+            return result
+        }
+    }
+
     private val clock = FakeClock()
     private val store = FakeLocalStore()
 
-    private fun repository(handler: MockRequestHandler): AppStatusRepositoryImpl {
-        val client = createHttpClient(
-            NetworkConfig("https://test.local/uat/", isDebug = false, maxRetries = 0),
-            engine = MockEngine(handler),
-        )
-        return AppStatusRepositoryImpl(
-            api = AppStatusSource(client),
-            store = store,
-            env = testEnvironment(),
-            platform = AppPlatform.ANDROID,
-            locale = { "bn" },
-            clock = clock,
-        )
-    }
+    private fun config(status: String?) = ResultNet.Success(
+        AppConfig(values = RemoteConfigValues(), status = status?.let { Json.parseToJsonElement(it) as JsonElement }),
+    )
 
-    private val json = headersOf(HttpHeaders.ContentType, "application/json")
-    private val softBody = """{"data":{"update":{"type":"soft","latestVersion":"1.2.0","latestBuild":15,"storeUrl":"https://store.test/app"},"maintenance":null},"error":null}"""
+    private val soft = """{"update":{"type":"soft","latestVersion":"1.2.0","latestBuild":15,"storeUrl":"https://store.test/app"},"maintenance":null}"""
+
+    private fun repository(config: FakeAppConfigRepository) = AppStatusRepositoryImpl(config, store, clock)
 
     @Test
-    fun callsTheStatusEndpointWithAppDetails() = runTest {
-        var path = ""
-        var query = mapOf<String, String?>()
-        repository { request ->
-            path = request.url.encodedPath
-            query = listOf("platform", "build", "version", "locale").associateWith { request.url.parameters[it] }
-            respond(softBody, headers = json)
-        }.check()
-        assertEquals("/uat/api/v1/app/status", path)
-        assertEquals(mapOf("platform" to "android", "build" to "12", "version" to "1.1.1", "locale" to "bn"), query)
+    fun theStatusComesFromTheOneConfigCall() = runTest {
+        val config = FakeAppConfigRepository(config(soft))
+
+        val result = repository(config).check()
+
+        assertEquals(1, config.refreshes)
+        val status = assertIs<ResultNet.Success<AppStatus>>(result).data
+        assertEquals(UpdateType.SOFT, status.update.type)
+        assertEquals(T0, status.checkedAt)
+    }
+
+    @Test
+    fun maintenanceIsRead() = runTest {
+        val body = """{"update":{"type":"none"},"maintenance":{"id":"w1","phase":"active","startsAt":"2026-11-02T19:00:00Z"}}"""
+        val result = repository(FakeAppConfigRepository(config(body))).check()
+        assertEquals(MaintenancePhase.ACTIVE, assertIs<ResultNet.Success<AppStatus>>(result).data.maintenance?.phase)
+    }
+
+    @Test
+    fun noStatusInTheConfigMeansNothingToShow() = runTest {
+        val result = repository(FakeAppConfigRepository(config(null))).check()
+        val status = assertIs<ResultNet.Success<AppStatus>>(result).data
+        assertEquals(UpdateType.NONE, status.update.type)
+        assertEquals(null, status.maintenance)
     }
 
     @Test
     fun successIsCached() = runTest {
-        val result = repository { respond(softBody, headers = json) }.check()
-        assertEquals(UpdateType.SOFT, assertIs<ResultNet.Success<AppStatus>>(result).data.update.type)
+        repository(FakeAppConfigRepository(config(soft))).check()
         assertEquals(UpdateType.SOFT, store.status?.update?.type)
+    }
+
+    @Test
+    fun aStatusOfTheWrongShapeIsAnError() = runTest {
+        val result = repository(FakeAppConfigRepository(config("""["not","an","object"]"""))).check()
+        assertIs<ResultNet.Error<NetworkError>>(result)
     }
 
     @Test
     fun offlineUsesACachedForceUpdateOfAnyAge() = runTest {
         store.status = status(update(UpdateType.FORCE), checkedAt = T0)
         clock.advance(500.hours)
-        val result = repository { respond("", HttpStatusCode.InternalServerError) }.check()
+        val result = repository(FakeAppConfigRepository(ResultNet.Error(NetworkError.NoInternet()))).check()
         assertEquals(UpdateType.FORCE, assertIs<ResultNet.Success<AppStatus>>(result).data.update.type)
     }
 
@@ -76,15 +93,7 @@ class AppStatusRepositoryImplTest {
     fun offlineIgnoresAStaleSoftUpdate() = runTest {
         store.status = status(update(UpdateType.SOFT), checkedAt = T0)
         clock.advance(25.hours)
-        val result = repository { respond("", HttpStatusCode.InternalServerError) }.check()
-        assertIs<ResultNet.Error<NetworkError>>(result)
-    }
-
-    @Test
-    fun envelopeErrorIsAnError() = runTest {
-        val result = repository {
-            respond("""{"data":null,"error":{"code":"bad_platform"}}""", headers = json)
-        }.check()
+        val result = repository(FakeAppConfigRepository(ResultNet.Error(NetworkError.NoInternet()))).check()
         assertIs<ResultNet.Error<NetworkError>>(result)
     }
 }

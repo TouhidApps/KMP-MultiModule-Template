@@ -51,7 +51,7 @@ val authModule: Module = module {
     factory { GetCurrentUserUseCase(get()) }
     factory { SignOutUseCase(get()) }
 
-    viewModel { SignInViewModel(get(), get(), get(), get()) }
+    viewModel { SignInViewModel(get(), get(), get(), get(), get()) }
     viewModel { SignUpViewModel(get()) }
     viewModel { (email: String) -> EmailCodeViewModel(email, get(), get()) }
 }

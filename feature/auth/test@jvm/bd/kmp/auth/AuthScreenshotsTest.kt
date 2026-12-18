@@ -60,6 +60,12 @@ class AuthScreenshotsTest {
                 EmailCodeContent(EmailCodeState(email = "sam@example.com", code = "1234", codeSent = true), StringsEn) {}
             }
         }
+        capture("sign-in-sign-ups-closed-light", dark = false, StringsEn) {
+            SignInContent(
+                SignInState(isCheckingSession = false, canSignUp = false),
+                StringsEn, onEvent = {}, onForgotPassword = {}, onCreateAccount = {},
+            )
+        }
         capture("sign-up-bn-light", dark = false, StringsBn) {
             SignUpContent(SignUpState(acceptedTerms = true), StringsBn, onEvent = {}, onOpenLegal = {}, onSignIn = {})
         }
