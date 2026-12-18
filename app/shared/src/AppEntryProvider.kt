@@ -6,6 +6,7 @@ import androidx.navigation3.runtime.entryProvider
 import bd.kmp.about.aboutEntry
 import bd.kmp.auth.authEntry
 import bd.kmp.flowers.flowersEntry
+import bd.kmp.help.helpEntry
 import bd.kmp.home.homeEntry
 import bd.kmp.language.languageEntry
 import bd.kmp.more.moreEntry
@@ -30,6 +31,7 @@ fun appEntryProvider(): (NavKey) -> NavEntry<NavKey> = entryProvider {
     moreEntry(top = { BannerSlot(BannerPlacement.More) })
     notificationEntry()
     noticeEntry()
+    helpEntry()
     settingsEntry()
     authEntry()
     userEntry()

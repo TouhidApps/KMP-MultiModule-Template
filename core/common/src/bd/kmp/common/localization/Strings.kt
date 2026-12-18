@@ -132,4 +132,29 @@ interface Strings {
     val errorCurrentPasswordField: String
     val errorEmailUnavailable: String
     val errorPhotoField: String
+    val help: String
+    val faqs: String
+    val faqsEmpty: String
+    val sendFeedback: String
+    val feedbackTopic: String
+    val feedbackBug: String
+    val feedbackFeature: String
+    val feedbackQuestion: String
+    val feedbackComplaint: String
+    val feedbackPraise: String
+    val feedbackOther: String
+    val feedbackMessage: String
+    val errorFeedbackTopic: String
+    val errorFeedbackMessage: String
+    val feedbackReplyEmail: String
+    val feedbackReplyEmailHint: String
+    val errorFeedbackEmail: String
+    val addScreenshot: String
+    val removeScreenshot: String
+    val errorScreenshotField: String
+    val feedbackSend: String
+    val feedbackSent: String
+
+    /** "Screenshot added (230 KB)". */
+    fun screenshotAdded(kilobytes: Int): String
 }

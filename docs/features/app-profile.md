@@ -98,15 +98,16 @@ sign-in does; email codes follow the code limit (3 per 15 minutes).
 - PostgreSQL: `crates/infrastructure/src/postgres/accounts.rs`.
 - Web: `crates/web/src/app/api/v1/me.rs`.
 - App: `feature/user` (`domain/`, `data/`, `presentation/profile`,
-  `password`, `email`, `deleteaccount`, `components/PhotoPicker*.kt` per
-  platform). Routes `Profile`, `ChangePassword`, `ChangeEmail`,
+  `password`, `email`, `deleteaccount`, the photo picker is the shared
+  `rememberImagePicker` in `core/ui/src*/bd/kmp/ui/picker/`, also used by
+  feedback). Routes `Profile`, `ChangePassword`, `ChangeEmail`,
   `DeleteAccount` in `core/ui`. The form fields shared with `feature/auth`
   are in `core/ui/.../customUI/FormUi.kt`.
 - Tests: `users::account::profile` unit tests,
   `app_users_change_their_profile` (PostgreSQL),
   `crates/web/tests/app_profile_test.rs`; in the app
   `UserUseCasesTest`, `UserRepositoryImplTest` (Ktor `MockEngine`),
-  `UserViewModelsTest`, `PhotoSizeTest`.
+  `UserViewModelsTest`; the picker's sizes in `ImageSizeTest` (`core/ui`).
 
 ## Next
 

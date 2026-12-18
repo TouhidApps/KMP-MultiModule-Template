@@ -22,5 +22,6 @@ modules:
   - feature/more
   - feature/notification
   - feature/notice
+  - feature/help
   - feature/settings
   - server

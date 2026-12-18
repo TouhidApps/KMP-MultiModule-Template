@@ -2,8 +2,8 @@
 
 Roadmap 4.1 and 4.2. People write to you from the app, signed in or not, with
 an optional screenshot, or from the website's [contact form](#contact-form).
-Admins work through both on **Support → Feedback**. The backend is done; the
-app screen is not built yet (see [In the app](#in-the-app)).
+Admins work through both on **Support → Feedback**. The app's form is
+More → Help → Send feedback (see [In the app](#in-the-app)).
 
 ## Sending: `POST /api/v1/feedback`
 
@@ -111,8 +111,7 @@ a new migration.
 
 ## In the app
 
-Not built yet. A `feature/feedback` module needs: a form with the categories,
-a message, an optional email (hidden when signed in) and a picture picker; the
-multipart call with the two headers; field errors from `422`; and a message
-for `429`. Keep the text when sending fails. Follow the skills
-`kmp-feature-scaffold` and `kmp-networking-ktor`.
+Done in roadmap 7.8 (`feature/help`): the categories, the message, an
+email only when signed out, a screenshot from the phone's picker, the
+multipart call with both headers, field errors from `422`, and a message for
+`429`. The text is kept when sending fails. See [app help](app-help.md).

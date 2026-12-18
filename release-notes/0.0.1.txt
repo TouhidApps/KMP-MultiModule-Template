@@ -3,3 +3,4 @@ Initial release
 - New: edit your profile photo and name, change your email or password
 - New: notification list with an unread badge; tap a notification to open it
 - New: notices and offers from us on the home screen
+- New: help with common questions, and send us feedback with a screenshot

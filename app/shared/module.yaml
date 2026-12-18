@@ -19,6 +19,7 @@ dependencies:
   - //feature/more
   - //feature/notification
   - //feature/notice
+  - //feature/help
   - //feature/settings
   - $compose.runtime
   - $compose.foundation

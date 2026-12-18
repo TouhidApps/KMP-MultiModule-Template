@@ -138,12 +138,9 @@ File upload (rather than pasting) comes with the media library, step 2.5.
 - The `ETag` changes with any edit, move, hide or delete, and with the
   language. Send it back in `If-None-Match` to get `304`.
 
-KMP side, not built yet:
-- Simplest: a "Help" or "FAQ" item in More opens
-  `{WEB_URL}{language}/faq?view=app` in the `InAppBrowser`.
-- Native: a `feature/content` module (`core/network` call, `ResultNet`,
-  a cache in `core/database` keyed by `ETag`). Show the list as expandable
-  rows, with the language from `Language.code`.
+KMP side: done in roadmap 7.8 (`feature/help`): More → Help shows them
+natively, as rows that open one at a time. See [app help](app-help.md). The
+cache with `ETag` comes with the offline cache (7.9).
 
 ## Table
 

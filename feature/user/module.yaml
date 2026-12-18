@@ -29,7 +29,6 @@ dependencies:
 
 dependencies@android:
   - $compose.uiTooling
-  - $libs.androidx.activity.compose
 
 test-dependencies:
   - $libs.kotlinx.coroutines.test

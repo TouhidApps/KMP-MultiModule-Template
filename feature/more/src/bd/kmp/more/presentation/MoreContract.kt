@@ -15,6 +15,7 @@ data class MoreState(
         MoreMenuItem({ it.account }, Route.SignIn),
         MoreMenuItem({ it.notifications }, Route.Notification),
         MoreMenuItem({ it.notices }, Route.Notices),
+        MoreMenuItem({ it.help }, Route.Help),
         MoreMenuItem({ it.language }, Route.Language),
         MoreMenuItem({ it.titleAboutUs }, Route.About),
         MoreMenuItem({ it.settings }, Route.Settings),

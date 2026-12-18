@@ -55,6 +55,13 @@ sealed class Route : NavKey {
     @Serializable
     data class NoticeDetails(val noticeId: String) : Route()
 
+    /** Questions and answers, with a way to write to us (feature/help). */
+    @Serializable
+    data object Help : Route()
+
+    @Serializable
+    data object Feedback : Route()
+
     /** Sign in, or the signed-in account with Sign out (feature/auth). */
     @Serializable
     data object SignIn : Route()

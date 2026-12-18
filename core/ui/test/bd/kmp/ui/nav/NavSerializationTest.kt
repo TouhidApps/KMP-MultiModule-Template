@@ -39,6 +39,8 @@ class NavSerializationTest {
             Route.DeleteAccount(hasPassword = false),
             Route.Home,
             Route.Notices,
+            Route.Help,
+            Route.Feedback,
             Route.NoticeDetails(noticeId = "01a2b3"),
         )
         routes.forEach { route ->

@@ -1,5 +1,7 @@
 package bd.kmp.user.presentation.profile
 
+import bd.kmp.ui.picker.rememberImagePicker
+import bd.kmp.user.domain.model.PickedPhoto
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,11 +48,14 @@ import bd.kmp.ui.rememberScreenEnv
 import bd.kmp.user.domain.model.Profile
 import bd.kmp.user.domain.model.UserField
 import bd.kmp.user.presentation.components.general
-import bd.kmp.user.presentation.components.rememberPhotoPicker
 import bd.kmp.user.presentation.components.under
 import bd.kmp.user.presentation.components.userMessage
 
 private val PHOTO_SIZE = 112.dp
+
+
+/** The longest side of an uploaded photo: plenty for a profile picture, small to send. */
+private const val PHOTO_MAX_SIDE = 1024
 
 @Composable
 fun ProfileScreen(contract: ProfileContract) {
@@ -58,7 +63,9 @@ fun ProfileScreen(contract: ProfileContract) {
     val state by contract.state.collectAsStateWithLifecycle()
     // Each time the screen shows, so a changed email or password shows here too.
     LaunchedEffect(contract) { contract.onEvent(ProfileEvents.Load) }
-    val pickPhoto = rememberPhotoPicker { contract.onEvent(ProfileEvents.PhotoPicked(it)) }
+    val pickPhoto = rememberImagePicker(PHOTO_MAX_SIDE) { image ->
+        contract.onEvent(ProfileEvents.PhotoPicked(PickedPhoto(image.fileName, image.bytes)))
+    }
 
     val profile = state.profile
     when {

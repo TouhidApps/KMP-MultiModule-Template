@@ -244,4 +244,50 @@ object StringsEn : Strings {
         get() = "Enter a valid email that no other account uses."
     override val errorPhotoField: String
         get() = "Choose a PNG, JPEG or WebP photo up to 5 MB."
+    override val help: String
+        get() = "Help"
+    override val faqs: String
+        get() = "Questions and answers"
+    override val faqsEmpty: String
+        get() = "No questions here yet."
+    override val sendFeedback: String
+        get() = "Send feedback"
+    override val feedbackTopic: String
+        get() = "Topic"
+    override val feedbackBug: String
+        get() = "Something doesn't work"
+    override val feedbackFeature: String
+        get() = "An idea"
+    override val feedbackQuestion: String
+        get() = "A question"
+    override val feedbackComplaint: String
+        get() = "A complaint"
+    override val feedbackPraise: String
+        get() = "Praise"
+    override val feedbackOther: String
+        get() = "Something else"
+    override val feedbackMessage: String
+        get() = "Your message"
+    override val errorFeedbackTopic: String
+        get() = "Choose a topic."
+    override val errorFeedbackMessage: String
+        get() = "Write between 5 and 5,000 characters."
+    override val feedbackReplyEmail: String
+        get() = "Email for a reply (optional)"
+    override val feedbackReplyEmailHint: String
+        get() = "Leave it empty if you don't need an answer."
+    override val errorFeedbackEmail: String
+        get() = "Enter a valid email, or leave it empty."
+    override val addScreenshot: String
+        get() = "Add a screenshot"
+    override val removeScreenshot: String
+        get() = "Remove screenshot"
+    override val errorScreenshotField: String
+        get() = "Choose a PNG, JPEG or WebP picture up to 5 MB."
+    override val feedbackSend: String
+        get() = "Send"
+    override val feedbackSent: String
+        get() = "Thank you! We got your message."
+
+    override fun screenshotAdded(kilobytes: Int): String = "Screenshot added ($kilobytes KB)"
 }

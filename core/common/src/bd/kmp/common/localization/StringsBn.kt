@@ -244,4 +244,50 @@ object StringsBn : Strings {
         get() = "এমন একটি সঠিক ইমেইল দিন যা অন্য কোনো অ্যাকাউন্ট ব্যবহার করে না।"
     override val errorPhotoField: String
         get() = "৫ MB পর্যন্ত একটি PNG, JPEG বা WebP ছবি বেছে নিন।"
+    override val help: String
+        get() = "সাহায্য"
+    override val faqs: String
+        get() = "প্রশ্ন ও উত্তর"
+    override val faqsEmpty: String
+        get() = "এখানে এখনো কোনো প্রশ্ন নেই।"
+    override val sendFeedback: String
+        get() = "মতামত পাঠান"
+    override val feedbackTopic: String
+        get() = "বিষয়"
+    override val feedbackBug: String
+        get() = "কিছু কাজ করছে না"
+    override val feedbackFeature: String
+        get() = "একটি আইডিয়া"
+    override val feedbackQuestion: String
+        get() = "একটি প্রশ্ন"
+    override val feedbackComplaint: String
+        get() = "একটি অভিযোগ"
+    override val feedbackPraise: String
+        get() = "প্রশংসা"
+    override val feedbackOther: String
+        get() = "অন্য কিছু"
+    override val feedbackMessage: String
+        get() = "আপনার বার্তা"
+    override val errorFeedbackTopic: String
+        get() = "একটি বিষয় বেছে নিন।"
+    override val errorFeedbackMessage: String
+        get() = "৫ থেকে ৫,০০০ অক্ষরের মধ্যে লিখুন।"
+    override val feedbackReplyEmail: String
+        get() = "উত্তরের জন্য ইমেইল (ঐচ্ছিক)"
+    override val feedbackReplyEmailHint: String
+        get() = "উত্তর না চাইলে খালি রাখুন।"
+    override val errorFeedbackEmail: String
+        get() = "সঠিক ইমেইল দিন, অথবা খালি রাখুন।"
+    override val addScreenshot: String
+        get() = "একটি স্ক্রিনশট যোগ করুন"
+    override val removeScreenshot: String
+        get() = "স্ক্রিনশট সরান"
+    override val errorScreenshotField: String
+        get() = "৫ MB পর্যন্ত PNG, JPEG বা WebP ছবি বেছে নিন।"
+    override val feedbackSend: String
+        get() = "পাঠান"
+    override val feedbackSent: String
+        get() = "ধন্যবাদ! আপনার বার্তা আমরা পেয়েছি।"
+
+    override fun screenshotAdded(kilobytes: Int): String = "স্ক্রিনশট যোগ হয়েছে ($kilobytes KB)"
 }
