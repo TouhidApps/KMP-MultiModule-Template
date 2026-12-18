@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **7.5 done (next: 7.6)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.10, 6.1 to 6.6, 7.1 to 7.5 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
+Status: **7.6 done (next: 7.7)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.10, 6.1 to 6.6, 7.1 to 7.6 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -212,7 +212,7 @@ another server catches up, the fallback without a row, escaping, refused links.
 | 7.3 | `feature/user` | Profile, photo upload, change email/password, delete account. See `docs/features/app-profile.md` | ☑ |
 | 7.4 | Remote config | `AppConfigRepository` in `core`, feature switches hide entry points; replaces the separate app-status call. See `docs/features/remote-config.md` | ☑ |
 | 7.5 | Device registration | Send device info and FCM token at start and on token change. See `docs/features/devices.md` | ☑ |
-| 7.6 | `feature/notification` | Inbox from 3.3, badge, push tap deep links | ☐ |
+| 7.6 | `feature/notification` | Inbox from 3.3, badge, push tap deep links. See `docs/features/app-notifications.md` | ☑ |
 | 7.7 | `feature/notice` + banner slot | Notices list/detail; `PromoBanner` composable in `core/ui` | ☐ |
 | 7.8 | `feature/help` | FAQs + feedback form with screenshot | ☐ |
 | 7.9 | Offline cache | JSON cache with stale-while-revalidate for read APIs; network-state banner | ☐ |

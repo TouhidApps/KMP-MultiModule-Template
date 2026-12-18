@@ -34,7 +34,7 @@ Firebase config and the launcher name ("KMP.BD (UAT)"). A build that fails with
 - [/feature](./feature) is a namespace (not a module) holding one module per user-facing feature, each with its own MVI stack (`Contract`/`State`/`Events`/`Actions`/`ViewModel`). ViewModels are registered with Koin's `viewModel { }` and obtained with `koinViewModel()`, so each screen keeps one instance that is cleared when it leaves the back stack. A feature may depend on `core`; it may **not** depend on `app` or on another feature.
   - [/feature/home](./feature/home) — the landing screen.
   - [/feature/flowers](./feature/flowers) — **the reference feature**: full data/domain/presentation stack, a remote list + details screen backed by `core/network`, with mapper, repository, use case and ViewModel tests. Copy it for a new backend-driven feature.
-  - [/feature/notification](./feature/notification) — another `core/network`-backed list, same shape as `flowers` but simpler (no details screen); read/unread state is local-only, documented where a real app would persist or sync it.
+  - [/feature/notification](./feature/notification) — the push inbox (`api/v1/push/inbox`), the top bar's bell with the unread count, push-tap actions and push events ([docs](docs/features/app-notifications.md)).
   - [/feature/more](./feature/more) — a menu hub screen (Language/About/Notifications) that only issues navigation intents.
   - [/feature/language](./feature/language) — in-app language picker; the choice is persisted in `core/preferences`.
   - [/feature/auth](./feature/auth) — sign in, sign up with the Terms/Privacy checkbox, sign in with an emailed code (also "forgot password"), Google/Apple behind `SocialSignIn`, sign out ([docs](./docs/features/app-sign-in.md)).

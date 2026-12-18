@@ -1,3 +1,4 @@
 Initial release
 - New: create an account, sign in with a password or an emailed code
 - New: edit your profile photo and name, change your email or password
+- New: notification list with an unread badge; tap a notification to open it

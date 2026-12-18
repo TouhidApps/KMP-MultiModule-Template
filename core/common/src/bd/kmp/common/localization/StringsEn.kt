@@ -173,6 +173,7 @@ object StringsEn : Strings {
         get() = "Your session ended. Please sign in again."
     override fun codeSentTo(email: String) = "We sent a code to $email. It works for 10 minutes."
     override fun signedInAs(email: String) = "Signed in as $email"
+    override fun unreadNotifications(count: Int) = if (count == 1) "Notifications, 1 unread" else "Notifications, $count unread"
     override val profile: String
         get() = "Profile"
     override val editProfile: String

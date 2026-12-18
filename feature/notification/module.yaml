@@ -2,8 +2,8 @@ product:
   type: kmp/lib
   platforms: [ jvm, android, iosArm64, iosSimulatorArm64, wasmJs ]
 
-# A remote-backed notification list — same data/domain/presentation shape
-# as feature/flowers, wired through core/network's ResultNet.
+# The push inbox (GET api/v1/push/inbox), the top bar's bell with the unread
+# count, push-tap actions and push events (docs/features/push.md).
 dependencies:
   - //core/common
   - //core/ui
@@ -30,6 +30,9 @@ test-dependencies:
   - $libs.kotlinx.coroutines.test
   - $libs.ktor.client.mock
 
+test-dependencies@jvm:
+  - $compose.desktop.currentOs
+
 dependencies@android:
   - $compose.uiTooling
 
@@ -42,3 +45,4 @@ settings:
   kotlin:
     serialization:
       enabled: true
+    optIns: [ kotlin.time.ExperimentalTime ]

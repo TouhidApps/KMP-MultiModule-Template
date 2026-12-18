@@ -26,6 +26,7 @@ import bd.kmp.network.device.DeviceApp
 import bd.kmp.network.device.DeviceRegistration
 import bd.kmp.network.device.DeviceSource
 import bd.kmp.common.device.NoPushTokens
+import bd.kmp.common.push.PushTaps
 import bd.kmp.common.device.PushTokenSource
 import bd.kmp.common.platform.currentDeviceDetails
 import bd.kmp.ui.LocalizationManager
@@ -69,6 +70,8 @@ val coreModule: Module = module {
     single { MaintenanceSignal() }
     single { SessionSignal() }
     single { AccountSignal() }
+    // Pushes tapped in the tray: Android's MainActivity hands them over.
+    single { PushTaps() }
     // Sign-in tokens (docs/features/app-tokens.md). SecureStorage is bound
     // by each platform's Koin module.
     single<TokenStore> { SecureTokenStore(get()) }

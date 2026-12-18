@@ -2,6 +2,7 @@ package bd.kmp.ui.theme
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
@@ -38,6 +39,7 @@ fun AppScaffold(
 //    strings: Strings,
     appTitle: String? = null,
     backStack: NavBackStack<NavKey>,
+    actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit
 ) {
     val env = rememberScreenEnv()
@@ -89,6 +91,7 @@ fun AppScaffold(
                                 )
                             )
                         },
+                        actions = actions,
                         navigationIcon = {
                             if (backStack.isItHome()) {
                                 IconButton(onClick = {

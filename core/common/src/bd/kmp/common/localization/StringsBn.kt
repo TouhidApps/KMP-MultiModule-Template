@@ -173,6 +173,7 @@ object StringsBn : Strings {
         get() = "আপনার সেশন শেষ হয়েছে। আবার সাইন ইন করুন।"
     override fun codeSentTo(email: String) = "$email ঠিকানায় একটি কোড পাঠানো হয়েছে। এটি ১০ মিনিট কাজ করবে।"
     override fun signedInAs(email: String) = "$email হিসেবে সাইন ইন করা আছে"
+    override fun unreadNotifications(count: Int) = "নোটিফিকেশন, ${count}টি পড়া হয়নি"
     override val profile: String
         get() = "প্রোফাইল"
     override val editProfile: String

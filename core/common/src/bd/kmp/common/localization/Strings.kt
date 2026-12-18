@@ -94,6 +94,7 @@ interface Strings {
     val sessionEndedMessage: String
     fun codeSentTo(email: String): String
     fun signedInAs(email: String): String
+    fun unreadNotifications(count: Int): String
 
     // Profile (feature/user)
     val profile: String

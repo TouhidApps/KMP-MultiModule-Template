@@ -263,19 +263,10 @@ the device's push token, language and user.
   wrong.
 - Answers `Cache-Control: no-store`.
 
-KMP side, not built yet (roadmap phase 7, `kmp-push-notifications`):
-- Register the FCM token through `POST /api/v1/devices` (`pushToken`) on
-  start, on token refresh, after sign-in and sign-out, after a language
-  change and when the notification permission changes.
-- Android: `FirebaseMessagingService` shows the data-only message and
-  reports `received`; a tap opens `MainActivity` with the data.
-- iOS: the Swift bridge (FirebaseMessaging) passes taps to Kotlin.
-- Parse the data keys above into a closed set of targets (`https` only,
-  known pages only, required params only), and fall back to the
-  notification list. Report `opened` or `list_opened`, queued and sent in
-  batches.
-- `app_update` opens the store URL from the app's own release policy
-  ([app status](../ROADMAP.md)), never a URL from the push.
+KMP side: done in roadmap 7.5 (check-in with the token) and 7.6 (list,
+badge, showing pushes on Android, taps, events). See
+[app notifications](app-notifications.md). iOS still needs the Firebase iOS
+SDK linked from Xcode.
 
 ## Rules
 
@@ -373,4 +364,4 @@ rows. The stats are counted from these rows.
 - **Topics** (FCM topics, e.g. "offers") are not built: the audience
   filters cover the template's needs. Add them with the app's topic
   subscriptions when a project needs them.
-- The app's notification list and badge, on the inbox API (3.3).
+- iOS push in the app: link the Firebase iOS SDK (SPM) and pass taps to `PushTaps`.

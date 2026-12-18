@@ -11,6 +11,8 @@ import bd.kmp.feature.alertwelcome.WelcomeAlert
 import bd.kmp.feature.alertwelcome.WelcomeAlertViewModel
 import bd.kmp.language.domain.usecase.GetLanguageUseCase
 import bd.kmp.network.device.DeviceRegistration
+import bd.kmp.notification.presentation.PushTapHost
+import bd.kmp.notification.presentation.badge.NotificationBell
 import bd.kmp.ui.LocalizationManager
 import bd.kmp.ui.env.LocalAppEnvironment
 import bd.kmp.ui.nav.MainNavigation
@@ -40,7 +42,15 @@ fun App() {
             // maintenance is active the navigation isn't composed at all.
             AppStatusHost {
                 // SessionEndedHost offers sign-in when the server ends the session.
-                MainNavigation(appEntryProvider(), overlay = { SessionEndedHost() })
+                MainNavigation(
+                    appEntryProvider(),
+                    overlay = {
+                        SessionEndedHost()
+                        // Opens what a push tapped in the tray points at.
+                        PushTapHost()
+                    },
+                    topBarActions = { NotificationBell() },
+                )
                 WelcomeAlert(viewModel = koinViewModel<WelcomeAlertViewModel>())
             }
         }

@@ -5,6 +5,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
@@ -52,6 +53,8 @@ val LocalStrings = staticCompositionLocalOf<Strings> {
 fun MainNavigation(
     appEntryProvider: (NavKey) -> NavEntry<NavKey>,
     overlay: @Composable () -> Unit = {},
+    /** Icons at the end of the top bar (the app puts the notification bell here). */
+    topBarActions: @Composable RowScope.() -> Unit = {},
 ) {
 
     val backStack = rememberNavBackStack(navSavedStateConfig, Route.Home)
@@ -76,7 +79,7 @@ fun MainNavigation(
         LocalStrings provides strings,
     ) {
         Surface(modifier = Modifier.fillMaxSize()) {
-            AppScaffold(appTitle = appTitle, backStack = backStack) { paddingValues ->
+            AppScaffold(appTitle = appTitle, backStack = backStack, actions = topBarActions) { paddingValues ->
                 Box(modifier = Modifier.padding(paddingValues)) {
                     NavDisplay(
                         backStack = backStack,

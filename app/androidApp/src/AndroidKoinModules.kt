@@ -7,6 +7,7 @@ import bd.kmp.core.database.androidDatabaseBuilder
 import bd.kmp.core.database.buildDatabase
 import bd.kmp.common.device.NoPushTokens
 import bd.kmp.common.device.PushTokenSource
+import bd.kmp.common.push.StoreLink
 import bd.kmp.core.firebase.FcmPushTokens
 import bd.kmp.core.firebase.FirebaseAnalytics
 import bd.kmp.core.firebase.generatedFirebaseConfig
@@ -31,5 +32,11 @@ val androidKoinModule: Module = module {
     // FCM token for device check-ins; without a Firebase project, no push.
     single<PushTokenSource> {
         if (generatedFirebaseConfig != null) FcmPushTokens(androidContext()) else NoPushTokens
+    }
+
+    // Where an "app update" push sends the user.
+    single<StoreLink> {
+        val packageName = androidContext().packageName
+        StoreLink { "https://play.google.com/store/apps/details?id=$packageName" }
     }
 }

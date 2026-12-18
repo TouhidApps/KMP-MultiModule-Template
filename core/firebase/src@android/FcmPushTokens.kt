@@ -16,14 +16,17 @@ import kotlin.coroutines.resume
 /**
  * The FCM token, while the user allows notifications. Bind it only when the
  * environment has a Firebase project (Firebase must be initialised).
- * New tokens arrive through [AppMessagingService.onNewToken].
+ * It is read again when Firebase gives a new token ([AppMessagingService.onNewToken])
+ * and when the user answers the permission prompt ([notificationPermissionChanged]).
  */
 class FcmPushTokens(private val context: Context) : PushTokenSource {
 
     override val tokens: Flow<String?> = flow {
-        emit(if (notificationsAllowed()) currentToken() else null)
-        FcmTokenUpdates.tokens.collect { token -> emit(token.takeIf { notificationsAllowed() }) }
+        emit(read())
+        FcmTokenUpdates.changes.collect { emit(read()) }
     }
+
+    private suspend fun read(): String? = if (notificationsAllowed()) currentToken() else null
 
     private fun notificationsAllowed(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.N ||
@@ -43,7 +46,14 @@ class FcmPushTokens(private val context: Context) : PushTokenSource {
     }
 }
 
-/** Hands tokens from [AppMessagingService] to [FcmPushTokens]. */
+/** Tells [FcmPushTokens] to read the token again. */
 internal object FcmTokenUpdates {
-    val tokens = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    fun changed() {
+        changes.tryEmit(Unit)
+    }
 }
+
+/** Call after the notification permission prompt, so the token is sent or withdrawn. */
+fun notificationPermissionChanged() = FcmTokenUpdates.changed()
