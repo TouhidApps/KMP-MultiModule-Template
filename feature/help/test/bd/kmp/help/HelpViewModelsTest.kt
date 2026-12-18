@@ -69,6 +69,17 @@ class HelpViewModelsTest {
         assertNull(vm.state.value.error)
     }
 
+    @Test
+    fun savedFaqsShowWhileOfflineAndAFailureKeepsThem() = runTest(dispatcher) {
+        val repository = FakeFaqRepository(ResultNet.Error(NetworkError.NoInternet()), saved = listOf(faq("f1")))
+        val vm = FaqViewModel(GetFaqsUseCase(repository))
+        advanceUntilIdle()
+
+        assertEquals(listOf("f1"), vm.state.value.faqs.map { it.id })
+        assertEquals(UiError.Offline, vm.state.value.error)
+        assertFalse(vm.state.value.isLoading)
+    }
+
     private fun feedbackViewModel(repository: FakeFeedbackRepository, signedIn: Boolean = false) =
         FeedbackViewModel(SendFeedbackUseCase(repository), ShouldAskEmailUseCase { signedIn })
 

@@ -11,9 +11,13 @@ import bd.kmp.help.domain.repository.FeedbackRepository
 import bd.kmp.help.domain.repository.SignedInCheck
 import bd.kmp.network.NetworkError
 import bd.kmp.network.ResultNet
+import bd.kmp.network.cache.savedThenFresh
+import kotlinx.coroutines.flow.Flow
 
+/** The saved questions first (if any), then the server's. */
 class GetFaqsUseCase(private val repository: FaqRepository) {
-    suspend operator fun invoke(): ResultNet<List<Faq>, NetworkError> = repository.faqs()
+    operator fun invoke(): Flow<ResultNet<List<Faq>, NetworkError>> =
+        savedThenFresh(repository::saved, repository::faqs)
 }
 
 class ShouldAskEmailUseCase(private val signedIn: SignedInCheck) {

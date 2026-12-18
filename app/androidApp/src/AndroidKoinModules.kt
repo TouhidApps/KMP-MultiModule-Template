@@ -1,5 +1,7 @@
 package bd.kmp.app
 
+import bd.kmp.common.network.AndroidConnectivity
+import bd.kmp.common.network.ConnectivitySource
 import bd.kmp.core.common.Analytics
 import bd.kmp.core.common.NoOpAnalytics
 import bd.kmp.core.database.AppDatabase
@@ -27,6 +29,7 @@ val androidKoinModule: Module = module {
     single<AppDatabase> { buildDatabase(androidDatabaseBuilder(androidContext())) }
 
     // Real analytics only when this environment has a Firebase project.
+    single<ConnectivitySource> { AndroidConnectivity(androidContext()) }
     single<Analytics> { if (generatedFirebaseConfig != null) FirebaseAnalytics else NoOpAnalytics }
 
     // FCM token for device check-ins; without a Firebase project, no push.

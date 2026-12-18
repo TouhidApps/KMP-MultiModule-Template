@@ -14,6 +14,7 @@ import bd.kmp.help.domain.model.FeedbackField
 import bd.kmp.help.domain.model.Screenshot
 import bd.kmp.network.NetworkConfig
 import bd.kmp.network.ResultNet
+import bd.kmp.network.cache.InMemoryResponseCache
 import bd.kmp.network.createHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -61,6 +62,7 @@ class HelpRepositoriesTest {
                 },
                 language = { "bn" },
             ),
+            InMemoryResponseCache(),
         )
 
         val faqs = assertIs<ResultNet.Success<List<Faq>>>(repository.faqs()).data
@@ -69,6 +71,37 @@ class HelpRepositoriesTest {
         val request = requests.single().first
         assertEquals("/uat/api/v1/faqs", request.url.encodedPath)
         assertEquals("bn", request.url.parameters["locale"])
+    }
+
+    @Test
+    fun faqsAreSavedPerLanguageAndCheckedWithTheirTag() = runTest {
+        val cache = InMemoryResponseCache()
+        var language = "en"
+        val repository = FaqRepositoryImpl(
+            FaqApiImpl(
+                client { request ->
+                    if (request.headers[HttpHeaders.IfNoneMatch] == "\"f-en\"") {
+                        respond("", HttpStatusCode.NotModified)
+                    } else {
+                        respond(
+                            """{"data":{"items":[{"id":"f1","question":"Free?","answerMd":"Yes."}]},"error":null}""",
+                            headers = headersOf(HttpHeaders.ContentType to listOf("application/json"), HttpHeaders.ETag to listOf("\"f-en\"")),
+                        )
+                    }
+                },
+                language = { language },
+            ),
+            cache,
+        )
+        assertEquals(null, repository.saved())
+
+        repository.faqs()
+        assertEquals(listOf("f1"), repository.saved()?.map { it.id })
+        assertEquals(listOf("f1"), assertIs<ResultNet.Success<List<Faq>>>(repository.faqs()).data.map { it.id })
+        assertEquals("\"f-en\"", requests.last().first.headers[HttpHeaders.IfNoneMatch])
+
+        language = "bn"
+        assertEquals(null, repository.saved(), "another language has its own answers")
     }
 
     private fun feedbackRepository(status: HttpStatusCode, body: String) = FeedbackRepositoryImpl(

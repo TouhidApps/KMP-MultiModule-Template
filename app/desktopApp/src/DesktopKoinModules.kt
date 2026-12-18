@@ -1,5 +1,7 @@
 package bd.kmp.app
 
+import bd.kmp.common.network.AlwaysConnected
+import bd.kmp.common.network.ConnectivitySource
 import bd.kmp.core.common.Analytics
 import bd.kmp.core.common.NoOpAnalytics
 import bd.kmp.core.database.AppDatabase
@@ -26,5 +28,7 @@ val desktopKoinModule: Module = module {
 
     // core/firebase doesn't target jvm (see its module.yaml), so desktop
     // always gets the no-op — there's no "real" alternative to swap in here.
+    // The JVM has no network events: failed requests alone say "offline".
+    single<ConnectivitySource> { AlwaysConnected }
     single<Analytics> { NoOpAnalytics }
 }

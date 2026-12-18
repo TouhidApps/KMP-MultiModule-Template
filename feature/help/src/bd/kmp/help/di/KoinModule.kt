@@ -24,7 +24,7 @@ import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
-/** Needs from the app: HttpClient, InstallationId, AppEnvironment and TokenStore. */
+/** Needs from the app: HttpClient, ResponseCache, InstallationId, AppEnvironment and TokenStore. */
 val helpModule: Module = module {
     val language = { LocalizationManager.currentLanguage.name.lowercase() }
 
@@ -41,7 +41,7 @@ val helpModule: Module = module {
         )
         FeedbackApiImpl(get(), get(), device, language)
     }
-    factory<FaqRepository> { FaqRepositoryImpl(get()) }
+    factory<FaqRepository> { FaqRepositoryImpl(get(), get()) }
     factory<FeedbackRepository> { FeedbackRepositoryImpl(get()) }
     factory { SignedInCheck { get<TokenStore>().load() != null } }
 

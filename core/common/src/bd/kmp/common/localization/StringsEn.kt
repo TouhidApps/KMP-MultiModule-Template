@@ -290,4 +290,7 @@ object StringsEn : Strings {
         get() = "Thank you! We got your message."
 
     override fun screenshotAdded(kilobytes: Int): String = "Screenshot added ($kilobytes KB)"
+
+    override val offlineBanner: String
+        get() = "You're offline. Showing what was saved."
 }

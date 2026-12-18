@@ -3,6 +3,7 @@ package bd.kmp.notice
 import bd.kmp.core.preferences.InMemoryKeyValueStore
 import bd.kmp.network.NetworkConfig
 import bd.kmp.network.ResultNet
+import bd.kmp.network.cache.InMemoryResponseCache
 import bd.kmp.network.createHttpClient
 import bd.kmp.notice.data.api.BannerApiImpl
 import bd.kmp.notice.data.api.NoticeApiImpl
@@ -22,14 +23,18 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
+@OptIn(ExperimentalTime::class)
 class NoticeRepositoriesTest {
 
     private val requests = mutableListOf<HttpRequestData>()
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
+    private val cache = InMemoryResponseCache()
 
     private fun client(answer: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): HttpClient =
         createHttpClient(
@@ -51,6 +56,7 @@ class NoticeRepositoriesTest {
     fun noticesAskForThisPlatformAndLanguage() = runTest {
         val repository = NoticeRepositoryImpl(
             NoticeApiImpl(client { respond(noticesJson, headers = json) }, platform = "android", language = { "bn" }),
+            cache,
         )
 
         val result = repository.notices()
@@ -74,6 +80,7 @@ class NoticeRepositoriesTest {
                 platform = "web",
                 language = { "en" },
             ),
+            cache,
         )
         repository.notices()
         fail = true
@@ -101,6 +108,7 @@ class NoticeRepositoriesTest {
                 platform = "ios",
                 language = { "en" },
             ),
+            cache,
         )
 
         val banners = assertIs<ResultNet.Success<List<bd.kmp.notice.domain.model.Banner>>>(
@@ -120,9 +128,85 @@ class NoticeRepositoriesTest {
     fun aFailedClickIsIgnored() = runTest {
         val repository = BannerRepositoryImpl(
             BannerApiImpl(client { respond("", HttpStatusCode.NotFound) }, platform = "android", language = { "en" }),
+            cache,
         )
         repository.click("gone")
         assertEquals(1, requests.size)
+    }
+
+    private fun noticesWith(endsAt: String?) = """
+        {"data":{"items":[
+          {"id":"n1","severity":"info","dismissible":true,"title":"Sale","bodyMd":"Now.",
+           "startsAt":null,"endsAt":${endsAt?.let { "\"$it\"" } ?: "null"}}
+        ]},"error":null}
+    """.trimIndent()
+
+    @Test
+    fun savedNoticesAreFiledPerPlatformAndLanguageAndEndedOnesAreLeftOut() = runTest {
+        var now = Instant.parse("2026-12-19T10:00:00Z")
+        var language = "en"
+        val repository = NoticeRepositoryImpl(
+            NoticeApiImpl(
+                client { respond(noticesWith("2026-12-19T12:00:00Z"), headers = json) },
+                platform = "android",
+                language = { language },
+            ),
+            cache,
+            now = { now },
+        )
+        assertNull(repository.saved())
+
+        repository.notices()
+
+        assertEquals(listOf("n1"), repository.saved()?.map { it.id })
+        language = "bn"
+        assertNull(repository.saved())
+        language = "en"
+        now = Instant.parse("2026-12-19T13:00:00Z")
+        assertEquals(emptyList(), repository.saved()?.map { it.id }, "it ended while the app was offline")
+        assertNull(repository.cached("n1"))
+    }
+
+    @Test
+    fun aNoticeOpenedOfflineComesFromTheSavedList() = runTest {
+        NoticeRepositoryImpl(
+            NoticeApiImpl(client { respond(noticesWith(null), headers = json) }, platform = "web", language = { "en" }),
+            cache,
+        ).notices()
+
+        val afterRestart = NoticeRepositoryImpl(
+            NoticeApiImpl(client { throw kotlinx.io.IOException("offline") }, platform = "web", language = { "en" }),
+            cache,
+        )
+
+        assertEquals("Sale", afterRestart.cached("n1")?.title)
+    }
+
+    @Test
+    fun savedBannersAreFiledPerPlacementAndExpireAfterADay() = runTest {
+        var nowMillis = 0L
+        val repository = BannerRepositoryImpl(
+            BannerApiImpl(
+                client {
+                    respond(
+                        """{"data":{"items":[{"id":"b1","placement":"home_top","priority":80,"title":"Pro",
+                           "imageUrl":"https://cdn.example.com/b.png","linkType":"screen","link":"settings"}]},"error":null}""",
+                        headers = json,
+                    )
+                },
+                platform = "android",
+                language = { "en" },
+            ),
+            cache,
+            nowMillis = { nowMillis },
+        )
+
+        repository.banners(BannerPlacement.HomeTop)
+
+        assertEquals(listOf("b1"), repository.saved(BannerPlacement.HomeTop)?.map { it.id })
+        assertNull(repository.saved(BannerPlacement.entries.first { it != BannerPlacement.HomeTop }))
+        nowMillis = BannerRepositoryImpl.MAX_SAVED_AGE_MILLIS + 1
+        assertNull(repository.saved(BannerPlacement.HomeTop))
     }
 
     @Test

@@ -58,8 +58,9 @@ class BannerSlotViewModel(
 
     private fun refresh() {
         viewModelScope.launch {
-            val result = getBanners(placement)
-            if (result is ResultNet.Success) _state.value = BannerSlotState(result.data)
+            getBanners(placement).collect { result ->
+                if (result is ResultNet.Success) _state.value = BannerSlotState(result.data)
+            }
         }
     }
 

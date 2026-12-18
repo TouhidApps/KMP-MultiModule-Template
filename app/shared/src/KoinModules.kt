@@ -45,6 +45,8 @@ import bd.kmp.network.config.AppConfigClient
 import bd.kmp.network.config.AppConfigRepository
 import bd.kmp.network.config.AppConfigRepositoryImpl
 import bd.kmp.network.config.AppConfigSource
+import bd.kmp.network.NetworkStatus
+import bd.kmp.network.cache.ResponseCache
 import bd.kmp.network.createHttpClient
 import bd.kmp.common.platform.currentAppPlatform
 import bd.kmp.notification.di.notificationModule
@@ -78,12 +80,16 @@ val coreModule: Module = module {
     // by each platform's Koin module.
     single<TokenStore> { SecureTokenStore(get()) }
     // Sends no token, so a refresh can never start another refresh.
-    single<HttpClient>(RefreshClient) { createHttpClient(get(), NoTokenProvider, get(), get()) }
+    // Online or not, for the offline banner: every request reports whether it reached the server.
+    single { NetworkStatus() }
+    single<HttpClient>(RefreshClient) { createHttpClient(get(), NoTokenProvider, get(), get(), networkStatus = get()) }
     single<TokenProvider> { RefreshingTokenProvider(get(), ApiTokenRefresher(get(RefreshClient)), get()) }
-    single<HttpClient> { createHttpClient(get(), get(), get(), get()) }
+    single<HttpClient> { createHttpClient(get(), get(), get(), get(), networkStatus = get()) }
 
     single<AppPreferences> { AppPreferencesImpl() }
     single<KeyValueStore> { SettingsKeyValueStore() }
+    // Saved answers of public read APIs, shown at once and offline (docs/features/offline-cache.md).
+    single<ResponseCache> { PreferencesResponseCache(get()) }
     single<InstallationId> { InstallationIdStore(get()) }
 
     // Remote config (docs/features/remote-config.md): one instance, so the

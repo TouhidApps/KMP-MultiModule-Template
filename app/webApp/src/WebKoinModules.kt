@@ -1,5 +1,7 @@
 package bd.kmp.app
 
+import bd.kmp.common.network.BrowserConnectivity
+import bd.kmp.common.network.ConnectivitySource
 import bd.kmp.core.common.Analytics
 import bd.kmp.core.common.NoOpAnalytics
 import bd.kmp.security.InMemorySecureStorage
@@ -18,5 +20,6 @@ val webKoinModule: Module = module {
     // core/database and core/firebase don't target wasmJs (see their
     // module.yaml files), so web always gets the no-op — there's no "real"
     // alternative to swap in here for either.
+    single<ConnectivitySource> { BrowserConnectivity() }
     single<Analytics> { NoOpAnalytics }
 }

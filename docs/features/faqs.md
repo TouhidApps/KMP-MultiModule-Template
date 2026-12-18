@@ -139,8 +139,9 @@ File upload (rather than pasting) comes with the media library, step 2.5.
   language. Send it back in `If-None-Match` to get `304`.
 
 KMP side: done in roadmap 7.8 (`feature/help`): More → Help shows them
-natively, as rows that open one at a time. See [app help](app-help.md). The
-cache with `ETag` comes with the offline cache (7.9).
+natively, as rows that open one at a time. See [app help](app-help.md).
+Saved per language and checked with the `ETag` since 7.9
+([offline cache](offline-cache.md)).
 
 ## Table
 

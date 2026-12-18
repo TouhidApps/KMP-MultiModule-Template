@@ -55,10 +55,12 @@ fun createHttpClient(
     tokens: TokenProvider = NoTokenProvider,
     maintenanceSignal: MaintenanceSignal = MaintenanceSignal(),
     logger: AppLogger = NoOpLogger,
+    networkStatus: NetworkStatus? = null,
     engine: HttpClientEngine? = null,
 ): HttpClient {
     val setup: HttpClientConfig<*>.() -> Unit = {
         installAppDefaults(config, tokens, maintenanceSignal, logger)
+        networkStatus?.let { install(networkStatusPlugin(it)) }
     }
     return if (engine == null) HttpClient(setup) else HttpClient(engine, setup)
 }

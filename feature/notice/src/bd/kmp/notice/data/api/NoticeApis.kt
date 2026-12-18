@@ -1,11 +1,8 @@
 package bd.kmp.notice.data.api
 
-import bd.kmp.network.ApiEnvelope
-import bd.kmp.notice.data.dto.BannersDto
-import bd.kmp.notice.data.dto.NoticesDto
+import bd.kmp.network.cache.HttpFetch
+import bd.kmp.network.cache.fetch
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.http.encodeURLPathPart
@@ -18,11 +15,20 @@ internal object NoticeUrls {
 }
 
 interface NoticeApi {
-    suspend fun notices(): ApiEnvelope<NoticesDto>
+    /** The envelope as text, or `304` when [etag] is still current. */
+    suspend fun notices(etag: String?): HttpFetch
+
+    /** What the saved answer is filed under: it changes with the platform and language. */
+    fun cacheKey(): String
 }
 
 interface BannerApi {
-    suspend fun banners(placement: String): ApiEnvelope<BannersDto>
+    /** The envelope as text, or `304` when [etag] is still current. */
+    suspend fun banners(placement: String, etag: String?): HttpFetch
+
+    /** What the saved answer is filed under: it changes with the placement, platform and language. */
+    fun cacheKey(placement: String): String
+
     suspend fun click(id: String)
 }
 
@@ -32,11 +38,13 @@ class NoticeApiImpl(
     private val platform: String,
     private val language: () -> String,
 ) : NoticeApi {
-    override suspend fun notices(): ApiEnvelope<NoticesDto> =
-        client.get(NoticeUrls.NOTICES) {
+    override suspend fun notices(etag: String?): HttpFetch =
+        client.fetch(NoticeUrls.NOTICES, etag) {
             parameter("platform", platform)
             parameter("locale", language())
-        }.body()
+        }
+
+    override fun cacheKey(): String = "notices:$platform:${language()}"
 }
 
 class BannerApiImpl(
@@ -44,12 +52,14 @@ class BannerApiImpl(
     private val platform: String,
     private val language: () -> String,
 ) : BannerApi {
-    override suspend fun banners(placement: String): ApiEnvelope<BannersDto> =
-        client.get(NoticeUrls.BANNERS) {
+    override suspend fun banners(placement: String, etag: String?): HttpFetch =
+        client.fetch(NoticeUrls.BANNERS, etag) {
             parameter("platform", platform)
             parameter("placement", placement)
             parameter("locale", language())
-        }.body()
+        }
+
+    override fun cacheKey(placement: String): String = "banners:$platform:$placement:${language()}"
 
     override suspend fun click(id: String) {
         client.post(NoticeUrls.bannerClicks(id))

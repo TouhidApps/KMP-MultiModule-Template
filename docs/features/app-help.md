@@ -42,7 +42,8 @@ Render them again with `SCREENSHOTS=1 ./kotlin test -p jvm -m help`.
 - **Screenshot picker per platform:** the same as the profile photo
   ([app profile](app-profile.md#photo-picker-per-platform)). On the web there
   is no picker yet, so the button is hidden.
-- FAQs are not cached; the offline cache is roadmap step 7.9.
+- FAQs are saved per language: they show at once and offline, then are
+  checked with their `ETag` ([offline cache](offline-cache.md)).
 
 ## Where things are
 

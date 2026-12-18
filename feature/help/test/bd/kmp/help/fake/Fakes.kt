@@ -12,7 +12,9 @@ fun faq(id: String) = Faq(id, "Question $id?", "Answer **$id**.")
 
 class FakeFaqRepository(
     var result: ResultNet<List<Faq>, NetworkError> = ResultNet.Success(emptyList()),
+    var saved: List<Faq>? = null,
 ) : FaqRepository {
+    override fun saved() = saved
     override suspend fun faqs() = result
 }
 

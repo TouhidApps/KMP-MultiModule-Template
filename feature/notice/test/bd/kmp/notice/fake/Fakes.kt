@@ -32,6 +32,7 @@ fun banner(id: String, link: BannerLink? = BannerLink.Screen("settings")) = Bann
 
 class FakeNoticeRepository(
     var result: ResultNet<List<Notice>, NetworkError> = ResultNet.Success(emptyList()),
+    var saved: List<Notice>? = null,
 ) : NoticeRepository {
     var calls = 0
         private set
@@ -42,11 +43,14 @@ class FakeNoticeRepository(
         return result.also { if (it is ResultNet.Success) last = it.data }
     }
 
-    override fun cached(id: String): Notice? = last.firstOrNull { it.id == id }
+    override fun saved(): List<Notice>? = saved
+
+    override fun cached(id: String): Notice? = (last.ifEmpty { saved.orEmpty() }).firstOrNull { it.id == id }
 }
 
 class FakeBannerRepository(
     var result: ResultNet<List<Banner>, NetworkError> = ResultNet.Success(emptyList()),
+    var saved: List<Banner>? = null,
 ) : BannerRepository {
     val placements = mutableListOf<BannerPlacement>()
     val clicks = mutableListOf<String>()
@@ -55,6 +59,8 @@ class FakeBannerRepository(
         placements += placement
         return result
     }
+
+    override fun saved(placement: BannerPlacement): List<Banner>? = saved
 
     override suspend fun click(id: String) {
         clicks += id

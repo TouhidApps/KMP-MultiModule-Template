@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The offline banner listens for the default network. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 13+: asked once by MainActivity when the build has push. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

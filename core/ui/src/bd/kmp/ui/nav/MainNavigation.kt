@@ -3,7 +3,7 @@ package bd.kmp.ui.nav
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
@@ -55,6 +55,8 @@ fun MainNavigation(
     overlay: @Composable () -> Unit = {},
     /** Icons at the end of the top bar (the app puts the notification bell here). */
     topBarActions: @Composable RowScope.() -> Unit = {},
+    /** Above the screens, under the top bar (the app puts the offline banner here). */
+    banner: @Composable () -> Unit = {},
 ) {
 
     val backStack = rememberNavBackStack(navSavedStateConfig, Route.Home)
@@ -80,7 +82,8 @@ fun MainNavigation(
     ) {
         Surface(modifier = Modifier.fillMaxSize()) {
             AppScaffold(appTitle = appTitle, backStack = backStack, actions = topBarActions) { paddingValues ->
-                Box(modifier = Modifier.padding(paddingValues)) {
+                Column(modifier = Modifier.padding(paddingValues)) {
+                    banner()
                     NavDisplay(
                         backStack = backStack,
                         sceneStrategies = sceneStrategies,

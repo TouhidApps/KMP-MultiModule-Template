@@ -111,8 +111,8 @@ Worked out from the flag and the clock, never stored:
 
 KMP side: done in roadmap 7.7 (`feature/notice`): the home card, the list
 and a notice's page, with closed notices kept on the device. See
-[app notices](app-notices.md). The cache with `ETag` comes with the offline
-cache (7.9).
+[app notices](app-notices.md). Saved on the device and checked with the
+`ETag` since 7.9 ([offline cache](offline-cache.md)).
 
 ## Table
 

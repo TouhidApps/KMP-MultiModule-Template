@@ -7,7 +7,10 @@ import bd.kmp.network.NetworkError
 import bd.kmp.network.ResultNet
 
 interface FaqRepository {
-    /** The shown questions, in the admin's order. */
+    /** The questions saved last time, for this language; null when none. */
+    fun saved(): List<Faq>?
+
+    /** The shown questions, in the admin's order, from the server (then saved). */
     suspend fun faqs(): ResultNet<List<Faq>, NetworkError>
 }
 

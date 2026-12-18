@@ -27,7 +27,7 @@ import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
-/** Needs from the app: HttpClient and KeyValueStore. */
+/** Needs from the app: HttpClient, ResponseCache and KeyValueStore. */
 val noticeModule: Module = module {
     val language = { LocalizationManager.currentLanguage.name.lowercase() }
     val platform = currentAppPlatform.apiValue
@@ -35,8 +35,8 @@ val noticeModule: Module = module {
     factory<NoticeApi> { NoticeApiImpl(get(), platform, language) }
     factory<BannerApi> { BannerApiImpl(get(), platform, language) }
     // single: the list, the home card and a notice's page share the last answer.
-    single<NoticeRepository> { NoticeRepositoryImpl(get()) }
-    single<BannerRepository> { BannerRepositoryImpl(get()) }
+    single<NoticeRepository> { NoticeRepositoryImpl(get(), get()) }
+    single<BannerRepository> { BannerRepositoryImpl(get(), get()) }
     single<DismissedNotices> { DismissedNoticesStore(get()) }
 
     factory { GetNoticesUseCase(get()) }

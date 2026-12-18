@@ -160,6 +160,28 @@ class NoticeViewModelsTest {
     }
 
     @Test
+    fun savedNoticesShowAtOnceAndStayWhenOffline() = runTest(dispatcher) {
+        val repository = FakeNoticeRepository(ResultNet.Error(NetworkError.NoInternet()), saved = listOf(notice("n1")))
+
+        val list = NoticeListViewModel(GetNoticesUseCase(repository))
+        val card = cardViewModel(repository, FakeDismissedNotices())
+        advanceUntilIdle()
+
+        assertEquals(listOf("n1"), list.state.value.items.map { it.id })
+        assertEquals(UiError.Offline, list.state.value.error)
+        assertEquals("n1", card.state.value.notice?.id)
+    }
+
+    @Test
+    fun savedBannersShowWhenTheRefreshFails() = runTest(dispatcher) {
+        val repository = FakeBannerRepository(ResultNet.Error(NetworkError.NoInternet()), saved = listOf(banner("b1")))
+        val vm = BannerSlotViewModel(BannerPlacement.HomeTop, GetBannersUseCase(repository), ReportBannerClickUseCase(repository))
+        advanceUntilIdle()
+
+        assertEquals(listOf("b1"), vm.state.value.banners.map { it.id })
+    }
+
+    @Test
     fun aBannerWithoutALinkDoesNothing() = runTest(dispatcher) {
         val repository = FakeBannerRepository(ResultNet.Success(listOf(banner("b2", link = null))))
         val vm = BannerSlotViewModel(BannerPlacement.HomeTop, GetBannersUseCase(repository), ReportBannerClickUseCase(repository))

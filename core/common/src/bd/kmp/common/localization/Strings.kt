@@ -157,4 +157,7 @@ interface Strings {
 
     /** "Screenshot added (230 KB)". */
     fun screenshotAdded(kilobytes: Int): String
+
+    /** Shown at the top while there is no connection. */
+    val offlineBanner: String
 }

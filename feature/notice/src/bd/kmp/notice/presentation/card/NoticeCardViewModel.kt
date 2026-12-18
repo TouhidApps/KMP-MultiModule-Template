@@ -47,8 +47,9 @@ class NoticeCardViewModel(
 
     private fun refresh() {
         viewModelScope.launch {
-            val result = getHomeNotice()
-            if (result is ResultNet.Success) _state.value = NoticeCardState(result.data)
+            getHomeNotice().collect { result ->
+                if (result is ResultNet.Success) _state.value = NoticeCardState(result.data)
+            }
         }
     }
 

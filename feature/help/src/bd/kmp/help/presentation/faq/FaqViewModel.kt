@@ -50,9 +50,12 @@ class FaqViewModel(private val getFaqs: GetFaqsUseCase) : BaseViewModel(), FaqCo
     private fun load() {
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
-            when (val result = getFaqs()) {
-                is ResultNet.Success -> _state.update { it.copy(isLoading = false, faqs = result.data) }
-                is ResultNet.Error -> _state.update { it.copy(isLoading = false, error = result.error.toUiError()) }
+            // Saved questions show at once; a failed refresh keeps them.
+            getFaqs().collect { result ->
+                when (result) {
+                    is ResultNet.Success -> _state.update { it.copy(isLoading = false, faqs = result.data) }
+                    is ResultNet.Error -> _state.update { it.copy(isLoading = false, error = result.error.toUiError()) }
+                }
             }
         }
     }

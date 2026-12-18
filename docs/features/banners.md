@@ -132,7 +132,8 @@ as for [notices](notices.md#statuses): Hidden, Scheduled, Live, Ended.
 KMP side: done in roadmap 7.7, in `feature/notice` (not a separate
 module): `home_top` on Home and `more` on More, as a pager with dots; taps
 count a click and open the link. See [app notices](app-notices.md).
-`home_feed` has no slot yet, and the cache with `ETag` comes with 7.9.
+`home_feed` has no slot yet. Saved on the device for a day and checked with
+the `ETag` since 7.9 ([offline cache](offline-cache.md)).
 
 ## Table
 

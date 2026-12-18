@@ -49,8 +49,9 @@ again with `SCREENSHOTS=1 ./kotlin test -p jvm -m notice`.
 - **App screens a banner can open:** `home`, `notices`, `notices/<id>`,
   `notifications`, `profile`, `settings`, `more`, `language`, `about`. Add more
   in `presentation/banner/BannerRoutes.kt`.
-- A failed refresh keeps what is shown. Answers are kept in memory only;
-  the offline cache with `ETag` is roadmap step 7.9.
+- A failed refresh keeps what is shown. Notices and banners are saved on
+  the device and show at once, then are checked with their `ETag`; saved
+  banners last a day ([offline cache](offline-cache.md)).
 - `home_feed` banners have a placement and picture size in the app
   (`BannerPlacement.HomeFeed`) but no slot yet: Home has no item list to put
   them between.

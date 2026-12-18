@@ -46,9 +46,12 @@ class NoticeListViewModel(private val getNotices: GetNoticesUseCase) : BaseViewM
     private fun load() {
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
-            when (val result = getNotices()) {
-                is ResultNet.Success -> _state.update { it.copy(isLoading = false, items = result.data) }
-                is ResultNet.Error -> _state.update { it.copy(isLoading = false, error = result.error.toUiError()) }
+            // Saved notices show at once; a failed refresh keeps them.
+            getNotices().collect { result ->
+                when (result) {
+                    is ResultNet.Success -> _state.update { it.copy(isLoading = false, items = result.data) }
+                    is ResultNet.Error -> _state.update { it.copy(isLoading = false, error = result.error.toUiError()) }
+                }
             }
         }
     }

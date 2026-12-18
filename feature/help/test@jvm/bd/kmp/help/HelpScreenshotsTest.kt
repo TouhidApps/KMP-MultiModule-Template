@@ -1,5 +1,6 @@
 package bd.kmp.help
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,6 +22,7 @@ import bd.kmp.help.presentation.faq.FaqContent
 import bd.kmp.help.presentation.faq.FaqState
 import bd.kmp.help.presentation.feedback.FeedbackContent
 import bd.kmp.help.presentation.feedback.FeedbackState
+import bd.kmp.ui.customUI.OfflineBanner
 import bd.kmp.ui.nav.LocalStrings
 import bd.kmp.ui.theme.AppTheme
 import java.io.File
@@ -40,6 +42,12 @@ class HelpScreenshotsTest {
         Faq("f1", "Is the app free?", "Yes. Every feature is free; there are **no ads**."),
         Faq("f2", "Can I use it offline?", "Most screens show what they loaded last.\n\n- Notices\n- Your profile"),
         Faq("f3", "How do I delete my account?", "Open *More → Account → Edit profile → Delete account*."),
+    )
+
+    private val faqsBn = listOf(
+        Faq("f1", "অ্যাপটি কি বিনামূল্যে?", "হ্যাঁ। সব সুবিধা বিনামূল্যে; কোনো **বিজ্ঞাপন নেই**।"),
+        Faq("f2", "অফলাইনে কি ব্যবহার করা যায়?", "বেশিরভাগ পাতায় শেষবার যা এসেছিল তা দেখায়।"),
+        Faq("f3", "অ্যাকাউন্ট কীভাবে মুছব?", "*আরও → অ্যাকাউন্ট → প্রোফাইল সম্পাদনা → অ্যাকাউন্ট মুছুন* খুলুন।"),
     )
 
     private val filled = FeedbackState(
@@ -73,9 +81,24 @@ class HelpScreenshotsTest {
         capture("faqs-offline-light", dark = false, StringsEn) {
             FaqContent(FaqState(error = UiError.Offline), StringsEn, {}, {})
         }
+        // The offline banner over answers saved last time (docs/features/offline-cache.md).
+        listOf(false to "light", true to "dark").forEach { (dark, mode) ->
+            capture("saved-faqs-$mode", dark, StringsEn, offlineDir) { OfflineSaved(StringsEn, faqs, openId = "f1") }
+        }
+        capture("saved-faqs-bn-light", dark = false, StringsBn, offlineDir) { OfflineSaved(StringsBn, faqsBn, openId = "f1") }
     }
 
-    private fun capture(name: String, dark: Boolean, strings: Strings, content: @Composable () -> Unit) {
+    @Composable
+    private fun OfflineSaved(strings: Strings, items: List<Faq>, openId: String?) {
+        Column {
+            OfflineBanner(isOffline = true)
+            FaqContent(FaqState(faqs = items, openId = openId, error = UiError.Offline), strings, {}, {})
+        }
+    }
+
+    private val offlineDir = outDir.resolveSibling("offline")
+
+    private fun capture(name: String, dark: Boolean, strings: Strings, dir: File = outDir, content: @Composable () -> Unit) {
         ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(DENSITY)) {
             CompositionLocalProvider(LocalStrings provides strings) {
                 AppTheme(colorSchemeIndex = if (dark) 1 else 0) {
@@ -84,8 +107,8 @@ class HelpScreenshotsTest {
             }
         }.use { scene ->
             val png = scene.render().encodeToData()?.bytes ?: return
-            outDir.mkdirs()
-            outDir.resolve("$name.png").writeBytes(png)
+            dir.mkdirs()
+            dir.resolve("$name.png").writeBytes(png)
         }
     }
 

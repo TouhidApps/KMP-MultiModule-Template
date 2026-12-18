@@ -1,15 +1,15 @@
 package bd.kmp.help.data.api
 
 import bd.kmp.common.config.InstallationId
-import bd.kmp.help.data.dto.FaqsDto
 import bd.kmp.help.data.dto.FeedbackSentDto
 import bd.kmp.help.domain.model.Feedback
 import bd.kmp.network.ApiEnvelope
+import bd.kmp.network.cache.HttpFetch
+import bd.kmp.network.cache.fetch
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
-import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.http.ContentType
@@ -24,7 +24,11 @@ internal object HelpUrls {
 }
 
 interface FaqApi {
-    suspend fun faqs(): ApiEnvelope<FaqsDto>
+    /** The envelope as text, or `304` when [etag] is still current. */
+    suspend fun faqs(etag: String?): HttpFetch
+
+    /** What the saved answer is filed under: it changes with the language. */
+    fun cacheKey(): String
 }
 
 interface FeedbackApi {
@@ -41,8 +45,10 @@ data class FeedbackDevice(
 )
 
 class FaqApiImpl(private val client: HttpClient, private val language: () -> String) : FaqApi {
-    override suspend fun faqs(): ApiEnvelope<FaqsDto> =
-        client.get(HelpUrls.FAQS) { parameter("locale", language()) }.body()
+    override suspend fun faqs(etag: String?): HttpFetch =
+        client.fetch(HelpUrls.FAQS, etag) { parameter("locale", language()) }
+
+    override fun cacheKey(): String = "faqs:${language()}"
 }
 
 /** One `multipart/form-data` call: the texts, the phone's details and the screenshot. */
