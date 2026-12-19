@@ -2,8 +2,7 @@
 
 Roadmap 5.4. The app sends which screens are opened, what is clicked and which
 business events happen; admins see them on **Monitoring → App analytics** with
-the active installs, platforms and versions. The backend is done; the app does
-not send events yet (see [In the app](#in-the-app)).
+the active installs, platforms and versions. The app sends them since 7.10 (see [In the app](#in-the-app)).
 
 ## Sending: `POST /api/v1/app-events`
 
@@ -97,17 +96,13 @@ then.
 
 ## In the app
 
-Not built yet (roadmap 7.10). Follow the skill `kmp-analytics-logging`:
-`AnalyticsTracker` sends each event to Firebase and to this endpoint. For this
-endpoint:
-
-- `screen_view`: send the skill's `screen_name` param as `screen`.
-- `ui_click`: send its `screen` as `screen` and `element_id` as `element`.
-- Leave the other params out; they go to Firebase only.
-- Keep events in a queue on the device and send them about once a minute and when
-  the app goes to the background. Drop a batch on `400`, `422` and `429`.
-- Send nothing without the user's consent where your market needs it, while
-  `app_analytics.collecting` is off, or after an answer with `enabled: false`.
+Done in roadmap 7.10: `AnalyticsTracker` sends every event to Firebase and to
+this endpoint. Screen views are logged on each screen change. Only `name`,
+`screen` and `element` are sent here. Events are queued and sent about once a
+minute and when the app goes to the background. Sending stops while
+`app_analytics.collecting` is off, or after `enabled: false`; `400`, `422` and
+`429` drop the batch. There is no consent switch yet: add one where your
+market needs it. See [app error tracking and analytics](app-telemetry.md).
 
 ## Removing it
 

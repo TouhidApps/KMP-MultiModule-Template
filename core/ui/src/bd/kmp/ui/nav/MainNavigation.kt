@@ -1,5 +1,12 @@
 package bd.kmp.ui.nav
 
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.distinctUntilChanged
+import bd.kmp.ui.analytics.analyticsName
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -57,9 +64,18 @@ fun MainNavigation(
     topBarActions: @Composable RowScope.() -> Unit = {},
     /** Above the screens, under the top bar (the app puts the offline banner here). */
     banner: @Composable () -> Unit = {},
+    /** Called with the screen's analytics name each time the top screen changes. */
+    onScreenChange: (String) -> Unit = {},
 ) {
 
     val backStack = rememberNavBackStack(navSavedStateConfig, Route.Home)
+    val latestOnScreenChange by rememberUpdatedState(onScreenChange)
+    LaunchedEffect(backStack) {
+        snapshotFlow { (backStack.lastOrNull() as? Route)?.analyticsName }
+            .filterNotNull()
+            .distinctUntilChanged()
+            .collect { latestOnScreenChange(it) }
+    }
     val strings = LocalizationManager.strings
     val appTitle = backStack.lastOrNull().screenTitle(strings) + LocalAppEnvironment.current.titleSuffix
 

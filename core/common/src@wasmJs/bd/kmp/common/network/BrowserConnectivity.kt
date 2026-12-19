@@ -1,5 +1,6 @@
 package bd.kmp.common.network
 
+import kotlin.js.ExperimentalWasmJsInterop
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -15,9 +16,11 @@ class BrowserConnectivity : ConnectivitySource {
     }.distinctUntilChanged()
 }
 
+@OptIn(ExperimentalWasmJsInterop::class)
 private fun navigatorOnLine(): Boolean = js("navigator.onLine")
 
 /** Returns a function that removes both listeners. */
+@OptIn(ExperimentalWasmJsInterop::class)
 private fun listenOnline(onChange: (Boolean) -> Unit): () -> Unit = js(
     """{
         const online = () => onChange(true);

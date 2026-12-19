@@ -80,7 +80,16 @@ class DeviceRegistration(
             ).requireData()
             DeviceStatus(signedIn = dto.signedIn, pushEnabled = dto.pushEnabled, testDevice = dto.testDevice)
         }
-        if (result is ResultNet.Error) logger.error(TAG, "Check-in failed: ${result.error.errMessage}")
+        if (result is ResultNet.Error) logFailure(result.error)
         return result
+    }
+
+    /** Only a bug (a bad answer, something unexpected) is reported; no connection and the like are not. */
+    private fun logFailure(error: NetworkError) {
+        val message = "Check-in failed: ${error.errMessage}"
+        when (error) {
+            is NetworkError.Serialization, is NetworkError.Unknown -> logger.error(TAG, message)
+            else -> logger.warn(TAG, message)
+        }
     }
 }

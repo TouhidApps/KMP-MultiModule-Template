@@ -1,5 +1,14 @@
 package bd.kmp.app
 
+import bd.kmp.network.telemetry.TelemetryUploader
+import bd.kmp.network.telemetry.TelemetryApi
+import bd.kmp.network.telemetry.AppInfo
+import bd.kmp.network.telemetry.AppEventSink
+import bd.kmp.network.telemetry.AppErrorReporter
+import bd.kmp.core.common.Analytics
+import bd.kmp.common.logging.ReportingLogger
+import bd.kmp.common.logging.ErrorReporter
+import bd.kmp.common.analytics.AnalyticsTracker
 import bd.kmp.about.di.aboutModule
 import bd.kmp.auth.di.authModule
 import bd.kmp.appstatus.di.appStatusModule
@@ -68,7 +77,16 @@ private val RefreshClient = named("refresh")
  */
 val coreModule: Module = module {
     single<AppEnvironment> { GeneratedEnvironment.current }
-    single<AppLogger> { if (get<AppEnvironment>().isDebug) ConsoleLogger else NoOpLogger }
+    // Errors also go to the server's app errors (docs/features/app-telemetry.md). The
+    // reporter is looked up when the first error comes: it needs the HttpClient,
+    // which needs this logger.
+    single<AppLogger> {
+        val koin = getKoin()
+        ReportingLogger(
+            console = if (get<AppEnvironment>().isDebug) ConsoleLogger else NoOpLogger,
+            reporter = ErrorReporter { tag, message, throwable -> koin.get<AppErrorReporter>().report(tag, message, throwable) },
+        )
+    }
 
     single { get<AppEnvironment>().let { NetworkConfig(baseUrl = it.baseUrl, isDebug = it.isDebug) } }
     single { MaintenanceSignal() }
@@ -108,6 +126,28 @@ val coreModule: Module = module {
     }
     single<AppConfigRepository> { get<AppConfigRepositoryImpl>() }
     single<RemoteConfig> { get<AppConfigRepositoryImpl>() }
+
+    // Error tracking and analytics (docs/features/app-telemetry.md): queued on the
+    // device, masked, sent in batches; both obey their switch in remote config.
+    single {
+        val env = get<AppEnvironment>()
+        val device = currentDeviceDetails()
+        AppInfo(currentAppPlatform.apiValue, env.versionName, env.versionCode, device.osVersion, device.model)
+    }
+    single { TelemetryApi(get(), get()) }
+    single {
+        AppErrorReporter(
+            api = get(),
+            app = get(),
+            remoteConfig = get(),
+            crashes = PreferencesPendingCrashStore(get()),
+            currentScreen = { get<AnalyticsTracker>().currentScreen },
+        )
+    }
+    single { AppEventSink(get(), get(), get()) }
+    // Firebase (where a platform binds it) and the server's counts get every event.
+    single { AnalyticsTracker(listOf(get<Analytics>(), get<AppEventSink>())) }
+    single { TelemetryUploader(get(), get()) }
 
     // Device check-ins (docs/features/devices.md), started from App.kt.
     // Android binds an FCM PushTokenSource when it has a Firebase project.

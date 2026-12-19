@@ -7,6 +7,11 @@ package bd.kmp.common.logging
  */
 interface AppLogger {
     fun debug(tag: String, message: String)
+
+    /** Something went wrong as it can (no connection, a refused call): printed, never reported. */
+    fun warn(tag: String, message: String) = debug(tag, message)
+
+    /** A developer must look at this: printed, and reported to the server by [ReportingLogger]. */
     fun error(tag: String, message: String, throwable: Throwable? = null)
 }
 
@@ -18,6 +23,10 @@ object NoOpLogger : AppLogger {
 object ConsoleLogger : AppLogger {
     override fun debug(tag: String, message: String) {
         println("D/$tag: $message")
+    }
+
+    override fun warn(tag: String, message: String) {
+        println("W/$tag: $message")
     }
 
     override fun error(tag: String, message: String, throwable: Throwable?) {

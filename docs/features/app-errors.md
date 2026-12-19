@@ -2,8 +2,7 @@
 
 Roadmap 5.1. The app reports its errors and crashes; admins see them on
 **Monitoring → App errors**, one line per error however often it happens, and
-get an email when one spikes. The backend is done; the app does not send
-reports yet (see [In the app](#in-the-app)).
+get an email when one spikes. The app sends them since 7.10 (see [In the app](#in-the-app)).
 
 ## Reporting: `POST /api/v1/app-errors`
 
@@ -114,15 +113,11 @@ Status changes and deletions are in the audit log.
 
 ## In the app
 
-Not built yet. Follow the skill `kmp-analytics-logging`, section 8
-(`RemoteErrorReporter`), with these differences:
-
-- The path is `api/v1/app-errors`; the skill's `client-errors` belongs to the
-  PHP backend.
-- Send `fatal: true` for crashes saved at the last run.
-- Stop until the next start when the answer has `enabled: false`, and send
-  nothing while `app_errors.reporting` is off in remote config.
-- Never report the reporter's own failures, and drop a batch on `429`.
+Done in roadmap 7.10: every `AppLogger.error` and the crash saved at the last
+run (`fatal: true`), masked, queued and sent in batches of 20. Reporting stops
+while `app_errors.reporting` is off in remote config, and until the next start
+after `enabled: false`. A `429` drops the batch, and the reporter never reports
+its own failures. See [app error tracking and analytics](app-telemetry.md).
 
 ## Removing it
 
