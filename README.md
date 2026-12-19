@@ -11,6 +11,10 @@ python3 scripts/use_env.py uat   # pick the environment (required once after clo
 ./kotlin run -m androidApp       # or desktopApp, iosApp, webApp
 ```
 
+Starting your own app from it? Rename the package, app id and name first:
+`python3 scripts/rename_project.py --package com.example.shop --name "Shop Now" --dry-run`
+([guide](docs/guides/rename-project.md)).
+
 Every build targets **UAT** or **PROD**. `scripts/use_env.py` reads `config/<env>/` and
 generates the git-ignored `GeneratedEnvironment.kt` (base URL, debug flag, version), the
 Firebase config and the launcher name ("KMP.BD (UAT)"). A build that fails with

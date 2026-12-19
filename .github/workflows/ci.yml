@@ -36,6 +36,10 @@ jobs:
       - name: Select UAT environment
         run: python3 scripts/use_env.py uat
 
+      # Includes renaming a copy of the whole template (docs/guides/rename-project.md).
+      - name: Script tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py"
+
       - name: Test
         run: ./kotlin test -p jvm
 

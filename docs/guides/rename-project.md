@@ -15,7 +15,42 @@ The template ships under the **kmp.bd** brand:
 | Link preview picture | "K." mark, 1200 × 630 | `backend/rust-topcoat/crates/web/assets/images/share.png` (or set one on `/admin/landing`) |
 | Demo API | `https://touhidapps.com/` | `BASE_URL` / `WEB_URL` in `config/*/env.properties` (serves the flower list demo; point it at your backend) |
 
-## Steps
+## With the script
+
+`scripts/rename_project.py` (roadmap 9.4) does steps 1 and 2 below and the
+names in steps 3 and 7. Run it on a clean working tree, before the first
+release:
+
+```bash
+python3 scripts/rename_project.py --package com.example.shop --name "Shop Now" --dry-run   # see what changes
+python3 scripts/rename_project.py --package com.example.shop --name "Shop Now"
+git status && git diff --stat
+```
+
+What it does:
+- **Package:** the Kotlin package `bd.kmp` becomes `--package`, and the
+  source folders under `bd/kmp` move to match. Git-ignored generated files in
+  those folders move too.
+- **App id:** `bd.kmp.app` becomes `--app-id` (default `<package>.app`)
+  wherever an id is meant: `applicationId`, the Xcode bundle id,
+  `config/*/env.properties`, store links and `APPLE_CLIENT_IDS`. The app
+  module's Kotlin package and Android `namespace` follow `--package`.
+- **Name:** `KMP.BD` becomes `--name` in the apps, admin panel, emails,
+  `.env` examples and the tests that expect it. The name may use letters (any
+  script), digits, spaces, `.`, `-` and `_`, so it is safe in every file
+  format it goes into.
+- **Leftovers:** it checks for template values left over and lists them (exit
+  code 1). It never touches build output, this guide or itself, and running
+  it again finds nothing to do.
+- **Tests:** `scripts/test_rename_project.py` renames a copy of the whole
+  template, and CI runs it.
+
+Afterwards it prints the steps it cannot do: steps 4 to 6, 8 and 9 below,
+plus `BASE_URL`/`WEB_URL`.
+
+## By hand
+
+The same work without the script, step by step.
 
 Use a reverse domain you own: `example.com` → `com.example`. Below, `com.example`
 is the new base package and `com.example.app` the new app id.

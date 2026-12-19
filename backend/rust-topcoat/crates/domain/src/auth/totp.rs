@@ -168,8 +168,8 @@ mod tests {
             "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
         );
         assert_eq!(
-            otpauth_uri("KMP.BD", "ada@example.com", b"foobar"),
-            "otpauth://totp/KMP.BD:ada@example.com?secret=MZXW6YTBOI&issuer=KMP.BD&algorithm=SHA1&digits=6&period=30"
+            otpauth_uri("Example", "ada@example.com", b"foobar"),
+            "otpauth://totp/Example:ada@example.com?secret=MZXW6YTBOI&issuer=Example&algorithm=SHA1&digits=6&period=30"
         );
         assert!(otpauth_uri("My App", "a@b.c", b"x").starts_with("otpauth://totp/My%20App:"));
     }
