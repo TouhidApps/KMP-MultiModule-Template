@@ -115,6 +115,9 @@ The `kotlin` (macOS/Linux) and `kotlin.bat` (Windows) scripts in the project roo
   against `https://test.local/uat/`, which also proves request paths keep the `/uat/` prefix.
 - [.github/workflows/ci.yml](./.github/workflows/ci.yml) runs on every pull request: it selects
   UAT, runs the tests, and builds JVM, Android and Web on Linux and iOS on macOS.
+- [.github/workflows/backend.yml](./.github/workflows/backend.yml) runs when the backend changes:
+  format, clippy, every test against the Docker Compose PostgreSQL and S3, and a Docker image
+  build that must answer `/health` ([guide](docs/guides/backend-ci.md)).
 
 ### Running
 

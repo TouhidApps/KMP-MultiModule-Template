@@ -215,14 +215,15 @@ In UAT without `SMTP_URL`, emails (codes and links included) are written to the 
 
 ```sh
 cargo test --workspace                       # unit + HTTP tests, no database needed
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres \
-  cargo test --workspace -- --include-ignored  # + SQL tests against PostgreSQL
+docker compose --profile s3 up -d --wait db s3 s3-setup
+DATABASE_URL=postgres://app:app@localhost:5432/app S3_ENDPOINT=http://localhost:8333 \
+  cargo test --workspace -- --include-ignored  # + PostgreSQL, S3 and backup tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-CI (`.github/workflows/ci.yml`, job `backend-rust-topcoat`) runs all of these
-with a PostgreSQL service.
+CI (`.github/workflows/backend.yml`) runs all of these against the same compose
+services, and builds the Docker image. See `docs/guides/backend-ci.md`.
 
 ## Environments
 

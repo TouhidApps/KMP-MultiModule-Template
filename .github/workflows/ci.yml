@@ -1,5 +1,7 @@
 name: CI
 
+# The KMP app. The backend has its own workflow: backend.yml.
+
 on:
   pull_request:
   push:
@@ -59,43 +61,3 @@ jobs:
 
       - name: Build
         run: ./kotlin build -p iosSimulatorArm64
-
-  backend-rust-topcoat:
-    name: Backend (Rust + Topcoat)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: backend/rust-topcoat
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 2s
-          --health-retries 20
-    env:
-      # Used by #[sqlx::test]: each repository test gets its own fresh database.
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
-    steps:
-      - uses: actions/checkout@v4
-
-      # rustup reads rust-toolchain.toml and installs the pinned toolchain.
-      - name: Install toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: backend/rust-topcoat
-
-      - name: Format
-        run: cargo fmt --all --check
-
-      - name: Lint
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
-      - name: Test (including PostgreSQL repository tests)
-        run: cargo test --workspace --locked -- --include-ignored

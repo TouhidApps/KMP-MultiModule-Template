@@ -1,0 +1,112 @@
+# Backend CI for backend/rust-topcoat (roadmap 9.1, docs/guides/backend-ci.md).
+# Runs only when the backend or this file changes.
+name: Backend
+
+on:
+  pull_request:
+    paths:
+      - "backend/rust-topcoat/**"
+      - ".github/workflows/backend.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/rust-topcoat/**"
+      - ".github/workflows/backend.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend/rust-topcoat
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Format, lint and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # The services below come from docker-compose.yml, so CI tests against
+      # the same PostgreSQL image as local development. Each #[sqlx::test]
+      # gets its own fresh database on this server.
+      DATABASE_URL: postgres://app:app@localhost:5432/app
+      S3_ENDPOINT: http://localhost:8333
+    steps:
+      - uses: actions/checkout@v4
+
+      # Pulled while the toolchain installs; --wait returns once db is
+      # healthy and s3-setup (which creates the bucket) has finished.
+      - name: Start PostgreSQL and S3 (docker compose)
+        run: docker compose --profile s3 up -d --wait db s3 s3-setup
+
+      # rustup reads rust-toolchain.toml (pinned version, rustfmt, clippy).
+      - name: Install toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend/rust-topcoat
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # --include-ignored runs the PostgreSQL, S3 and backup tests too. The
+      # backup test runs pg_dump inside the db container (docker/pg_dump.sh),
+      # so its version always matches the server.
+      - name: Test
+        run: cargo test --workspace --locked -- --include-ignored
+
+      - name: Service logs
+        if: failure()
+        run: docker compose --profile s3 logs --no-color db s3 s3-setup
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Builds the production image from the Dockerfile; nothing is pushed.
+      # Layers are cached in GitHub's cache between runs.
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: backend/rust-topcoat
+          push: false
+          load: true
+          tags: app-server:ci
+          build-args: APP_COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=backend-image
+          cache-to: type=gha,mode=max,scope=backend-image
+
+      # The image is distroless (no shell), so it is checked from outside:
+      # it must start, run its migrations on the compose database and answer
+      # /health within a minute.
+      - name: The image starts and answers /health
+        run: |
+          docker compose up -d --wait db
+          docker run -d --name server --network host \
+            -e APP_ENV=uat -e PORT=3000 \
+            -e DATABASE_URL=postgres://app:app@localhost:5432/app \
+            app-server:ci
+          for _ in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/health 2>/dev/null; then echo; exit 0; fi
+            sleep 1
+          done
+          echo "The server did not answer /health"
+          docker logs server
+          exit 1
