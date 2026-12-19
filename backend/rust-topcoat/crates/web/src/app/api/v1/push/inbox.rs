@@ -19,6 +19,7 @@
 
 use app_domain::push::{InboxItem, InboxReader, unread};
 use chrono::SecondsFormat;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use topcoat::{
     Result,
@@ -35,6 +36,7 @@ use topcoat::{
 use uuid::Uuid;
 
 use super::super::{auth::no_store, me::signed_in_user};
+use crate::openapi::{Auth, Operation};
 use crate::{
     http::{ApiError, absolute_image, api_error, bearer_token, installation_id, json_body},
     state::state,
@@ -45,13 +47,13 @@ pub struct InboxQuery {
     locale: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct ReadBody {
     push_ids: Vec<Uuid>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct InboxItemDto {
     id: String,
@@ -71,13 +73,13 @@ struct InboxItemDto {
     read_at: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 struct InboxDto {
     items: Vec<InboxItemDto>,
     unread: usize,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 struct UnreadDto {
     unread: usize,
 }
@@ -201,4 +203,28 @@ pub async fn read_all(cx: &Cx) -> Result<Response> {
     }
     .await;
     answer(cx, result)
+}
+
+/// These routes in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    const WHO: &str = "This install. This header, the access token or both are needed.";
+    const NEITHER: &str = "`validation_error`: neither `X-Installation-Id` nor an access token";
+    let inbox = |operation: Operation| {
+        operation
+            .auth(Auth::OptionalBearer)
+            .installation_id(WHO)
+            .error(422, NEITHER)
+    };
+    vec![
+        inbox(Operation::get("/api/v1/push/inbox", "push", "The notification list")
+            .describe("The latest 30, newest first, with the unread count. Signed in, it adds the pushes sent to the user's other devices.")
+            .locale()
+            .answers::<InboxDto>(200)),
+        inbox(Operation::get("/api/v1/push/inbox/unread", "push", "The unread count, for the badge").answers::<UnreadDto>(200)),
+        inbox(Operation::post("/api/v1/push/inbox/read", "push", "Mark pushes read")
+            .describe("At most 50 ids. Answers the new unread count.")
+            .json_body::<ReadBody>()
+            .answers::<UnreadDto>(200)),
+        inbox(Operation::post("/api/v1/push/inbox/read-all", "push", "Mark every push read").answers::<UnreadDto>(200)),
+    ]
 }

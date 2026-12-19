@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 use app_core::error::{AppError, AppResult};
 use app_domain::{app_status::Platform, features::ClientInfo, settings::SettingValue};
 use chrono::SecondsFormat;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 use topcoat::{
@@ -34,6 +35,7 @@ use topcoat::{
 use uuid::Uuid;
 
 use super::status::AppStatusDto;
+use crate::openapi::Operation;
 use crate::{
     http::{Envelope, api_error, etag_of, not_modified},
     state::state,
@@ -46,7 +48,7 @@ pub struct ConfigQuery {
     installation_id: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfigDto {
     /// Public settings by key: `true`/`false`, a number, text, or for a
@@ -143,4 +145,18 @@ pub async fn app_config(cx: &Cx) -> Result<Response> {
         Envelope::data(config),
     )
         .into_response(cx)
+}
+
+/// This route in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    vec![
+        Operation::get("/api/v1/app/config", "app", "Everything the app needs on start")
+            .describe("Public settings, the answer for every feature switch and the app status (maintenance, soft/force update). Public: called before sign-in. `Cache-Control: private, max-age=30`.")
+            .required_query("platform", "string", "`android`, `ios`, `desktop` or `web`.")
+            .required_query("build", "integer", "The app's build number.")
+            .query("installation_id", "This install; without it, switches with a partial rollout are off.")
+            .etag()
+            .answers::<AppConfigDto>(200)
+            .error(400, "`bad_request`: `platform` or `build` missing or wrong"),
+    ]
 }

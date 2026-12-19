@@ -11,6 +11,7 @@
 //!
 //! Docs: `docs/features/faqs.md`.
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use topcoat::{
     Result,
@@ -25,6 +26,7 @@ use topcoat::{
     },
 };
 
+use crate::openapi::Operation;
 use crate::{
     http::{Envelope, absolute_html, absolute_markdown, api_error, etag_of, not_modified},
     state::state,
@@ -36,7 +38,7 @@ pub struct FaqQuery {
     locale: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct FaqDto {
     id: String,
@@ -49,7 +51,7 @@ struct FaqDto {
     fallback: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 struct FaqsDto {
     /// The language asked for, as the server understood it.
     locale: String,
@@ -111,4 +113,15 @@ pub async fn list_faqs(cx: &Cx) -> Result<Response> {
         items,
     };
     (cache_headers, Envelope::data(dto)).into_response(cx)
+}
+
+/// This route in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    vec![
+        Operation::get("/api/v1/faqs", "content", "The FAQs, in order")
+            .describe("`answerMd` is the Markdown subset; `answerHtml` is safe for a web view. Public, cached for 5 minutes.")
+            .locale()
+            .etag()
+            .answers::<FaqsDto>(200),
+    ]
 }

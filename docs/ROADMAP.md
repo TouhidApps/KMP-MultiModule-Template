@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **9.1 done (next: 9.2; Phase 8 is optional and waits)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.10, 6.1 to 6.6, 7.1 to 7.11, 9.1 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
+Status: **9.2 done (next: 9.3; Phase 8 is optional and waits)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.10, 6.1 to 6.6, 7.1 to 7.11, 9.1, 9.2 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -231,7 +231,7 @@ another server catches up, the fallback without a row, escaping, refused links.
 | # | Step | What | Status |
 |---|---|---|---|
 | 9.1 | Backend CI | `cargo fmt`, `clippy`, all tests (PostgreSQL ones included) against the same Postgres image as Docker Compose; build the Docker image on every PR. See `docs/guides/backend-ci.md` | ☑ |
-| 9.2 | OpenAPI | Generated spec + a test that fails when a route is missing from it | ☐ |
+| 9.2 | OpenAPI | Generated spec + a test that fails when a route is missing from it. See `docs/guides/openapi.md` | ☑ |
 | 9.3 | Deploy guide | Publish the Docker image (tagged by version and commit), env vars per environment (UAT/PROD), rolling/blue-green deploy behind `/health`, migrations on start, backups | ☐ |
 | 9.4 | Rename guide | Script or checklist to rename brand, package and bundle IDs for a new project | ☐ |
 
@@ -254,6 +254,7 @@ App: `feature/appStatus`, `about`, `home`, `language`, `more`, `notification`,
 | `docs/features/<feature>.md` | One page per feature: purpose, tables, API routes, admin pages, permissions, settings keys, app screens, how to remove it |
 | `docs/guides/add-backend-module.md` | Step-by-step for a new admin/API module, and how to remove one |
 | `docs/guides/add-app-feature.md` | Pointer to `kmp-feature-scaffold` plus project specifics |
+| `docs/guides/openapi.md` | How `openapi.json` is generated and checked, and how to document a new route |
 | `docs/guides/backend-ci.md` | What the backend workflow checks, how to run it locally, how to make it required |
 | `backend/rust-topcoat/README.md` | Run, layout, routes (kept short; links to `docs/`) |
 | `CLAUDE.md` | Points AI sessions to `docs/ROADMAP.md` and `docs/features/` |

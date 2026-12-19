@@ -2,16 +2,18 @@
 //! `{"data": ..., "error": null}` or `{"data": null, "error": {"code", "message", "fields"?}}`.
 
 use app_core::error::{AppError, FieldErrors};
+use schemars::JsonSchema;
 use serde::Serialize;
 use topcoat::router::{StatusCode, content::Json};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct Envelope<T: Serialize> {
     pub data: Option<T>,
     pub error: Option<ErrorBody>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "ApiError")]
 pub struct ErrorBody {
     pub code: &'static str,
     pub message: String,

@@ -7,6 +7,7 @@ use app_domain::{
     files::{Upload, Visibility},
     users::{AppUser, account::Profile},
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use topcoat::{
     Result,
@@ -22,6 +23,7 @@ use topcoat::{
 };
 
 use super::auth::{UserDto, accept_language, no_store};
+use crate::openapi::{Auth, Operation, Part};
 use crate::{
     http::{ApiError, api_error, api_error_with, bearer_token, json_body},
     state::state,
@@ -49,7 +51,7 @@ fn not_signed_in() -> ApiError {
 }
 
 /// The account as its owner sees it: the user, how it signs in and its photo.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct ProfileDto {
     #[serde(flatten)]
@@ -61,13 +63,13 @@ struct ProfileDto {
 /// A photo up to 5 MB, with the multipart framing.
 const MAX_PHOTO_BODY_BYTES: usize = 6 * 1024 * 1024;
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct NameBody {
     name: Option<String>,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct PasswordBody {
     current_password: Option<String>,
@@ -75,7 +77,8 @@ struct PasswordBody {
     new_password: String,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, JsonSchema)]
+#[schemars(rename = "NewEmailRequest")]
 #[serde(rename_all = "camelCase")]
 struct EmailBody {
     #[serde(default)]
@@ -84,26 +87,27 @@ struct EmailBody {
     code: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct ChangedDto {
     changed: bool,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct DeleteBody {
     password: Option<String>,
     code: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct DeletedDto {
     deleted: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "EmailCodeSentDto")]
 #[serde(rename_all = "camelCase")]
 struct CodeSentDto {
     sent: bool,
@@ -365,4 +369,47 @@ pub async fn delete(cx: &Cx, body: String) -> Result<Response> {
         Ok(()) => no_store(cx, StatusCode::OK, DeletedDto { deleted: true }),
         Err(error) => error.into_response(cx),
     }
+}
+
+/// These routes in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    const PHOTO: &[Part] = &[Part {
+        name: "photo",
+        description: "PNG, JPEG or WebP, up to 5 MB.",
+        file: true,
+        required: true,
+    }];
+    let signed_in = |operation: Operation| operation.auth(Auth::Bearer);
+    vec![
+        signed_in(Operation::get("/api/v1/me", "me", "The profile").answers::<ProfileDto>(200)),
+        signed_in(Operation::post("/api/v1/me/profile", "me", "Change the name")
+            .describe("An empty or missing name clears it.")
+            .json_body::<NameBody>()
+            .answers::<ProfileDto>(200)),
+        signed_in(Operation::post("/api/v1/me/photo", "me", "Replace the photo")
+            .multipart(PHOTO)
+            .answers::<ProfileDto>(200)
+            .error(413, "`content_too_large`: over 5 MB")),
+        signed_in(Operation::post("/api/v1/me/remove-photo", "me", "Remove the photo").answers::<ProfileDto>(200)),
+        signed_in(Operation::post("/api/v1/me/password", "me", "Change or set the password")
+            .describe("`currentPassword` is left out when the account has none. Other devices are signed out.")
+            .json_body::<PasswordBody>()
+            .answers::<ChangedDto>(200)),
+        signed_in(Operation::post("/api/v1/me/email-code", "me", "Email a code to the new address")
+            .json_body::<EmailBody>()
+            .answers::<CodeSentDto>(200)
+            .error(409, "`conflict`: another account uses that email")),
+        signed_in(Operation::post("/api/v1/me/email", "me", "Move the account to the new address")
+            .describe("With the code sent to the new address; the old address is told.")
+            .json_body::<EmailBody>()
+            .answers::<ProfileDto>(200)
+            .error(409, "`conflict`: another account uses that email")),
+        signed_in(Operation::post("/api/v1/me/delete-code", "me", "Email a code to confirm deleting")
+            .describe("For accounts with no password.")
+            .answers::<CodeSentDto>(200)),
+        signed_in(Operation::post("/api/v1/me/delete", "me", "Delete the account and its data")
+            .describe("With `password`, or `code` for accounts with no password. Required by the App Store and Google Play.")
+            .json_body::<DeleteBody>()
+            .answers::<DeletedDto>(200)),
+    ]
 }

@@ -3,6 +3,7 @@
 
 use app_core::error::AppError;
 use app_domain::{app_status::Platform, devices::DeviceCheckIn};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use topcoat::{
     Result,
@@ -16,12 +17,13 @@ use topcoat::{
 use uuid::Uuid;
 
 use super::{auth::no_store, me::signed_in_user};
+use crate::openapi::{Auth, Operation};
 use crate::{
     http::{api_error, bearer_token, json_body},
     state::state,
 };
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct CheckInBody {
     installation_id: Uuid,
@@ -37,7 +39,7 @@ struct CheckInBody {
     test_build: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct DeviceDto {
     id: String,
@@ -99,4 +101,15 @@ pub async fn check_in(cx: &Cx, body: String) -> Result<Response> {
         ),
         Err(error) => error.into_response(cx),
     }
+}
+
+/// This route in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    vec![
+        Operation::post("/api/v1/devices", "devices", "Device check-in")
+            .describe("On start, after signing in or out, and when the push token changes. With a valid token the device belongs to that user; without one it is signed out.")
+            .auth(Auth::OptionalBearer)
+            .json_body::<CheckInBody>()
+            .answers::<DeviceDto>(200),
+    ]
 }

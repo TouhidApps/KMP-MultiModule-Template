@@ -13,6 +13,7 @@
 
 use app_domain::pages::Page;
 use chrono::SecondsFormat;
+use schemars::JsonSchema;
 use serde::Serialize;
 use topcoat::{
     Result,
@@ -27,6 +28,7 @@ use topcoat::{
     },
 };
 
+use crate::openapi::Operation;
 use crate::{
     app::_site::lang_or_slug::page_path,
     http::{Envelope, absolute_html, absolute_markdown, api_error, etag_of, not_modified},
@@ -41,7 +43,7 @@ pub struct PageQuery {
     locale: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PageDto {
     slug: String,
@@ -119,4 +121,17 @@ pub async fn get_page(cx: &Cx) -> Result<Response> {
         return (StatusCode::NOT_MODIFIED, cache_headers).into_response(cx);
     }
     (cache_headers, Envelope::data(dto)).into_response(cx)
+}
+
+/// This route in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    vec![
+        Operation::get("/api/v1/pages/{slug}", "content", "A published page")
+            .describe("`bodyMd` is the Markdown subset; `bodyHtml` is safe for a web view; `url` opens it on the website. Public, cached for 5 minutes.")
+            .path_param("slug", "The page's address, e.g. `about`.")
+            .locale()
+            .etag()
+            .answers::<PageDto>(200)
+            .error(404, "`not_found`: a draft or an unknown slug"),
+    ]
 }

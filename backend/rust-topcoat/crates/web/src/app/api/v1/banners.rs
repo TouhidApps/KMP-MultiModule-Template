@@ -24,6 +24,7 @@ use app_domain::{
     banners::{Banner, BannerLink, Placement},
 };
 use chrono::{DateTime, SecondsFormat, Utc};
+use schemars::JsonSchema;
 use serde::Serialize;
 use topcoat::{
     Result,
@@ -38,6 +39,7 @@ use topcoat::{
     },
 };
 
+use crate::openapi::Operation;
 use crate::{
     http::{Envelope, absolute_image, api_error, etag_of, not_modified},
     state::state,
@@ -50,7 +52,7 @@ pub struct BannerQuery {
     locale: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct BannerDto {
     id: String,
@@ -68,7 +70,7 @@ struct BannerDto {
     fallback: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 struct BannersDto {
     items: Vec<BannerDto>,
 }
@@ -173,4 +175,17 @@ pub async fn list_banners(cx: &Cx) -> Result<Response> {
         return (StatusCode::NOT_MODIFIED, cache_headers).into_response(cx);
     }
     (cache_headers, Envelope::data(BannersDto { items })).into_response(cx)
+}
+
+/// This route in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    vec![
+        Operation::get("/api/v1/banners", "content", "The promo banners to show now")
+            .describe("By placement, then priority, then newest start; at most 30. `linkType`: `web` (open `link` in the in-app browser), `screen` (an app route) or `null`. Public, cached for 1 minute.")
+            .query("platform", "`android`, `ios`, `desktop` or `web`: adds the banners meant for it.")
+            .query("placement", "`home_top`, `home_feed` or `more`: keeps one placement.")
+            .locale()
+            .etag()
+            .answers::<BannersDto>(200),
+    ]
 }

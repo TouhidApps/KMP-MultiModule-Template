@@ -78,7 +78,8 @@ Then:
 4. Numbers on the dashboard (optional): a `DASHBOARD` part next to `MODULE`,
    listed in `src/dashboard.rs` (`docs/features/dashboard.md`).
 5. Update the route tree comment in `src/app.rs`.
-6. If the app reads it: `src/app/api/v1/<key>.rs` returning the JSON envelope.
+6. If the app reads it: `src/app/api/v1/<key>.rs` returning the JSON envelope,
+   with an `api_doc()` for `openapi.json` ([OpenAPI](openapi.md)).
 7. HTTP tests in `tests/<key>_test.rs`: page renders, fragment is not a page,
    forbidden without the permission, actions work, phone layout rules
    (`tests/mobile_first_test.rs` covers shared components).

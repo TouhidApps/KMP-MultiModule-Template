@@ -14,6 +14,7 @@
 
 use app_domain::push::{PushEvent, PushEventKind};
 use chrono::{DateTime, Utc};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use topcoat::{
     Result,
@@ -27,19 +28,22 @@ use topcoat::{
 use uuid::Uuid;
 
 use super::super::auth::no_store;
+use crate::openapi::Operation;
 use crate::{
     http::{api_error, json_body},
     state::state,
 };
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "PushEventsRequest")]
 #[serde(rename_all = "camelCase")]
 struct EventsBody {
     installation_id: Uuid,
     events: Vec<EventBody>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "PushEvent")]
 #[serde(rename_all = "camelCase")]
 struct EventBody {
     push_id: Uuid,
@@ -47,7 +51,7 @@ struct EventBody {
     occurred_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 struct CountedDto {
     counted: usize,
 }
@@ -84,4 +88,14 @@ pub async fn record(cx: &Cx, body: String) -> Result<Response> {
         Ok(counted) => no_store(cx, StatusCode::OK, CountedDto { counted }),
         Err(error) => error.into_response(cx),
     }
+}
+
+/// This route in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    vec![
+        Operation::post("/api/v1/push/events", "push", "Pushes received and opened")
+            .describe("At most 50 events. `event`: `received` (Android only), `opened` or `list_opened`. Each counts once per push and device, so sending a batch again is harmless; unknown names are skipped.")
+            .json_body::<EventsBody>()
+            .answers::<CountedDto>(200),
+    ]
 }

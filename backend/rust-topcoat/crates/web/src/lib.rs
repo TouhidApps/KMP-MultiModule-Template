@@ -23,6 +23,7 @@ pub mod http;
 pub mod jobs;
 pub mod landing_cache;
 pub mod modules;
+pub mod openapi;
 mod sign_in_log;
 pub mod state;
 pub mod static_files;

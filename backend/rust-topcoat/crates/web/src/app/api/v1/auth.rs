@@ -17,6 +17,7 @@ use app_domain::{
     },
 };
 use chrono::{DateTime, SecondsFormat, Utc};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use topcoat::{
     Result,
@@ -29,13 +30,14 @@ use topcoat::{
     },
 };
 
+use crate::openapi::Operation;
 use crate::{
     http::{ApiError, Envelope, api_error, api_error_with, bearer_token, json_body},
     sign_in_log,
     state::state,
 };
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserDto {
     pub id: String,
@@ -55,7 +57,7 @@ impl From<&AppUser> for UserDto {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TokensDto {
     access_token: String,
@@ -67,20 +69,20 @@ pub struct TokensDto {
     user: UserDto,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CodeSentDto {
     sent: bool,
     expires_in_minutes: i64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SignedOutDto {
     signed_out: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct RegisterBody {
     email: String,
@@ -88,27 +90,27 @@ struct RegisterBody {
     name: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct SignInBody {
     email: String,
     password: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct EmailBody {
     email: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct VerifyCodeBody {
     email: String,
     code: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct ProviderBody {
     id_token: String,
@@ -117,7 +119,7 @@ struct ProviderBody {
     name: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct RefreshBody {
     refresh_token: String,
@@ -376,4 +378,53 @@ pub async fn sign_out(cx: &Cx) -> Result<Response> {
         return api_error(error).into_response(cx);
     }
     no_store(cx, StatusCode::OK, SignedOutDto { signed_out: true })
+}
+
+/// These routes in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    const SUSPENDED: &str = "`account_suspended`: an admin suspended the account";
+    vec![
+        Operation::post("/api/v1/auth/register", "auth", "Create an account with a password")
+            .json_body::<RegisterBody>()
+            .answers::<TokensDto>(201)
+            .error(403, "`sign_up_closed`: an admin turned off new sign-ups")
+            .error(409, "`conflict`: the email already has an account"),
+        Operation::post("/api/v1/auth/sign-in", "auth", "Sign in with email and password")
+            .json_body::<SignInBody>()
+            .answers::<TokensDto>(200)
+            .error(401, "`invalid_credentials`: the email or password is not right")
+            .error(403, SUSPENDED),
+        Operation::post("/api/v1/auth/code", "auth", "Email a 6-digit sign-in code")
+            .describe("In the language of `Accept-Language`. The same answer whether or not the account exists.")
+            .json_body::<EmailBody>()
+            .answers::<CodeSentDto>(200),
+        Operation::post("/api/v1/auth/verify-code", "auth", "Sign in with the emailed code")
+            .describe("Creates the account on first sign-in.")
+            .json_body::<VerifyCodeBody>()
+            .answers::<TokensDto>(200)
+            .error(401, "`invalid_code`: wrong or expired; ask for a new one")
+            .error(403, SUSPENDED)
+            .error(403, "`sign_up_closed`: an admin turned off new sign-ups"),
+        Operation::post("/api/v1/auth/google", "auth", "Sign in with a Google ID token")
+            .json_body::<ProviderBody>()
+            .answers::<TokensDto>(200)
+            .error(401, "`invalid_id_token`: the token is not valid for this app")
+            .error(403, SUSPENDED)
+            .error(404, "`provider_disabled`: `GOOGLE_CLIENT_IDS` is not set"),
+        Operation::post("/api/v1/auth/apple", "auth", "Sign in with an Apple ID token")
+            .json_body::<ProviderBody>()
+            .answers::<TokensDto>(200)
+            .error(401, "`invalid_id_token`: the token is not valid for this app")
+            .error(403, SUSPENDED)
+            .error(404, "`provider_disabled`: `APPLE_CLIENT_IDS` is not set"),
+        Operation::post("/api/v1/auth/refresh", "auth", "Exchange the refresh token for a new pair")
+            .describe("Each refresh token works once; using an old one again signs that sign-in out everywhere.")
+            .json_body::<RefreshBody>()
+            .answers::<TokensDto>(200)
+            .error(401, "`invalid_refresh_token`: sign in again")
+            .error(403, SUSPENDED),
+        Operation::post("/api/v1/auth/sign-out", "auth", "End this sign-in")
+            .describe("Send the access token. Always succeeds, so the app can clear its tokens either way.")
+            .answers::<SignedOutDto>(200),
+    ]
 }

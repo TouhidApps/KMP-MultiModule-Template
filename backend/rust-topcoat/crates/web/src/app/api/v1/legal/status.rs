@@ -2,6 +2,7 @@
 //! document, the version in effect and whether this user must accept it.
 //! A document never published is left out. Never cached.
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use topcoat::{
     Result,
@@ -17,13 +18,15 @@ use super::{
     doc_type::{LegalQuery, wanted_locale},
     legal_api_error,
 };
+use crate::openapi::{Auth, Operation};
 use crate::{
     app::api::v1::{auth::no_store, me::signed_in_user},
     state::state,
     ui::legal_path,
 };
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "LegalStatusItem")]
 #[serde(rename_all = "camelCase")]
 struct ItemDto {
     #[serde(rename = "type")]
@@ -37,7 +40,8 @@ struct ItemDto {
     url: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "LegalStatus")]
 struct StatusDto {
     items: Vec<ItemDto>,
 }
@@ -77,4 +81,15 @@ pub async fn legal_status(cx: &Cx) -> Result<Response> {
         })
         .collect();
     no_store(cx, StatusCode::OK, StatusDto { items })
+}
+
+/// This route in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    vec![
+        Operation::get("/api/v1/legal/status", "legal", "What this user must accept")
+            .describe("For each published document, the version in effect and whether the user must accept it. Never cached.")
+            .auth(Auth::Bearer)
+            .locale()
+            .answers::<StatusDto>(200),
+    ]
 }

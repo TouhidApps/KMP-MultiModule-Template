@@ -19,6 +19,7 @@
 
 use app_domain::app_errors::{ErrorInput, ErrorSender};
 use chrono::{DateTime, Utc};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use topcoat::{
     Result,
@@ -32,6 +33,7 @@ use topcoat::{
 };
 
 use super::auth::no_store;
+use crate::openapi::Operation;
 use crate::{
     http::{api_error, installation_id, json_body},
     state::state,
@@ -40,14 +42,16 @@ use crate::{
 /// 20 errors with a message and a stack trace each.
 const MAX_BODY_BYTES: usize = 512 * 1024;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "AppErrorsRequest")]
 struct Body {
     errors: Vec<ErrorBody>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[derive(Default)]
+#[schemars(rename = "AppErrorReport")]
 struct ErrorBody {
     platform: String,
     app_version: String,
@@ -86,7 +90,8 @@ impl From<ErrorBody> for ErrorInput {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "AppErrorsRecorded")]
 struct RecordedDto {
     accepted: usize,
     enabled: bool,
@@ -118,4 +123,15 @@ pub async fn report(cx: &Cx, body: String) -> Result<Response> {
         ),
         Err(error) => error.into_response(cx),
     }
+}
+
+/// This route in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    vec![
+        Operation::post("/api/v1/app-errors", "telemetry", "Report errors and crashes")
+            .describe("Up to 20 in one call, signed in or not. Errors without `platform`, or without both `message` and `exceptionClass`, are skipped. With `enabled: false` the app sends nothing more until its next start.")
+            .installation_id("Used for the limits, not stored.")
+            .json_body::<Body>()
+            .answers::<RecordedDto>(202),
+    ]
 }

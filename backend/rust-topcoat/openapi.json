@@ -1,0 +1,4542 @@
+{
+  "components": {
+    "schemas": {
+      "AcceptBody": {
+        "properties": {
+          "appBuild": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "locale": {
+            "default": "",
+            "type": "string"
+          },
+          "platform": {
+            "default": "",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "type": "string"
+          },
+          "versionIds": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AcceptedDto": {
+        "properties": {
+          "accepted": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accepted"
+        ],
+        "type": "object"
+      },
+      "ApiError": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "AppConfigDto": {
+        "properties": {
+          "features": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "Every switch's answer for this install, by key.",
+            "type": "object"
+          },
+          "serverTime": {
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "description": "Public settings by key: `true`/`false`, a number, text, or for a\ntranslated setting an object of language → text.",
+            "type": "object"
+          },
+          "status": {
+            "description": "The same as `GET /api/v1/app/status`, without its `serverTime`."
+          }
+        },
+        "required": [
+          "settings",
+          "features",
+          "status",
+          "serverTime"
+        ],
+        "type": "object"
+      },
+      "AppErrorReport": {
+        "properties": {
+          "appVersion": {
+            "default": "",
+            "type": "string"
+          },
+          "build": {
+            "default": null,
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "exceptionClass": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fatal": {
+            "default": false,
+            "type": "boolean"
+          },
+          "message": {
+            "default": "",
+            "type": "string"
+          },
+          "model": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurredAt": {
+            "default": null,
+            "description": "RFC 3339. An unreadable time counts as now.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osVersion": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "platform": {
+            "default": "",
+            "type": "string"
+          },
+          "screen": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stackTrace": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tag": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "AppErrorsRecorded": {
+        "properties": {
+          "accepted": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "AppErrorsRequest": {
+        "properties": {
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/AppErrorReport"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "errors"
+        ],
+        "type": "object"
+      },
+      "AppEvent": {
+        "properties": {
+          "element": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "screen": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "AppEventsRecorded": {
+        "properties": {
+          "accepted": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "AppEventsRequest": {
+        "properties": {
+          "appVersion": {
+            "default": "",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AppEvent"
+            },
+            "type": "array"
+          },
+          "platform": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "events"
+        ],
+        "type": "object"
+      },
+      "AppStatusDto": {
+        "properties": {
+          "maintenance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "serverTime": {
+            "type": "string"
+          },
+          "update": {
+            "$ref": "#/components/schemas/UpdateDto"
+          }
+        },
+        "required": [
+          "update",
+          "maintenance",
+          "serverTime"
+        ],
+        "type": "object"
+      },
+      "BannerDto": {
+        "properties": {
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fallback": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "link": {
+            "description": "The URL, or the app route without `app:`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linkType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locale": {
+            "type": "string"
+          },
+          "placement": {
+            "type": "string"
+          },
+          "priority": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "startsAt": {
+            "type": "string"
+          },
+          "title": {
+            "description": "Alt text.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "placement",
+          "priority",
+          "title",
+          "imageUrl",
+          "linkType",
+          "link",
+          "startsAt",
+          "endsAt",
+          "locale",
+          "fallback"
+        ],
+        "type": "object"
+      },
+      "BannersDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BannerDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ChangedDto": {
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "type": "object"
+      },
+      "CheckInBody": {
+        "properties": {
+          "appVersion": {
+            "type": "string"
+          },
+          "build": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "installationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "locale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "platform": {
+            "type": "string"
+          },
+          "pushToken": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testBuild": {
+            "default": false,
+            "description": "`true` from UAT and debug builds: the device gets test sends.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "installationId",
+          "platform",
+          "appVersion",
+          "build"
+        ],
+        "type": "object"
+      },
+      "CodeSentDto": {
+        "properties": {
+          "expiresInMinutes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sent": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sent",
+          "expiresInMinutes"
+        ],
+        "type": "object"
+      },
+      "CountedDto": {
+        "properties": {
+          "counted": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "counted"
+        ],
+        "type": "object"
+      },
+      "DeleteBody": {
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "DeletedDto": {
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "DeviceDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "pushEnabled": {
+            "type": "boolean"
+          },
+          "signedIn": {
+            "type": "boolean"
+          },
+          "testDevice": {
+            "description": "Gets test sends of pushes (a test build, or marked by an admin).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "signedIn",
+          "pushEnabled",
+          "testDevice"
+        ],
+        "type": "object"
+      },
+      "EmailBody": {
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
+      "EmailCodeSentDto": {
+        "properties": {
+          "sent": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sent"
+        ],
+        "type": "object"
+      },
+      "ErrorEnvelope": {
+        "description": "Every error answer.",
+        "properties": {
+          "data": {
+            "type": "null"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ApiError"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "FaqDto": {
+        "properties": {
+          "answerHtml": {
+            "type": "string"
+          },
+          "answerMd": {
+            "type": "string"
+          },
+          "fallback": {
+            "description": "`true` when this FAQ is not written in the language asked for.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "locale": {
+            "description": "The language of this question and answer.",
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "answerMd",
+          "answerHtml",
+          "locale",
+          "fallback"
+        ],
+        "type": "object"
+      },
+      "FaqsDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FaqDto"
+            },
+            "type": "array"
+          },
+          "locale": {
+            "description": "The language asked for, as the server understood it.",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "locale",
+          "url",
+          "items"
+        ],
+        "type": "object"
+      },
+      "FeedbackSent": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "Health": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "InboxDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InboxItemDto"
+            },
+            "type": "array"
+          },
+          "unread": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "unread"
+        ],
+        "type": "object"
+      },
+      "InboxItemDto": {
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "params": {
+            "description": "The page's parameters, `{\"id\": \"42\"}`; `{}` when it has none."
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sentAt": {
+            "type": "string"
+          },
+          "target": {
+            "description": "The app page (`deeplink` only).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "description": "`default`, `deeplink`, `app_update` or `web_url`.",
+            "type": "string"
+          },
+          "url": {
+            "description": "`web_url` only.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "title",
+          "body",
+          "imageUrl",
+          "target",
+          "params",
+          "url",
+          "sentAt",
+          "readAt"
+        ],
+        "type": "object"
+      },
+      "LegalDto": {
+        "properties": {
+          "bodyHtml": {
+            "type": "string"
+          },
+          "bodyMd": {
+            "type": "string"
+          },
+          "effectiveAt": {
+            "type": "string"
+          },
+          "fallback": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "upcoming": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegalUpcoming"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "version",
+          "locale",
+          "fallback",
+          "title",
+          "bodyMd",
+          "bodyHtml",
+          "effectiveAt",
+          "publishedAt",
+          "url",
+          "upcoming"
+        ],
+        "type": "object"
+      },
+      "LegalStatus": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LegalStatusItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "LegalStatusItem": {
+        "properties": {
+          "acceptedVersion": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "changeSummary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currentId": {
+            "type": "string"
+          },
+          "currentVersion": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mustAccept": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "currentId",
+          "currentVersion",
+          "acceptedVersion",
+          "mustAccept",
+          "title",
+          "changeSummary",
+          "url"
+        ],
+        "type": "object"
+      },
+      "LegalUpcoming": {
+        "properties": {
+          "changeSummary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effectiveAt": {
+            "type": "string"
+          },
+          "requiresAcceptance": {
+            "type": "boolean"
+          },
+          "version": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "effectiveAt",
+          "changeSummary",
+          "requiresAcceptance"
+        ],
+        "type": "object"
+      },
+      "MaintenanceDto": {
+        "properties": {
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phase": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "phase",
+          "startsAt",
+          "endsAt",
+          "title",
+          "message"
+        ],
+        "type": "object"
+      },
+      "NameBody": {
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "NewEmailRequest": {
+        "properties": {
+          "code": {
+            "default": "",
+            "type": "string"
+          },
+          "email": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "NoticeDto": {
+        "properties": {
+          "bodyHtml": {
+            "type": "string"
+          },
+          "bodyMd": {
+            "type": "string"
+          },
+          "dismissible": {
+            "type": "boolean"
+          },
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fallback": {
+            "description": "`true` when this notice is not written in the language asked for.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locale": {
+            "description": "The language of this title and body.",
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "severity",
+          "dismissible",
+          "title",
+          "bodyMd",
+          "bodyHtml",
+          "imageUrl",
+          "startsAt",
+          "endsAt",
+          "locale",
+          "fallback"
+        ],
+        "type": "object"
+      },
+      "NoticesDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NoticeDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "PageDto": {
+        "properties": {
+          "bodyHtml": {
+            "type": "string"
+          },
+          "bodyMd": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "fallback": {
+            "description": "`true` when the page is not written in the language asked for.",
+            "type": "boolean"
+          },
+          "locale": {
+            "description": "The language of `title`, `description` and the body.",
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "locale",
+          "fallback",
+          "title",
+          "description",
+          "bodyMd",
+          "bodyHtml",
+          "url",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "PasswordBody": {
+        "properties": {
+          "currentPassword": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "newPassword": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ProfileDto": {
+        "description": "The account as its owner sees it: the user, how it signs in and its photo.",
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "photoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "createdAt",
+          "hasPassword",
+          "photoUrl"
+        ],
+        "type": "object"
+      },
+      "ProviderBody": {
+        "properties": {
+          "idToken": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Apple gives the name to the app only on the first sign-in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nonce": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "idToken"
+        ],
+        "type": "object"
+      },
+      "PushEvent": {
+        "properties": {
+          "event": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pushId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pushId",
+          "event"
+        ],
+        "type": "object"
+      },
+      "PushEventsRequest": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/PushEvent"
+            },
+            "type": "array"
+          },
+          "installationId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "installationId",
+          "events"
+        ],
+        "type": "object"
+      },
+      "ReadBody": {
+        "properties": {
+          "pushIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "pushIds"
+        ],
+        "type": "object"
+      },
+      "RefreshBody": {
+        "properties": {
+          "refreshToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refreshToken"
+        ],
+        "type": "object"
+      },
+      "RegisterBody": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "type": "object"
+      },
+      "SignInBody": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "type": "object"
+      },
+      "SignedOutDto": {
+        "properties": {
+          "signedOut": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "signedOut"
+        ],
+        "type": "object"
+      },
+      "TokensDto": {
+        "properties": {
+          "accessExpiresAt": {
+            "type": "string"
+          },
+          "accessToken": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "description": "Seconds until the access token expires.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "refreshToken": {
+            "type": "string"
+          },
+          "tokenType": {
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserDto"
+          }
+        },
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "tokenType",
+          "expiresIn",
+          "accessExpiresAt",
+          "user"
+        ],
+        "type": "object"
+      },
+      "UnreadDto": {
+        "properties": {
+          "unread": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unread"
+        ],
+        "type": "object"
+      },
+      "UpdateDto": {
+        "properties": {
+          "latestBuild": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "latestVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "minSupportedBuild": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "remindAfterHours": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "storeUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "latestVersion",
+          "latestBuild",
+          "minSupportedBuild",
+          "storeUrl",
+          "remindAfterHours",
+          "title",
+          "message"
+        ],
+        "type": "object"
+      },
+      "UserDto": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "VerifyCodeBody": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "code"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "description": "The access token from `/api/v1/auth/*`. Expired: `401`, refresh at `/api/v1/auth/refresh` and retry once.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "The JSON API of the KMP app. Every answer is the envelope `{\"data\": …, \"error\": null}` or `{\"data\": null, \"error\": {\"code\", \"message\", \"fields\"?}}`; `error.code` is stable, `message` is for logs. Any call can answer `429 rate_limited` with `Retry-After`. Generated from the code: docs/guides/openapi.md.",
+    "title": "KMP.BD API",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/app-errors": {
+      "post": {
+        "description": "Up to 20 in one call, signed in or not. Errors without `platform`, or without both `message` and `exceptionClass`, are skipped. With `enabled: false` the app sends nothing more until its next start.",
+        "operationId": "post_app_errors",
+        "parameters": [
+          {
+            "description": "Used for the limits, not stored.",
+            "in": "header",
+            "name": "X-Installation-Id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppErrorsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AppErrorsRecorded"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Report errors and crashes",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
+    "/api/v1/app-events": {
+      "post": {
+        "description": "Up to 100 in one call, signed in or not. Names are `snake_case`; others are skipped. With `enabled: false` the app sends nothing more until its next start.",
+        "operationId": "post_app_events",
+        "parameters": [
+          {
+            "description": "Counts the install as active.",
+            "in": "header",
+            "name": "X-Installation-Id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppEventsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AppEventsRecorded"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Send analytics events",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
+    "/api/v1/app/config": {
+      "get": {
+        "description": "Public settings, the answer for every feature switch and the app status (maintenance, soft/force update). Public: called before sign-in. `Cache-Control: private, max-age=30`.",
+        "operationId": "get_app_config",
+        "parameters": [
+          {
+            "description": "`android`, `ios`, `desktop` or `web`.",
+            "in": "query",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app's build number.",
+            "in": "query",
+            "name": "build",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "This install; without it, switches with a partial rollout are off.",
+            "in": "query",
+            "name": "installation_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `ETag` of the copy the app has; unchanged gives `304`.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AppConfigDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "304": {
+            "description": "Not modified: the app's copy is current"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: `platform` or `build` missing or wrong"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Everything the app needs on start",
+        "tags": [
+          "app"
+        ]
+      }
+    },
+    "/api/v1/app/status": {
+      "get": {
+        "description": "Whether to show a maintenance screen or a soft/force update dialog. Public, cacheable for 30 seconds. `/api/v1/app/config` includes the same answer.",
+        "operationId": "get_app_status",
+        "parameters": [
+          {
+            "description": "`android`, `ios`, `desktop` or `web`.",
+            "in": "query",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app's build number.",
+            "in": "query",
+            "name": "build",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AppStatusDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: `platform` or `build` missing or wrong"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Maintenance and update status",
+        "tags": [
+          "app"
+        ]
+      }
+    },
+    "/api/v1/auth/apple": {
+      "post": {
+        "operationId": "post_auth_apple",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TokensDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_id_token`: the token is not valid for this app"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`account_suspended`: an admin suspended the account"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`provider_disabled`: `APPLE_CLIENT_IDS` is not set"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Sign in with an Apple ID token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/code": {
+      "post": {
+        "description": "In the language of `Accept-Language`. The same answer whether or not the account exists.",
+        "operationId": "post_auth_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CodeSentDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Email a 6-digit sign-in code",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/google": {
+      "post": {
+        "operationId": "post_auth_google",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TokensDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_id_token`: the token is not valid for this app"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`account_suspended`: an admin suspended the account"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`provider_disabled`: `GOOGLE_CLIENT_IDS` is not set"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Sign in with a Google ID token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "description": "Each refresh token works once; using an old one again signs that sign-in out everywhere.",
+        "operationId": "post_auth_refresh",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TokensDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_refresh_token`: sign in again"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`account_suspended`: an admin suspended the account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Exchange the refresh token for a new pair",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "operationId": "post_auth_register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TokensDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`sign_up_closed`: an admin turned off new sign-ups"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`conflict`: the email already has an account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Create an account with a password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sign-in": {
+      "post": {
+        "operationId": "post_auth_sign_in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TokensDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_credentials`: the email or password is not right"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`account_suspended`: an admin suspended the account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Sign in with email and password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sign-out": {
+      "post": {
+        "description": "Send the access token. Always succeeds, so the app can clear its tokens either way.",
+        "operationId": "post_auth_sign_out",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SignedOutDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "End this sign-in",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/verify-code": {
+      "post": {
+        "description": "Creates the account on first sign-in.",
+        "operationId": "post_auth_verify_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyCodeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TokensDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_code`: wrong or expired; ask for a new one"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`account_suspended`: an admin suspended the account; `sign_up_closed`: an admin turned off new sign-ups"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Sign in with the emailed code",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/banners": {
+      "get": {
+        "description": "By placement, then priority, then newest start; at most 30. `linkType`: `web` (open `link` in the in-app browser), `screen` (an app route) or `null`. Public, cached for 1 minute.",
+        "operationId": "get_banners",
+        "parameters": [
+          {
+            "description": "`android`, `ios`, `desktop` or `web`: adds the banners meant for it.",
+            "in": "query",
+            "name": "platform",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`home_top`, `home_feed` or `more`: keeps one placement.",
+            "in": "query",
+            "name": "placement",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app's language (`en`, `bn`); without it, `Accept-Language` decides.",
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `ETag` of the copy the app has; unchanged gives `304`.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BannersDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "304": {
+            "description": "Not modified: the app's copy is current"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "The promo banners to show now",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/api/v1/banners/{banner_id}/clicks": {
+      "post": {
+        "description": "No body, no sign-in. One call per tap; never retry in a loop.",
+        "operationId": "post_banners_banner_id_clicks",
+        "parameters": [
+          {
+            "description": "The banner's `id`.",
+            "in": "path",
+            "name": "banner_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success, no body"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`not_found`: unknown or no longer live; the app can ignore it"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Count a tap on a banner",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/api/v1/devices": {
+      "post": {
+        "description": "On start, after signing in or out, and when the push token changes. With a valid token the device belongs to that user; without one it is signed out.",
+        "operationId": "post_devices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DeviceDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Device check-in",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/api/v1/faqs": {
+      "get": {
+        "description": "`answerMd` is the Markdown subset; `answerHtml` is safe for a web view. Public, cached for 5 minutes.",
+        "operationId": "get_faqs",
+        "parameters": [
+          {
+            "description": "The app's language (`en`, `bn`); without it, `Accept-Language` decides.",
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `ETag` of the copy the app has; unchanged gives `304`.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FaqsDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "304": {
+            "description": "Not modified: the app's copy is current"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "The FAQs, in order",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/api/v1/feedback": {
+      "post": {
+        "operationId": "post_feedback",
+        "parameters": [
+          {
+            "description": "This install.",
+            "in": "header",
+            "name": "X-Installation-Id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "appVersion": {
+                    "description": "The phone's details.",
+                    "type": "string"
+                  },
+                  "build": {
+                    "description": "The phone's details.",
+                    "type": "string"
+                  },
+                  "category": {
+                    "description": "`bug`, `feature`, `question`, `complaint`, `praise` or `other`.",
+                    "type": "string"
+                  },
+                  "email": {
+                    "description": "Where to answer.",
+                    "type": "string"
+                  },
+                  "locale": {
+                    "description": "The phone's details.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "5 to 5000 characters.",
+                    "type": "string"
+                  },
+                  "model": {
+                    "description": "The phone's details.",
+                    "type": "string"
+                  },
+                  "osVersion": {
+                    "description": "The phone's details.",
+                    "type": "string"
+                  },
+                  "platform": {
+                    "description": "The phone's details.",
+                    "type": "string"
+                  },
+                  "screenshot": {
+                    "contentMediaType": "application/octet-stream",
+                    "description": "PNG, JPEG or WebP, up to 5 MB.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "message"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FeedbackSent"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`content_too_large`: over 5 MB"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send feedback, with an optional screenshot",
+        "tags": [
+          "feedback"
+        ]
+      }
+    },
+    "/api/v1/legal/acceptances": {
+      "post": {
+        "description": "Accepting a version twice is fine.",
+        "operationId": "post_legal_acceptances",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AcceptedDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`legal_version_not_current`: reload the status and show the new text"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The user accepted these versions",
+        "tags": [
+          "legal"
+        ]
+      }
+    },
+    "/api/v1/legal/status": {
+      "get": {
+        "description": "For each published document, the version in effect and whether the user must accept it. Never cached.",
+        "operationId": "get_legal_status",
+        "parameters": [
+          {
+            "description": "The app's language (`en`, `bn`); without it, `Accept-Language` decides.",
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LegalStatus"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What this user must accept",
+        "tags": [
+          "legal"
+        ]
+      }
+    },
+    "/api/v1/legal/{doc_type}": {
+      "get": {
+        "description": "And the next version when it is announced. Public, cached for 5 minutes.",
+        "operationId": "get_legal_doc_type",
+        "parameters": [
+          {
+            "description": "`privacy` or `terms`.",
+            "in": "path",
+            "name": "doc_type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app's language (`en`, `bn`); without it, `Accept-Language` decides.",
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `ETag` of the copy the app has; unchanged gives `304`.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LegalDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "304": {
+            "description": "Not modified: the app's copy is current"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`not_found`: unknown type; `legal_not_published`: no version published yet"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "The privacy policy or terms in effect",
+        "tags": [
+          "legal"
+        ]
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "operationId": "get_me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProfileDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The profile",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/delete": {
+      "post": {
+        "description": "With `password`, or `code` for accounts with no password. Required by the App Store and Google Play.",
+        "operationId": "post_me_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DeletedDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete the account and its data",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/delete-code": {
+      "post": {
+        "description": "For accounts with no password.",
+        "operationId": "post_me_delete_code",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/EmailCodeSentDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Email a code to confirm deleting",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/email": {
+      "post": {
+        "description": "With the code sent to the new address; the old address is told.",
+        "operationId": "post_me_email",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProfileDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`conflict`: another account uses that email"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Move the account to the new address",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/email-code": {
+      "post": {
+        "operationId": "post_me_email_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/EmailCodeSentDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`conflict`: another account uses that email"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Email a code to the new address",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/password": {
+      "post": {
+        "description": "`currentPassword` is left out when the account has none. Other devices are signed out.",
+        "operationId": "post_me_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ChangedDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change or set the password",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/photo": {
+      "post": {
+        "operationId": "post_me_photo",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "photo": {
+                    "contentMediaType": "application/octet-stream",
+                    "description": "PNG, JPEG or WebP, up to 5 MB.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "photo"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProfileDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`content_too_large`: over 5 MB"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace the photo",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/profile": {
+      "post": {
+        "description": "An empty or missing name clears it.",
+        "operationId": "post_me_profile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProfileDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change the name",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/remove-photo": {
+      "post": {
+        "operationId": "post_me_remove_photo",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProfileDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove the photo",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/notices": {
+      "get": {
+        "description": "Most important first, at most 20. `dismissible: false` (critical) has no close button. Public, cached for 1 minute.",
+        "operationId": "get_notices",
+        "parameters": [
+          {
+            "description": "`android`, `ios`, `desktop` or `web`: adds the notices meant for it.",
+            "in": "query",
+            "name": "platform",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app's language (`en`, `bn`); without it, `Accept-Language` decides.",
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `ETag` of the copy the app has; unchanged gives `304`.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/NoticesDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "304": {
+            "description": "Not modified: the app's copy is current"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "The notices to show now",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/api/v1/pages/{slug}": {
+      "get": {
+        "description": "`bodyMd` is the Markdown subset; `bodyHtml` is safe for a web view; `url` opens it on the website. Public, cached for 5 minutes.",
+        "operationId": "get_pages_slug",
+        "parameters": [
+          {
+            "description": "The page's address, e.g. `about`.",
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app's language (`en`, `bn`); without it, `Accept-Language` decides.",
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `ETag` of the copy the app has; unchanged gives `304`.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PageDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "304": {
+            "description": "Not modified: the app's copy is current"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`not_found`: a draft or an unknown slug"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "A published page",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/api/v1/push/events": {
+      "post": {
+        "description": "At most 50 events. `event`: `received` (Android only), `opened` or `list_opened`. Each counts once per push and device, so sending a batch again is harmless; unknown names are skipped.",
+        "operationId": "post_push_events",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushEventsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CountedDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Pushes received and opened",
+        "tags": [
+          "push"
+        ]
+      }
+    },
+    "/api/v1/push/inbox": {
+      "get": {
+        "description": "The latest 30, newest first, with the unread count. Signed in, it adds the pushes sent to the user's other devices.",
+        "operationId": "get_push_inbox",
+        "parameters": [
+          {
+            "description": "The app's language (`en`, `bn`); without it, `Accept-Language` decides.",
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "This install. This header, the access token or both are needed.",
+            "in": "header",
+            "name": "X-Installation-Id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/InboxDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: neither `X-Installation-Id` nor an access token"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The notification list",
+        "tags": [
+          "push"
+        ]
+      }
+    },
+    "/api/v1/push/inbox/read": {
+      "post": {
+        "description": "At most 50 ids. Answers the new unread count.",
+        "operationId": "post_push_inbox_read",
+        "parameters": [
+          {
+            "description": "This install. This header, the access token or both are needed.",
+            "in": "header",
+            "name": "X-Installation-Id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/UnreadDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`bad_request`: the body could not be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: neither `X-Installation-Id` nor an access token; `validation_error`: `error.fields` names the fields"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark pushes read",
+        "tags": [
+          "push"
+        ]
+      }
+    },
+    "/api/v1/push/inbox/read-all": {
+      "post": {
+        "operationId": "post_push_inbox_read_all",
+        "parameters": [
+          {
+            "description": "This install. This header, the access token or both are needed.",
+            "in": "header",
+            "name": "X-Installation-Id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/UnreadDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: neither `X-Installation-Id` nor an access token"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark every push read",
+        "tags": [
+          "push"
+        ]
+      }
+    },
+    "/api/v1/push/inbox/unread": {
+      "get": {
+        "operationId": "get_push_inbox_unread",
+        "parameters": [
+          {
+            "description": "This install. This header, the access token or both are needed.",
+            "in": "header",
+            "name": "X-Installation-Id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/UnreadDto"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`invalid_access_token` or `unauthorized`: no valid access token; refresh it and retry once"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`validation_error`: neither `X-Installation-Id` nor an access token"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The unread count, for the badge",
+        "tags": [
+          "push"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "`200 {\"ok\": true}` when the database answers, `503 {\"ok\": false}` otherwise. Not in the envelope. For Docker, load balancers and uptime monitors.",
+        "operationId": "get_health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "summary": "Is the server up?",
+        "tags": [
+          "system"
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "description": "Docker Compose (UAT)",
+      "url": "http://localhost:3000"
+    }
+  ],
+  "tags": [
+    {
+      "description": "The server itself",
+      "name": "system"
+    },
+    {
+      "description": "Remote config and app status, read on every start",
+      "name": "app"
+    },
+    {
+      "description": "App users sign in",
+      "name": "auth"
+    },
+    {
+      "description": "The signed-in user's account",
+      "name": "me"
+    },
+    {
+      "description": "Device check-in and push",
+      "name": "devices"
+    },
+    {
+      "description": "Notices, banners, FAQs and pages",
+      "name": "content"
+    },
+    {
+      "description": "Feedback from the app",
+      "name": "feedback"
+    },
+    {
+      "description": "Privacy policy and terms",
+      "name": "legal"
+    },
+    {
+      "description": "Error reports and analytics events",
+      "name": "telemetry"
+    },
+    {
+      "description": "The notification inbox",
+      "name": "push"
+    }
+  ]
+}

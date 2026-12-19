@@ -20,6 +20,7 @@
 
 use app_domain::feedback::{FeedbackDevice, FeedbackInput, FeedbackSource, Screenshot, Sender};
 use chrono::SecondsFormat;
+use schemars::JsonSchema;
 use serde::Serialize;
 use topcoat::{
     Result,
@@ -35,6 +36,7 @@ use topcoat::{
 };
 
 use super::{auth::no_store, me::signed_in_user};
+use crate::openapi::{Auth, Operation, Part};
 use crate::{
     http::{ApiError, api_error, api_error_with, bearer_token, installation_id},
     state::state,
@@ -43,7 +45,8 @@ use crate::{
 /// A 5 MB screenshot and the texts.
 const MAX_BODY_BYTES: usize = 6 * 1024 * 1024;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "FeedbackSent")]
 #[serde(rename_all = "camelCase")]
 struct SentDto {
     id: String,
@@ -141,4 +144,49 @@ async fn read_form(
     }
     input.device = device;
     Ok((input, screenshot))
+}
+
+/// This route in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    const fn text(name: &'static str, description: &'static str, required: bool) -> Part {
+        Part {
+            name,
+            description,
+            file: false,
+            required,
+        }
+    }
+    const PARTS: &[Part] = &[
+        text(
+            "category",
+            "`bug`, `feature`, `question`, `complaint`, `praise` or `other`.",
+            true,
+        ),
+        text("message", "5 to 5000 characters.", true),
+        text("email", "Where to answer.", false),
+        text("platform", "The phone's details.", false),
+        text("appVersion", "The phone's details.", false),
+        text("build", "The phone's details.", false),
+        text("osVersion", "The phone's details.", false),
+        text("model", "The phone's details.", false),
+        text("locale", "The phone's details.", false),
+        Part {
+            name: "screenshot",
+            description: "PNG, JPEG or WebP, up to 5 MB.",
+            file: true,
+            required: false,
+        },
+    ];
+    vec![
+        Operation::post(
+            "/api/v1/feedback",
+            "feedback",
+            "Send feedback, with an optional screenshot",
+        )
+        .auth(Auth::OptionalBearer)
+        .installation_id("This install.")
+        .multipart(PARTS)
+        .answers::<SentDto>(201)
+        .error(413, "`content_too_large`: over 5 MB"),
+    ]
 }

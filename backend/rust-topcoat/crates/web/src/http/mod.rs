@@ -12,8 +12,8 @@ mod request_log;
 mod respond;
 
 pub use api::{
-    ApiError, ApiResult, Envelope, api_error, api_error_with, bearer_token, installation_id,
-    json_body,
+    ApiError, ApiResult, Envelope, ErrorBody, api_error, api_error_with, bearer_token,
+    installation_id, json_body,
 };
 pub use csv::{csv_document, push_row};
 pub use datetime_local::{datetime_local_value, parse_datetime_local};

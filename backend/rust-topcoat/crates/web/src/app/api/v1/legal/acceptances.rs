@@ -12,6 +12,7 @@ use app_domain::{
     app_status::Platform,
     legal::{AcceptRequest, AcceptanceSource},
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use topcoat::{
     Result,
@@ -25,13 +26,14 @@ use topcoat::{
 use uuid::Uuid;
 
 use super::legal_api_error;
+use crate::openapi::{Auth, Operation};
 use crate::{
     app::api::v1::{auth::no_store, me::signed_in_user},
     http::{ApiError, api_error, json_body},
     state::state,
 };
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct AcceptBody {
     #[serde(default)]
@@ -45,7 +47,7 @@ struct AcceptBody {
     app_build: Option<u32>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 struct AcceptedDto {
     accepted: usize,
 }
@@ -84,4 +86,23 @@ pub async fn accept(cx: &Cx, body: String) -> Result<Response> {
         Ok(accepted) => no_store(cx, StatusCode::CREATED, AcceptedDto { accepted }),
         Err(error) => error.into_response(cx),
     }
+}
+
+/// This route in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    vec![
+        Operation::post(
+            "/api/v1/legal/acceptances",
+            "legal",
+            "The user accepted these versions",
+        )
+        .describe("Accepting a version twice is fine.")
+        .auth(Auth::Bearer)
+        .json_body::<AcceptBody>()
+        .answers::<AcceptedDto>(201)
+        .error(
+            409,
+            "`legal_version_not_current`: reload the status and show the new text",
+        ),
+    ]
 }

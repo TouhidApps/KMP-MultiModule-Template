@@ -86,6 +86,9 @@ The dependency rule is enforced by the compiler: `domain` cannot use `sqlx` or
 
 ## Routes
 
+The JSON API is described in [`openapi.json`](openapi.json) (OpenAPI 3.1),
+generated from the code and checked by tests: see `docs/guides/openapi.md`.
+
 | Method | Path | What |
 |---|---|---|
 | GET | `/health` | `{"ok": true}` or 503 when the DB is down |
@@ -208,7 +211,8 @@ In UAT without `SMTP_URL`, emails (codes and links included) are written to the 
    Add a `#[sqlx::test]` case to `tests/postgres_test.rs`.
 4. **Web**: wire the service in `state.rs`, then add routes under `src/app/` (pages
    under `admin/` are protected automatically) and build the UI from `src/ui/`.
-   Add HTTP tests in `crates/web/tests/`.
+   Add HTTP tests in `crates/web/tests/`. An API route also gets an `api_doc()`
+   and a regenerated `openapi.json` (`docs/guides/openapi.md`).
 5. Link the page from the sidebar in `src/ui/shell.rs`.
 
 ## Tests

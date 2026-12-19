@@ -16,6 +16,7 @@
 
 use app_domain::{app_status::Platform, notices::Notice};
 use chrono::{DateTime, SecondsFormat, Utc};
+use schemars::JsonSchema;
 use serde::Serialize;
 use topcoat::{
     Result,
@@ -30,6 +31,7 @@ use topcoat::{
     },
 };
 
+use crate::openapi::Operation;
 use crate::{
     http::{
         Envelope, absolute_html, absolute_image, absolute_markdown, api_error, etag_of,
@@ -45,7 +47,7 @@ pub struct NoticeQuery {
     locale: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct NoticeDto {
     id: String,
@@ -63,7 +65,7 @@ struct NoticeDto {
     fallback: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 struct NoticesDto {
     items: Vec<NoticeDto>,
 }
@@ -154,4 +156,16 @@ pub async fn list_notices(cx: &Cx) -> Result<Response> {
         return (StatusCode::NOT_MODIFIED, cache_headers).into_response(cx);
     }
     (cache_headers, Envelope::data(NoticesDto { items })).into_response(cx)
+}
+
+/// This route in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    vec![
+        Operation::get("/api/v1/notices", "content", "The notices to show now")
+            .describe("Most important first, at most 20. `dismissible: false` (critical) has no close button. Public, cached for 1 minute.")
+            .query("platform", "`android`, `ios`, `desktop` or `web`: adds the notices meant for it.")
+            .locale()
+            .etag()
+            .answers::<NoticesDto>(200),
+    ]
 }

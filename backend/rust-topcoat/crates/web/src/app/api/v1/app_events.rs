@@ -18,6 +18,7 @@
 //! Docs: `docs/features/app-analytics.md`.
 
 use app_domain::app_analytics::{EventInput, EventSender};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use topcoat::{
     Result,
@@ -31,6 +32,7 @@ use topcoat::{
 };
 
 use super::auth::no_store;
+use crate::openapi::Operation;
 use crate::{
     http::{api_error, installation_id, json_body},
     state::state,
@@ -38,7 +40,8 @@ use crate::{
 
 const MAX_BODY_BYTES: usize = 64 * 1024;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "AppEventsRequest")]
 #[serde(rename_all = "camelCase")]
 struct Body {
     platform: String,
@@ -47,14 +50,16 @@ struct Body {
     events: Vec<EventBody>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "AppEvent")]
 struct EventBody {
     name: String,
     screen: Option<String>,
     element: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "AppEventsRecorded")]
 struct RecordedDto {
     accepted: usize,
     enabled: bool,
@@ -95,4 +100,15 @@ pub async fn record(cx: &Cx, body: String) -> Result<Response> {
         ),
         Err(error) => error.into_response(cx),
     }
+}
+
+/// This route in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    vec![
+        Operation::post("/api/v1/app-events", "telemetry", "Send analytics events")
+            .describe("Up to 100 in one call, signed in or not. Names are `snake_case`; others are skipped. With `enabled: false` the app sends nothing more until its next start.")
+            .installation_id("Counts the install as active.")
+            .json_body::<Body>()
+            .answers::<RecordedDto>(202),
+    ]
 }

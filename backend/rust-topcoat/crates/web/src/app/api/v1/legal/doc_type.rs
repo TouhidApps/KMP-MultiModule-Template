@@ -7,6 +7,7 @@
 
 use app_domain::legal::{LegalDocType, LegalVersion};
 use chrono::SecondsFormat;
+use schemars::JsonSchema;
 use serde::Serialize;
 use topcoat::{
     Result,
@@ -21,6 +22,7 @@ use topcoat::{
     },
 };
 
+use crate::openapi::Operation;
 use crate::{
     http::{
         Envelope, absolute_html, absolute_markdown, api_error, api_error_with, etag_of,
@@ -48,7 +50,8 @@ pub(crate) fn wanted_locale(cx: &Cx, query: &LegalQuery) -> String {
     })
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "LegalUpcoming")]
 #[serde(rename_all = "camelCase")]
 struct UpcomingDto {
     version: u32,
@@ -57,7 +60,7 @@ struct UpcomingDto {
     requires_acceptance: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct LegalDto {
     #[serde(rename = "type")]
@@ -159,4 +162,22 @@ pub async fn get_legal(cx: &Cx) -> Result<Response> {
         return (StatusCode::NOT_MODIFIED, cache_headers).into_response(cx);
     }
     (cache_headers, Envelope::data(dto)).into_response(cx)
+}
+
+/// This route in `openapi.json`.
+pub(crate) fn api_doc() -> Vec<Operation> {
+    vec![
+        Operation::get(
+            "/api/v1/legal/{doc_type}",
+            "legal",
+            "The privacy policy or terms in effect",
+        )
+        .describe("And the next version when it is announced. Public, cached for 5 minutes.")
+        .path_param("doc_type", "`privacy` or `terms`.")
+        .locale()
+        .etag()
+        .answers::<LegalDto>(200)
+        .error(404, "`not_found`: unknown type")
+        .error(404, "`legal_not_published`: no version published yet"),
+    ]
 }
