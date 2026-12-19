@@ -156,7 +156,7 @@ async fn reports(cx: &Cx, samples: &[ErrorSample]) -> Result<impl View> {
                         </summary>
                         <p class="text-sm break-words whitespace-pre-wrap">(sample.report.message.as_str())</p>
                         if let Some(stack) = &sample.report.stack_trace {
-                            <pre class="mt-2 mb-2 max-h-96 overflow-auto rounded-lg bg-slate-900 p-3 text-xs leading-5 text-slate-100" tabindex="0" aria-label="Stack trace">(stack.as_str())</pre>
+                            <pre class="theme-fixed mt-2 mb-2 max-h-96 overflow-auto rounded-lg bg-slate-900 p-3 text-xs leading-5 text-slate-100" tabindex="0" aria-label="Stack trace">(stack.as_str())</pre>
                         } else {
                             <p class="mt-1 mb-2 text-xs text-slate-500">"No stack trace was sent."</p>
                         }

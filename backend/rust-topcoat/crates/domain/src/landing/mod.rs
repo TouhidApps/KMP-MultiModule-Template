@@ -17,8 +17,9 @@ mod service;
 pub mod settings;
 
 pub use model::{
-    Feature, Landing, LandingContent, MAX_FEATURES, MAX_IMAGE_URL_CHARS, MAX_LINK_CHARS,
-    MAX_SCREENSHOTS, MAX_STEPS, Screenshot, Step, is_button_link,
+    DETAIL_POINTS, Detail, Feature, Landing, LandingContent, LandingSection, MAX_DETAILS,
+    MAX_FEATURES, MAX_IMAGE_URL_CHARS, MAX_LINK_CHARS, MAX_SCREENSHOTS, MAX_STATS, MAX_STEPS,
+    Screenshot, Stat, Step, is_button_link,
 };
 pub use repository::LandingRepository;
 pub use service::{EDITED_ELSEWHERE, LandingService};

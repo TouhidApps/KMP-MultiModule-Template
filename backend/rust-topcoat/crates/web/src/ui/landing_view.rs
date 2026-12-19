@@ -7,7 +7,9 @@ use app_core::locale::{Locale, Localized};
 use app_domain::{
     app_status::{Platform, ReleasePolicy},
     faqs::Faq,
-    landing::{Feature, LandingContent, Screenshot, Step, is_button_link},
+    landing::{
+        Detail, Feature, LandingContent, LandingSection, Screenshot, Stat, Step, is_button_link,
+    },
     shared::is_image_url,
 };
 use serde_json::json;
@@ -19,8 +21,8 @@ use topcoat::{
 };
 
 use super::{
-    CTA, SECONDARY_BUTTON, Seo, SiteTexts, faq_list, faq_path, json_ld_script, shown_faqs,
-    site_page, site_texts,
+    CTA, SECONDARY_BUTTON, Seo, SiteTexts, contact_path, faq_list, faq_path, json_ld_script,
+    shown_faqs, site_page, site_texts,
 };
 use crate::{
     app::_site::{
@@ -110,6 +112,7 @@ pub async fn landing_page(
     let dir = if locale.is_rtl() { "rtl" } else { "ltr" };
     let features_title = text(&content.features_title);
     let steps_title = text(&content.steps_title);
+    let details_title = text(&content.details_title);
     let screenshots_title = text(&content.screenshots_title);
     let closing_title = text(&content.closing_title);
     let closing_text = text(&content.closing_text);
@@ -139,11 +142,22 @@ pub async fn landing_page(
             contact_form: Some(contact_form),
             <div dir=(dir)>
                 hero(content: &content, locale: &locale, texts: texts)
+                if content.shows(LandingSection::Stats) {
+                    numbers(items: &content.stats, locale: &locale, texts: texts)
+                }
                 features(title: features_title.as_str(), items: &content.features, locale: &locale, texts: texts)
-                steps(title: steps_title.as_str(), items: &content.steps, locale: &locale, texts: texts)
+                if content.shows(LandingSection::Details) {
+                    details(title: details_title.as_str(), items: &content.details, locale: &locale, texts: texts)
+                }
+                if content.shows(LandingSection::Steps) {
+                    steps(title: steps_title.as_str(), items: &content.steps, locale: &locale, texts: texts)
+                }
                 screenshots(title: screenshots_title.as_str(), items: &content.screenshots, locale: &locale, texts: texts)
                 download(title: closing_title.as_str(), text: closing_text.as_str(), policies: &policies, texts: texts)
                 faq_section(faqs: &faqs, locale: &locale, texts: texts)
+                if content.shows(LandingSection::Cta) {
+                    call_to_action(content: &content, locale: &locale, contact_form: contact_form, texts: texts)
+                }
             </div>
             (structured)
         )
@@ -235,6 +249,7 @@ async fn hero(
     let label = text(&content.hero_label);
     let title = text(&content.hero_title);
     let subtitle = text(&content.hero_subtitle);
+    let note = text(&content.hero_note);
     let button = text(&content.button_label);
     let button_link = Some(content.button_link.as_str())
         .filter(|link| is_button_link(link))
@@ -258,6 +273,9 @@ async fn hero(
                         <a href=(button_link) class=(CTA)>(button.as_str())</a>
                         <a href="#features" class=(SECONDARY_BUTTON)>(texts.see_what_it_does)</a>
                     </div>
+                    if !note.is_empty() {
+                        <p class="mt-4 text-xs leading-5 text-slate-500">(note.as_str())</p>
+                    }
                 </div>
                 if let Some(image) = image {
                     <img src=(image) alt=(image_alt.as_str()) fetchpriority="high" class="mx-auto max-h-[32rem] w-auto max-w-full rounded-2xl object-contain">
@@ -274,7 +292,7 @@ async fn hero(
 async fn phone_mockup(cx: &Cx, app_name: &str, get_started: &str) -> Result<impl View> {
     Ok(view! {
         <div class="mx-auto w-56 sm:w-64 lg:w-72" aria-hidden="true">
-            <div class="rounded-[2.5rem] bg-slate-900 p-2.5 shadow-2xl ring-1 ring-slate-900/10">
+            <div class="theme-fixed rounded-[2.5rem] bg-slate-900 p-2.5 shadow-2xl ring-1 ring-slate-900/10">
                 <div class="overflow-hidden rounded-[2rem] bg-white">
                     <div class="flex items-center justify-between bg-brand-600 px-5 pt-6 pb-5 text-white">
                         <span class="text-sm font-semibold">(app_name)</span>
@@ -326,6 +344,131 @@ async fn features(
                 </div>
             </div>
         </section>
+    })
+}
+
+/// The numbers band under the top of the page: a few short facts, the value
+/// large. Hidden while there are none.
+#[component]
+async fn numbers(cx: &Cx, items: &[Stat], locale: &Locale, texts: &SiteTexts) -> Result<impl View> {
+    let locales = &state(cx).site.locales;
+    let columns = match items.len() {
+        1 => "grid-cols-1",
+        2 => "grid-cols-2",
+        3 => "grid-cols-1 sm:grid-cols-3",
+        _ => "grid-cols-2 lg:grid-cols-4",
+    };
+    Ok(view! {
+        if !items.is_empty() {
+            <section id="numbers" aria-label=(texts.at_a_glance) class="border-y border-slate-200 bg-white">
+                <dl class=(format!("mx-auto grid max-w-6xl gap-8 px-4 py-10 text-center sm:px-6 sm:py-12 {columns}"))>
+                    for item in items {
+                        <div class="flex min-w-0 flex-col-reverse gap-1">
+                            <dt class="text-sm leading-6 break-words text-slate-600">(item.label.get(locale, locales))</dt>
+                            <dd class="text-4xl font-semibold tracking-tight break-words text-brand-700 sm:text-5xl">(item.value.get(locale, locales))</dd>
+                        </div>
+                    }
+                </dl>
+            </section>
+        }
+    })
+}
+
+/// "Why people choose it": rows that take turns left and right on wide
+/// screens. A row with a picture lists its points under its text; one
+/// without shows them in a card where the picture would be. Hidden while
+/// there are none.
+#[component]
+async fn details(
+    cx: &Cx,
+    title: &str,
+    items: &[Detail],
+    locale: &Locale,
+    texts: &SiteTexts,
+) -> Result<impl View> {
+    let locales = &state(cx).site.locales;
+    let rows: Vec<DetailRow> = items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| DetailRow {
+            title: item.title.get(locale, locales).to_owned(),
+            text: item.text.get(locale, locales).to_owned(),
+            points: item
+                .points
+                .iter()
+                .map(|point| point.get(locale, locales).to_owned())
+                .collect(),
+            image: Some(item.image_url.clone()).filter(|url| is_image_url(url)),
+            image_alt: item.image_alt.get(locale, locales).to_owned(),
+            flipped: index % 2 == 1,
+        })
+        .collect();
+    Ok(view! {
+        if !rows.is_empty() {
+            <section id="why" class="scroll-mt-20 py-16 sm:py-24">
+                <div class="mx-auto max-w-6xl px-4 sm:px-6">
+                    section_heading(eyebrow: texts.why_it, title: title)
+                    <div class="mt-12 space-y-16 lg:mt-16 lg:space-y-24">
+                        for row in &rows {
+                            detail_row(row: row)
+                        }
+                    </div>
+                </div>
+            </section>
+        }
+    })
+}
+
+/// One row of [`details`], in the page's language.
+struct DetailRow {
+    title: String,
+    text: String,
+    points: Vec<String>,
+    image: Option<String>,
+    image_alt: String,
+    /// Text on the right on wide screens.
+    flipped: bool,
+}
+
+#[component]
+async fn detail_row(cx: &Cx, row: &DetailRow) -> Result<impl View> {
+    let (text_order, side_order) = if row.flipped {
+        ("lg:order-2", "lg:order-1")
+    } else {
+        ("", "")
+    };
+    Ok(view! {
+        <div class="grid items-center gap-8 lg:grid-cols-2 lg:gap-16">
+            <div class=(format!("min-w-0 {text_order}"))>
+                <h3 class="text-2xl font-semibold tracking-tight break-words text-slate-900 sm:text-3xl">(row.title.as_str())</h3>
+                <p class="mt-4 text-base leading-7 break-words text-slate-600">(row.text.as_str())</p>
+                if row.image.is_some() && !row.points.is_empty() {
+                    <div class="mt-6">point_list(points: &row.points)</div>
+                }
+            </div>
+            <div class=(format!("min-w-0 {side_order}"))>
+                if let Some(image) = &row.image {
+                    <img src=(image.as_str()) alt=(row.image_alt.as_str()) loading="lazy" decoding="async" class="mx-auto max-h-[28rem] w-auto max-w-full rounded-2xl object-contain ring-1 ring-slate-200">
+                } else if !row.points.is_empty() {
+                    <div class="rounded-2xl bg-brand-50 p-6 ring-1 ring-brand-100 sm:p-8">point_list(points: &row.points)</div>
+                }
+            </div>
+        </div>
+    })
+}
+
+/// Points with a tick before each.
+#[component]
+async fn point_list(cx: &Cx, points: &[String]) -> Result<impl View> {
+    Ok(view! {
+        <ul class="space-y-4">
+            for point in points {
+                <li class="flex items-start gap-3">
+                    <span aria-hidden="true" class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">"✓"</span>
+                    <span class="text-sm leading-6 break-words text-slate-700 sm:text-base">(point.as_str())</span>
+                </li>
+            }
+        </ul>
     })
 }
 
@@ -427,7 +570,7 @@ async fn download(
     ];
 
     Ok(view! {
-        <section id="download" class="scroll-mt-20 bg-slate-900 py-16 text-white sm:py-24">
+        <section id="download" class="theme-fixed scroll-mt-20 bg-slate-900 py-16 text-white sm:py-24">
             <div class="mx-auto max-w-6xl px-4 text-center sm:px-6">
                 <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">(title)</h2>
                 <p class="mx-auto mt-4 max-w-xl text-slate-300">(text)</p>
@@ -450,6 +593,48 @@ async fn download(
         </section>
     })
 }
+/// The end of the page: a heading, a line, the main button and a way to ask
+/// first: the contact form, or the questions while the form is off. Kept in
+/// its light colours in dark mode (`theme-fixed`), like the store band.
+#[component]
+async fn call_to_action(
+    cx: &Cx,
+    content: &LandingContent,
+    locale: &Locale,
+    contact_form: bool,
+    texts: &SiteTexts,
+) -> Result<impl View> {
+    let locales = &state(cx).site.locales;
+    let text = |field: &Localized| field.get(locale, locales).to_owned();
+    let (title, line, button) = (
+        text(&content.cta_title),
+        text(&content.cta_text),
+        text(&content.button_label),
+    );
+    let button_link = Some(content.button_link.as_str())
+        .filter(|link| is_button_link(link))
+        .unwrap_or(DOWNLOAD);
+    let (ask_link, ask_label) = if contact_form {
+        (contact_path(cx, locale), texts.contact_us)
+    } else {
+        (faq_path(cx, locale), texts.questions)
+    };
+    Ok(view! {
+        <section id="get-started" class="scroll-mt-20 py-16 sm:py-24">
+            <div class="mx-auto max-w-5xl px-4 sm:px-6">
+                <div class="theme-fixed rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 px-6 py-12 text-center shadow-xl sm:px-12 sm:py-16">
+                    <h2 class="text-3xl font-semibold tracking-tight break-words text-white sm:text-4xl">(title.as_str())</h2>
+                    <p class="mx-auto mt-4 max-w-xl text-base leading-7 break-words text-brand-100">(line.as_str())</p>
+                    <div class="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+                        <a href=(button_link) class="rounded-xl bg-white px-6 py-3 text-sm font-semibold text-brand-700 shadow-sm hover:bg-brand-50">(button.as_str())</a>
+                        <a href=(ask_link.as_str()) class="rounded-xl px-6 py-3 text-sm font-semibold text-white ring-1 ring-white/40 hover:bg-white/10">(ask_label)</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+    })
+}
+
 /// The first [`LANDING_FAQS`] active FAQs, and a link to `/faq` when there
 /// are more. Hidden while there are none.
 #[component]

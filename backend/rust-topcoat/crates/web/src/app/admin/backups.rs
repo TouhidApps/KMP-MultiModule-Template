@@ -97,7 +97,7 @@ pub async fn index(cx: &Cx) -> Result<impl View> {
         <section class="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <h2 class="text-base font-semibold">"Restoring"</h2>
             <p class="mt-2 text-sm leading-6 text-slate-600">"Only the Owner can download a backup: it holds everything, personal data and password hashes included. Restore it into a new, empty database, look at it, and then point DATABASE_URL at that one:"</p>
-            <pre class="mt-3 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs leading-5 text-slate-100">"createdb app_restored\npg_restore --no-owner --exit-on-error --dbname=app_restored backup.dump"</pre>
+            <pre class="theme-fixed mt-3 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs leading-5 text-slate-100">"createdb app_restored\npg_restore --no-owner --exit-on-error --dbname=app_restored backup.dump"</pre>
         </section>
     })
 }

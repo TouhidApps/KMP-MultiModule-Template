@@ -19,6 +19,18 @@
 //!   their content under the main cell with [`PHONE_ONLY`].
 //! - Nothing depends on hover; every action is a visible button or link.
 //!
+//! # Theme (System / Light / Dark)
+//!
+//! Every page follows the visitor's theme without `dark:` classes
+//! (`docs/features/web-theme.md`):
+//!
+//! - Use only the shared palettes: `slate`, `brand`, `rose`, `amber`,
+//!   `emerald` and `white`. `styles/theme.css` gives each a dark value, and
+//!   `tests/theme_test.rs` fails on any other colour.
+//! - `bg-white` is a surface (dark in dark mode); `text-white` is text on a
+//!   solid colour (always white).
+//! - A panel that must look the same in both themes gets `theme-fixed`.
+//!
 //! # Motion
 //!
 //! Defined once in `styles/app.css` ("motion"), so pages get it for free:
@@ -55,6 +67,7 @@ mod shell;
 mod site_layout;
 mod site_texts;
 mod table;
+mod theme_view;
 
 pub use auth_layout::{CARD, SignInMethod, TEXT_LINK, auth_page, sign_in_tabs, welcome};
 pub use banner_view::{banner_card, banner_link_text, banner_thumb};
@@ -89,3 +102,4 @@ pub use shell::admin_shell;
 pub use site_layout::{CTA, SECONDARY_BUTTON, article, site_page};
 pub use site_texts::{SiteTexts, has_site_texts, site_texts};
 pub use table::{Column, PHONE_ONLY, SECONDARY_CELL, data_table, load_more_row};
+pub use theme_view::{ENGLISH_THEME, ThemeLabels, theme_switch};

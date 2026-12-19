@@ -37,7 +37,11 @@ async fn a_message_arrives_as_feedback_and_a_reload_cannot_resend_it() {
     );
     assert_eq!(sent.status, StatusCode::SEE_OTHER);
     assert_eq!(sent.header("location"), Some("/contact?sent=1"));
-    assert!(thanks.body.contains("Thank you!") && !thanks.body.contains("<form"));
+    assert!(thanks.body.contains("Thank you!"));
+    assert!(
+        !thanks.body.contains(r#"action="/contact""#),
+        "no contact form to send again"
+    );
     let all = app.fakes.feedback.all();
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].source, FeedbackSource::Website);
@@ -118,7 +122,8 @@ async fn the_form_is_in_every_language_and_linked() {
     assert!(bangla.body.contains("name=\"lang\" value=\"bn\""));
     assert!(bangla.body.contains("hreflang=\"en\""));
     assert_eq!(sent.header("location"), Some("/bn/contact?sent=1"));
-    assert_eq!(home.body.matches("href=\"/contact\"").count(), 2);
+    // The menu, the footer and the call to action at the end of the page.
+    assert_eq!(home.body.matches("href=\"/contact\"").count(), 3);
     assert!(sitemap.body.contains("localhost:3000/contact</loc>"));
     assert!(sitemap.body.contains("/bn/contact</loc>"));
 }

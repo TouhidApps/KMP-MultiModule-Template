@@ -17,6 +17,7 @@ const IMMUTABLE: HeaderValue = HeaderValue::from_static("public, max-age=3153600
 
 const STYLESHEET: &str = include_str!(concat!(env!("OUT_DIR"), "/tailwind.css"));
 const HTMX: &str = include_str!("../assets/js/vendor/htmx-2.0.10.min.js");
+const ADMIN_JS: &str = include_str!("../assets/js/admin.js");
 const LOGO: &str = include_str!("../assets/images/logo.svg");
 const SHARE: &[u8] = include_bytes!("../assets/images/share.png");
 const ICON_180: &[u8] = include_bytes!("../assets/images/icon-180.png");
@@ -26,6 +27,8 @@ const ICON_512: &[u8] = include_bytes!("../assets/images/icon-512.png");
 /// URL of the compiled Tailwind stylesheet, versioned by its content hash.
 pub const STYLESHEET_URL: &str = concat!("/static/app.css?v=", env!("APP_CSS_VERSION"));
 pub const HTMX_URL: &str = "/static/htmx-2.0.10.min.js";
+/// The admin panel's own script (`assets/js/admin.js`); never on public pages.
+pub const ADMIN_JS_URL: &str = concat!("/static/admin.js?v=", env!("ADMIN_JS_VERSION"));
 /// URL of the logo, versioned by its content hash.
 pub const LOGO_URL: &str = concat!("/static/logo.svg?v=", env!("LOGO_VERSION"));
 /// The picture of link previews when admins set none: 1200 × 630, as social
@@ -62,6 +65,11 @@ pub async fn stylesheet(cx: &Cx) -> Result<StaticFile> {
 #[route(GET "/static/htmx-2.0.10.min.js")]
 pub async fn htmx_script(cx: &Cx) -> Result<StaticFile> {
     Ok(immutable("text/javascript; charset=utf-8", HTMX))
+}
+
+#[route(GET "/static/admin.js")]
+pub async fn admin_script(cx: &Cx) -> Result<StaticFile> {
+    Ok(immutable("text/javascript; charset=utf-8", ADMIN_JS))
 }
 
 #[route(GET "/static/logo.svg")]

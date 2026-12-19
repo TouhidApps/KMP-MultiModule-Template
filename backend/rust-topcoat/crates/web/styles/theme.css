@@ -1,0 +1,112 @@
+/* System / Light / Dark for the admin panel and the website
+ * (src/theme.rs, docs/features/web-theme.md).
+ *
+ * Pages use no `dark:` classes. Instead every colour of the shared palettes
+ * (slate, brand, rose, amber, emerald, white) has a light and a dark value
+ * here, so any page built from them follows the theme, new ones included.
+ * tests/theme_test.rs fails when the code uses a colour that is not here.
+ *
+ * How a colour picks its value: `var(--on-light, LIGHT) var(--on-dark, DARK)`.
+ * In light mode --on-light is `initial`, so its fallback LIGHT is used, and
+ * --on-dark is empty; dark mode is the other way round.
+ *
+ * - <html data-theme="light|dark|system">: `system` follows the device.
+ * - `.theme-fixed`: a panel drawn the same in both themes (code blocks, the
+ *   brand panel, the dark download band). Inside it every colour is light,
+ *   as written. `.theme-fixed-pre` does the same for the <pre> blocks inside.
+ */
+
+:root,
+.theme-fixed,
+.theme-fixed-pre pre {
+  --on-light: initial;
+  --on-dark: ;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --on-light: ;
+  --on-dark: initial;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --on-light: ;
+    --on-dark: initial;
+    color-scheme: dark;
+  }
+}
+
+/* Declared again on fixed panels, so their colours use their own (light) switch. */
+:root,
+.theme-fixed,
+.theme-fixed-pre pre {
+  /* Surfaces: white cards turn into dark ones. */
+  --color-white: var(--on-light, #fff) var(--on-dark, oklch(0.21 0.035 264));
+
+  --color-slate-50: var(--on-light, oklch(0.984 0.003 247.858)) var(--on-dark, oklch(0.16 0.03 265));
+  --color-slate-100: var(--on-light, oklch(0.968 0.007 247.896)) var(--on-dark, oklch(0.25 0.035 262));
+  --color-slate-200: var(--on-light, oklch(0.929 0.013 255.508)) var(--on-dark, oklch(0.3 0.035 260));
+  --color-slate-300: var(--on-light, oklch(0.869 0.022 252.894)) var(--on-dark, oklch(0.372 0.044 257));
+  --color-slate-400: var(--on-light, oklch(0.704 0.04 256.788)) var(--on-dark, oklch(0.55 0.04 257));
+  --color-slate-500: var(--on-light, oklch(0.554 0.046 257.417)) var(--on-dark, oklch(0.7 0.035 257));
+  --color-slate-600: var(--on-light, oklch(0.446 0.043 257.281)) var(--on-dark, oklch(0.78 0.025 256));
+  --color-slate-700: var(--on-light, oklch(0.372 0.044 257.287)) var(--on-dark, oklch(0.869 0.02 253));
+  --color-slate-800: var(--on-light, oklch(0.279 0.041 260.031)) var(--on-dark, oklch(0.929 0.013 255));
+  --color-slate-900: var(--on-light, oklch(0.208 0.042 265.755)) var(--on-dark, oklch(0.968 0.007 248));
+  --color-slate-950: var(--on-light, oklch(0.129 0.042 264.695)) var(--on-dark, oklch(0.984 0.003 248));
+
+  --color-brand-50: var(--on-light, oklch(0.97 0.02 265)) var(--on-dark, oklch(0.27 0.06 265));
+  --color-brand-100: var(--on-light, oklch(0.93 0.04 265)) var(--on-dark, oklch(0.31 0.08 265));
+  --color-brand-200: var(--on-light, oklch(0.87 0.07 265)) var(--on-dark, oklch(0.38 0.1 265));
+  --color-brand-300: var(--on-light, oklch(0.78 0.11 265)) var(--on-dark, oklch(0.46 0.13 265));
+  --color-brand-400: var(--on-light, oklch(0.68 0.16 265)) var(--on-dark, oklch(0.58 0.17 265));
+  --color-brand-500: var(--on-light, oklch(0.58 0.2 265)) var(--on-dark, oklch(0.62 0.19 265));
+  --color-brand-600: var(--on-light, oklch(0.51 0.21 265)) var(--on-dark, oklch(0.585 0.2 265));
+  --color-brand-700: var(--on-light, oklch(0.45 0.2 265)) var(--on-dark, oklch(0.68 0.16 265));
+  --color-brand-800: var(--on-light, oklch(0.39 0.17 265)) var(--on-dark, oklch(0.78 0.11 265));
+  --color-brand-900: var(--on-light, oklch(0.33 0.13 265)) var(--on-dark, oklch(0.87 0.07 265));
+  --color-brand-950: var(--on-light, oklch(0.27 0.09 265)) var(--on-dark, oklch(0.94 0.03 265));
+
+  --color-rose-50: var(--on-light, oklch(0.969 0.015 12.422)) var(--on-dark, oklch(0.27 0.07 12));
+  --color-rose-100: var(--on-light, oklch(0.941 0.03 12.58)) var(--on-dark, oklch(0.31 0.09 12));
+  --color-rose-200: var(--on-light, oklch(0.892 0.058 10.001)) var(--on-dark, oklch(0.38 0.11 12));
+  --color-rose-300: var(--on-light, oklch(0.81 0.117 11.638)) var(--on-dark, oklch(0.47 0.14 13));
+  --color-rose-400: var(--on-light, oklch(0.712 0.194 13.428)) var(--on-dark, oklch(0.6 0.19 14));
+  --color-rose-500: var(--on-light, oklch(0.645 0.246 16.439)) var(--on-dark, oklch(0.645 0.22 16));
+  --color-rose-600: var(--on-light, oklch(0.586 0.253 17.585)) var(--on-dark, oklch(0.7 0.19 17));
+  --color-rose-700: var(--on-light, oklch(0.514 0.222 16.935)) var(--on-dark, oklch(0.76 0.15 15));
+  --color-rose-800: var(--on-light, oklch(0.455 0.188 13.697)) var(--on-dark, oklch(0.83 0.1 13));
+  --color-rose-900: var(--on-light, oklch(0.41 0.159 10.272)) var(--on-dark, oklch(0.89 0.06 12));
+  --color-rose-950: var(--on-light, oklch(0.271 0.105 12.094)) var(--on-dark, oklch(0.95 0.03 12));
+
+  --color-amber-50: var(--on-light, oklch(0.987 0.022 95.277)) var(--on-dark, oklch(0.27 0.05 60));
+  --color-amber-100: var(--on-light, oklch(0.962 0.059 95.617)) var(--on-dark, oklch(0.31 0.07 60));
+  --color-amber-200: var(--on-light, oklch(0.924 0.12 95.746)) var(--on-dark, oklch(0.38 0.09 60));
+  --color-amber-300: var(--on-light, oklch(0.879 0.169 91.605)) var(--on-dark, oklch(0.47 0.11 62));
+  --color-amber-400: var(--on-light, oklch(0.828 0.189 84.429)) var(--on-dark, oklch(0.62 0.15 70));
+  --color-amber-500: var(--on-light, oklch(0.769 0.188 70.08)) var(--on-dark, oklch(0.769 0.17 70));
+  --color-amber-600: var(--on-light, oklch(0.666 0.179 58.318)) var(--on-dark, oklch(0.78 0.16 75));
+  --color-amber-700: var(--on-light, oklch(0.555 0.163 48.998)) var(--on-dark, oklch(0.83 0.14 85));
+  --color-amber-800: var(--on-light, oklch(0.473 0.137 46.201)) var(--on-dark, oklch(0.88 0.11 90));
+  --color-amber-900: var(--on-light, oklch(0.414 0.112 45.904)) var(--on-dark, oklch(0.93 0.07 95));
+  --color-amber-950: var(--on-light, oklch(0.279 0.077 45.635)) var(--on-dark, oklch(0.97 0.03 95));
+
+  --color-emerald-50: var(--on-light, oklch(0.979 0.021 166.113)) var(--on-dark, oklch(0.26 0.04 170));
+  --color-emerald-100: var(--on-light, oklch(0.95 0.052 163.051)) var(--on-dark, oklch(0.3 0.06 168));
+  --color-emerald-200: var(--on-light, oklch(0.905 0.093 164.15)) var(--on-dark, oklch(0.37 0.08 166));
+  --color-emerald-300: var(--on-light, oklch(0.845 0.143 164.978)) var(--on-dark, oklch(0.46 0.1 165));
+  --color-emerald-400: var(--on-light, oklch(0.765 0.177 163.223)) var(--on-dark, oklch(0.62 0.14 163));
+  --color-emerald-500: var(--on-light, oklch(0.696 0.17 162.48)) var(--on-dark, oklch(0.7 0.16 163));
+  --color-emerald-600: var(--on-light, oklch(0.596 0.145 163.225)) var(--on-dark, oklch(0.74 0.15 163));
+  --color-emerald-700: var(--on-light, oklch(0.508 0.118 165.612)) var(--on-dark, oklch(0.8 0.13 164));
+  --color-emerald-800: var(--on-light, oklch(0.432 0.095 166.913)) var(--on-dark, oklch(0.86 0.09 165));
+  --color-emerald-900: var(--on-light, oklch(0.378 0.077 168.94)) var(--on-dark, oklch(0.91 0.06 166));
+  --color-emerald-950: var(--on-light, oklch(0.262 0.051 172.552)) var(--on-dark, oklch(0.95 0.03 166));
+}
+
+/* `text-white` is text on a solid colour (buttons, badges): white in both themes. */
+.text-white {
+  color: #fff;
+}

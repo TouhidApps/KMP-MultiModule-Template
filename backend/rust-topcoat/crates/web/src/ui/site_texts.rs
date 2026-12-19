@@ -2,6 +2,8 @@
 //! and the landing page's labels, in English and Bangla. Add a language by
 //! adding a [`SiteTexts`] to [`ALL`]; one without texts shows English.
 
+use super::theme_view::{ENGLISH_THEME, ThemeLabels};
+
 /// The fixed words of the public site in one language.
 #[derive(Debug)]
 pub struct SiteTexts {
@@ -19,12 +21,27 @@ pub struct SiteTexts {
     pub terms: &'static str,
     /// After "© {app name}. ".
     pub rights: &'static str,
+    /// Footer column headings.
+    pub the_app: &'static str,
+    pub help: &'static str,
+    pub legal: &'static str,
+    /// After the app's name, in the footer while there is no About text.
+    pub works_everywhere: &'static str,
+    /// The store names are used on the page.
+    pub google_play_trademark: &'static str,
+    pub app_store_trademark: &'static str,
     /// The language menu's label.
     pub language: &'static str,
+    /// The System / Light / Dark switch in the footer.
+    pub theme: ThemeLabels,
     // Landing page.
     pub see_what_it_does: &'static str,
     pub get_started: &'static str,
     pub how_it_works: &'static str,
+    /// Above the detail rows.
+    pub why_it: &'static str,
+    /// The numbers band's name for screen readers.
+    pub at_a_glance: &'static str,
     pub screenshots: &'static str,
     pub questions: &'static str,
     pub all_questions: &'static str,
@@ -65,10 +82,19 @@ const ENGLISH: SiteTexts = SiteTexts {
     privacy: "Privacy policy",
     terms: "Terms of service",
     rights: "All rights reserved.",
+    the_app: "The app",
+    help: "Help",
+    legal: "Legal",
+    works_everywhere: "works on Android, iOS, desktop and the web.",
+    google_play_trademark: "Google Play is a trademark of Google LLC.",
+    app_store_trademark: "App Store is a trademark of Apple Inc.",
     language: "Language",
+    theme: ENGLISH_THEME,
     see_what_it_does: "See what it does",
     get_started: "Get started",
     how_it_works: "How it works",
+    why_it: "Why choose it",
+    at_a_glance: "At a glance",
     screenshots: "Screenshots",
     questions: "Questions and answers",
     all_questions: "See all questions",
@@ -106,10 +132,24 @@ const BANGLA: SiteTexts = SiteTexts {
     privacy: "গোপনীয়তা নীতি",
     terms: "ব্যবহারের শর্তাবলি",
     rights: "সর্বস্বত্ব সংরক্ষিত।",
+    the_app: "অ্যাপ",
+    help: "সাহায্য",
+    legal: "আইনি তথ্য",
+    works_everywhere: "চলে অ্যান্ড্রয়েড, আইওএস, ডেস্কটপ ও ওয়েবে।",
+    google_play_trademark: "Google Play হলো Google LLC-এর ট্রেডমার্ক।",
+    app_store_trademark: "App Store হলো Apple Inc.-এর ট্রেডমার্ক।",
     language: "ভাষা",
+    theme: ThemeLabels {
+        theme: "থিম",
+        system: "সিস্টেম",
+        light: "লাইট",
+        dark: "ডার্ক",
+    },
     see_what_it_does: "কী করে দেখুন",
     get_started: "শুরু করুন",
     how_it_works: "যেভাবে কাজ করে",
+    why_it: "কেন বেছে নেবেন",
+    at_a_glance: "এক নজরে",
     screenshots: "স্ক্রিনশট",
     questions: "প্রশ্ন ও উত্তর",
     all_questions: "সব প্রশ্ন দেখুন",

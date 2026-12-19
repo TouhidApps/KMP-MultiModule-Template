@@ -635,6 +635,21 @@
         ],
         "type": "object"
       },
+      "FlowersSample": {
+        "description": "What `GET /api/demo/jsondemoapi.php` answers (described for `openapi.json`;\nthe answer itself is [`SAMPLE`]).",
+        "properties": {
+          "myJsonObject": {
+            "items": {
+              "$ref": "#/components/schemas/SampleFlower"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "myJsonObject"
+        ],
+        "type": "object"
+      },
       "Health": {
         "properties": {
           "ok": {
@@ -1234,6 +1249,61 @@
         ],
         "type": "object"
       },
+      "SampleFlower": {
+        "properties": {
+          "attributes": {
+            "description": "Missing, `null` or empty in some items, on purpose: the app's mapper\nhandles each case.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "details": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "imgData": {
+            "$ref": "#/components/schemas/SampleImage"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "isActive",
+          "name",
+          "details",
+          "imgData",
+          "attributes"
+        ],
+        "type": "object"
+      },
+      "SampleImage": {
+        "properties": {
+          "baseUrl": {
+            "description": "The picture is `base_url` + `file_name`, on the demo site.",
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileName",
+          "baseUrl"
+        ],
+        "type": "object"
+      },
       "SignInBody": {
         "properties": {
           "email": {
@@ -1429,6 +1499,49 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/demo/jsondemoapi.php": {
+      "get": {
+        "description": "The sample list of the app's Flowers demo, as the demo site serves it. Not in the envelope. `option=2` is sent by the app and ignored.",
+        "operationId": "get_demo_jsondemoapi.php",
+        "parameters": [
+          {
+            "description": "Sent by the app; ignored.",
+            "in": "query",
+            "name": "option",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowersSample"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`rate_limited`: wait for the seconds in `Retry-After`"
+          }
+        },
+        "summary": "Flowers sample",
+        "tags": [
+          "demo"
+        ]
+      }
+    },
     "/api/v1/app-errors": {
       "post": {
         "description": "Up to 20 in one call, signed in or not. Errors without `platform`, or without both `message` and `exceptionClass`, are skipped. With `enabled: false` the app sends nothing more until its next start.",
@@ -4537,6 +4650,10 @@
     {
       "description": "The notification inbox",
       "name": "push"
+    },
+    {
+      "description": "Sample data for the app's Flowers demo",
+      "name": "demo"
     }
   ]
 }

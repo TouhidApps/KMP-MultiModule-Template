@@ -19,6 +19,7 @@ pub mod app;
 pub mod auth;
 pub mod consent;
 pub mod dashboard;
+pub mod demo;
 pub mod healthcheck;
 pub mod http;
 pub mod jobs;
@@ -28,6 +29,7 @@ pub mod openapi;
 mod sign_in_log;
 pub mod state;
 pub mod static_files;
+pub mod theme;
 pub mod ui;
 
 use topcoat::{
@@ -55,6 +57,7 @@ pub fn router_behind(state: AppState, trusted_proxies: &[String]) -> Router {
         .layer(http::RequestLog)
         .route(static_files::stylesheet)
         .route(static_files::htmx_script)
+        .route(static_files::admin_script)
         .route(static_files::logo)
         .route(static_files::share_image)
         .route(static_files::icon_180)
@@ -62,6 +65,7 @@ pub fn router_behind(state: AppState, trusted_proxies: &[String]) -> Router {
         .route(static_files::icon_512)
         .route(app::_site::web_manifest)
         .route(app::_site::app_ads)
+        .route(demo::flowers)
         .route(app::_site::robots)
         .route(app::_site::sitemap)
         .build()

@@ -10,6 +10,10 @@ use crate::shared::{check_image_url, check_localized, is_https_url};
 pub const MAX_FEATURES: usize = 6;
 pub const MAX_SCREENSHOTS: usize = 6;
 pub const MAX_STEPS: usize = 4;
+pub const MAX_STATS: usize = 4;
+pub const MAX_DETAILS: usize = 3;
+/// Bullet points per detail row.
+pub const DETAIL_POINTS: usize = 3;
 pub const MAX_IMAGE_URL_CHARS: usize = 500;
 pub const MAX_LINK_CHARS: usize = 500;
 /// Enough for an emoji made of several parts.
@@ -62,6 +66,76 @@ impl Step {
     }
 }
 
+/// One short fact in the numbers band under the top of the page: a value
+/// ("4") and what it counts ("platforms").
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Stat {
+    pub value: Localized,
+    pub label: Localized,
+}
+
+impl Stat {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.value.is_empty() && self.label.is_empty()
+    }
+}
+
+/// One row of "Why people choose it": a heading, a paragraph, up to
+/// [`DETAIL_POINTS`] bullet points and an optional picture. Rows alternate
+/// sides on wide screens.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Detail {
+    pub title: Localized,
+    pub text: Localized,
+    pub points: Vec<Localized>,
+    /// Empty: the points show in a card beside the text.
+    pub image_url: String,
+    pub image_alt: Localized,
+}
+
+impl Detail {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.title.is_empty()
+            && self.text.is_empty()
+            && self.points.iter().all(Localized::is_empty)
+            && self.image_url.trim().is_empty()
+            && self.image_alt.is_empty()
+    }
+}
+
+/// A part of the page admins can leave off ("Show on the page").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LandingSection {
+    /// The numbers band.
+    Stats,
+    /// "Why people choose it".
+    Details,
+    /// "How it works".
+    Steps,
+    /// The call to action at the end.
+    Cta,
+}
+
+impl LandingSection {
+    pub const ALL: [Self; 4] = [Self::Stats, Self::Details, Self::Steps, Self::Cta];
+
+    /// Its switch in the admin form, e.g. `show_stats`.
+    #[must_use]
+    pub fn switch_name(self) -> &'static str {
+        match self {
+            Self::Stats => "show_stats",
+            Self::Details => "show_details",
+            Self::Steps => "show_steps",
+            Self::Cta => "show_cta",
+        }
+    }
+}
+
 /// What admins write. Stored as JSON, so a new field needs no migration: it
 /// is empty in what was stored before.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,6 +149,8 @@ pub struct LandingContent {
     pub hero_label: Localized,
     pub hero_title: Localized,
     pub hero_subtitle: Localized,
+    /// The small line under the buttons: where the app runs.
+    pub hero_note: Localized,
     /// Empty: a phone drawn with CSS.
     pub hero_image_url: String,
     /// What the picture shows, for people who can't see it.
@@ -87,11 +163,22 @@ pub struct LandingContent {
     /// The section shows only with screenshots; there are no built-in ones.
     pub screenshots_title: Localized,
     pub screenshots: Vec<Screenshot>,
-    /// The section shows only with steps; there are no built-in ones.
     pub steps_title: Localized,
+    /// Empty: the built-in steps.
     pub steps: Vec<Step>,
+    /// The numbers band under the top of the page. Empty: the built-in ones.
+    pub stats: Vec<Stat>,
+    pub details_title: Localized,
+    /// Empty: the built-in rows.
+    pub details: Vec<Detail>,
+    /// The store buttons band.
     pub closing_title: Localized,
     pub closing_text: Localized,
+    /// The call to action at the end of the page, after the questions.
+    pub cta_title: Localized,
+    pub cta_text: Localized,
+    /// Sections left off the page; every other one shows.
+    pub hidden_sections: Vec<LandingSection>,
     /// In search results and the browser tab, after the app's name.
     pub seo_title: Localized,
     /// In search results and link previews.
@@ -126,9 +213,19 @@ pub fn is_button_link(value: &str) -> bool {
 }
 
 impl LandingContent {
+    /// Whether `section` is on the page.
+    #[must_use]
+    pub fn shows(&self, section: LandingSection) -> bool {
+        !self.hidden_sections.contains(&section)
+    }
+
     /// Every field that has a built-in text when it is empty.
-    fn texts_mut(&mut self) -> [&mut Localized; 11] {
+    fn texts_mut(&mut self) -> [&mut Localized; 15] {
         [
+            &mut self.hero_note,
+            &mut self.details_title,
+            &mut self.cta_title,
+            &mut self.cta_text,
             &mut self.hero_label,
             &mut self.hero_title,
             &mut self.hero_subtitle,
@@ -154,6 +251,15 @@ impl LandingContent {
         if self.features.is_empty() {
             self.features = built_in.features;
         }
+        if self.steps.is_empty() {
+            self.steps = built_in.steps;
+        }
+        if self.stats.is_empty() {
+            self.stats = built_in.stats;
+        }
+        if self.details.is_empty() {
+            self.details = built_in.details;
+        }
         self
     }
 
@@ -167,6 +273,15 @@ impl LandingContent {
         }
         if self.features == built_in.features {
             self.features.clear();
+        }
+        if self.steps == built_in.steps {
+            self.steps.clear();
+        }
+        if self.stats == built_in.stats {
+            self.stats.clear();
+        }
+        if self.details == built_in.details {
+            self.details.clear();
         }
         self
     }
@@ -196,6 +311,16 @@ impl LandingContent {
             keep(&mut step.title);
             keep(&mut step.text);
         }
+        for stat in &mut self.stats {
+            keep(&mut stat.value);
+            keep(&mut stat.label);
+        }
+        for detail in &mut self.details {
+            keep(&mut detail.title);
+            keep(&mut detail.text);
+            detail.points.iter_mut().for_each(keep);
+            keep(&mut detail.image_alt);
+        }
         self
     }
 
@@ -216,6 +341,7 @@ impl LandingContent {
             hero_label: form.text("hero_label", self.hero_label, 60),
             hero_title: form.text("hero_title", self.hero_title, 80),
             hero_subtitle: form.text("hero_subtitle", self.hero_subtitle, 250),
+            hero_note: form.text("hero_note", self.hero_note, 120),
             hero_image_url: check_image_url(
                 &mut form.errors,
                 "hero_image_url",
@@ -254,8 +380,31 @@ impl LandingContent {
                 .filter(|(_, step)| !step.is_empty())
                 .map(|(slot, step)| form.step(slot, step))
                 .collect(),
+            stats: self
+                .stats
+                .into_iter()
+                .enumerate()
+                .filter(|(_, stat)| !stat.is_empty())
+                .map(|(slot, stat)| form.stat(slot, stat))
+                .collect(),
+            details_title: form.text("details_title", self.details_title, 80),
+            details: self
+                .details
+                .into_iter()
+                .enumerate()
+                .filter(|(_, detail)| !detail.is_empty())
+                .map(|(slot, detail)| form.detail(slot, detail))
+                .collect(),
             closing_title: form.text("closing_title", self.closing_title, 80),
             closing_text: form.text("closing_text", self.closing_text, 300),
+            cta_title: form.text("cta_title", self.cta_title, 80),
+            cta_text: form.text("cta_text", self.cta_text, 200),
+            hidden_sections: {
+                let mut hidden = self.hidden_sections;
+                hidden.sort_unstable();
+                hidden.dedup();
+                hidden
+            },
             seo_title: form.text("seo_title", self.seo_title, 60),
             seo_description: form.text("seo_description", self.seo_description, 160),
             share_image_url: check_image_url(
@@ -271,18 +420,7 @@ impl LandingContent {
                 form.text("share_image_alt", self.share_image_alt, 150)
             },
         };
-        if checked.features.len() > MAX_FEATURES {
-            form.problem("features", format!("Use at most {MAX_FEATURES} features."));
-        }
-        if checked.screenshots.len() > MAX_SCREENSHOTS {
-            form.problem(
-                "screenshots",
-                format!("Use at most {MAX_SCREENSHOTS} screenshots."),
-            );
-        }
-        if checked.steps.len() > MAX_STEPS {
-            form.problem("steps", format!("Use at most {MAX_STEPS} steps."));
-        }
+        form.counts(&checked);
         if form.errors.is_empty() {
             Ok(checked)
         } else {
@@ -303,6 +441,27 @@ impl Checker<'_> {
             .entry(name.to_owned())
             .or_default()
             .push(message);
+    }
+
+    /// Each list holds at most its limit.
+    fn counts(&mut self, content: &LandingContent) {
+        let lists = [
+            ("features", "features", content.features.len(), MAX_FEATURES),
+            (
+                "screenshots",
+                "screenshots",
+                content.screenshots.len(),
+                MAX_SCREENSHOTS,
+            ),
+            ("steps", "steps", content.steps.len(), MAX_STEPS),
+            ("stats", "numbers", content.stats.len(), MAX_STATS),
+            ("details", "rows", content.details.len(), MAX_DETAILS),
+        ];
+        for (field, noun, count, max) in lists {
+            if count > max {
+                self.problem(field, format!("Use at most {max} {noun}."));
+            }
+        }
     }
 
     /// May be empty in every language, but not in the default one only.
@@ -361,6 +520,51 @@ impl Checker<'_> {
         Screenshot {
             image_url,
             alt: self.required_text(&name("alt"), screenshot.alt, 150),
+        }
+    }
+
+    fn stat(&mut self, slot: usize, stat: Stat) -> Stat {
+        let name = |field: &str| format!("stat_{slot}_{field}");
+        Stat {
+            value: self.required_text(&name("value"), stat.value, 12),
+            label: self.required_text(&name("label"), stat.label, 60),
+        }
+    }
+
+    /// Points are checked where they are in the form (`detail_0_point_2`),
+    /// then empty ones are dropped.
+    fn detail(&mut self, slot: usize, detail: Detail) -> Detail {
+        let name = |field: &str| format!("detail_{slot}_{field}");
+        let has_image = !detail.image_url.trim().is_empty();
+        let points: Vec<Localized> = detail
+            .points
+            .into_iter()
+            .enumerate()
+            .filter(|(_, point)| !point.is_empty())
+            .map(|(index, point)| self.required_text(&name(&format!("point_{index}")), point, 80))
+            .collect();
+        if points.len() > DETAIL_POINTS {
+            self.problem(
+                &name("points"),
+                format!("Use at most {DETAIL_POINTS} points."),
+            );
+        }
+        Detail {
+            title: self.required_text(&name("title"), detail.title, 60),
+            text: self.required_text(&name("text"), detail.text, 300),
+            points,
+            image_url: check_image_url(
+                &mut self.errors,
+                &name("image_url"),
+                &detail.image_url,
+                MAX_IMAGE_URL_CHARS,
+            )
+            .unwrap_or_default(),
+            image_alt: if has_image {
+                self.required_text(&name("image_alt"), detail.image_alt, 150)
+            } else {
+                self.text(&name("image_alt"), detail.image_alt, 150)
+            },
         }
     }
 
@@ -573,13 +777,168 @@ mod tests {
     }
 
     #[test]
-    fn screenshots_and_steps_have_no_built_in_ones_only_headings() {
+    fn screenshots_have_no_built_in_ones_but_every_other_section_does() {
         let locales = locales();
         let built_in = LandingContent::built_in("KMP.BD", &locales);
         assert_eq!(built_in.screenshots, []);
-        assert_eq!(built_in.steps, []);
         assert!(!built_in.screenshots_title.is_empty());
-        assert!(!built_in.steps_title.is_empty());
+        assert_eq!(built_in.steps.len(), 3);
+        assert_eq!(built_in.stats.len(), 3);
+        assert_eq!(built_in.details.len(), 3);
+        assert!(
+            built_in
+                .details
+                .iter()
+                .all(|detail| detail.points.len() == DETAIL_POINTS)
+        );
+        for text in [
+            &built_in.details_title,
+            &built_in.cta_title,
+            &built_in.cta_text,
+        ] {
+            assert!(text.exact("en").is_some() && text.exact("bn").is_some());
+        }
+        assert!(
+            LandingSection::ALL
+                .iter()
+                .all(|section| built_in.shows(*section)),
+            "every section shows on a new site"
+        );
+    }
+
+    fn stat(value: &str, label: &str) -> Stat {
+        let text_of = |v: &str| {
+            if v.is_empty() {
+                Localized::new()
+            } else {
+                en(v)
+            }
+        };
+        Stat {
+            value: text_of(value),
+            label: text_of(label),
+        }
+    }
+
+    fn detail(title: &str, points: &[&str]) -> Detail {
+        Detail {
+            title: if title.is_empty() {
+                Localized::new()
+            } else {
+                en(title)
+            },
+            text: en("Text"),
+            points: points
+                .iter()
+                .map(|point| {
+                    if point.is_empty() {
+                        Localized::new()
+                    } else {
+                        en(point)
+                    }
+                })
+                .collect(),
+            ..Detail::default()
+        }
+    }
+
+    #[test]
+    fn numbers_and_detail_rows_are_checked_under_their_form_fields() {
+        let content = LandingContent {
+            stats: vec![stat("4", ""), stat(&"9".repeat(13), "platforms")],
+            details: vec![
+                detail("", &["One"]),
+                Detail {
+                    image_url: "https://cdn.example.com/a.png".into(),
+                    ..detail("With picture", &["", &"x".repeat(81)])
+                },
+            ],
+            cta_title: en(&"x".repeat(81)),
+            ..LandingContent::default()
+        };
+
+        let mut fields = errors(content);
+
+        fields.sort();
+        assert_eq!(
+            fields,
+            [
+                "cta_title[en]",
+                "detail_0_title[en]",
+                "detail_1_image_alt[en]",
+                "detail_1_point_1[en]",
+                "stat_0_label[en]",
+                "stat_1_value[en]",
+            ]
+        );
+    }
+
+    #[test]
+    fn detail_rows_drop_empty_points_and_empty_rows_and_keep_their_order() {
+        let content = LandingContent {
+            details: vec![
+                detail("Second", &["", "B", ""]),
+                Detail::default(),
+                detail("First", &["A"]),
+            ],
+            stats: vec![Stat::default(), stat("4", "platforms")],
+            ..LandingContent::default()
+        };
+
+        let checked = content.validate(&locales()).unwrap();
+
+        let titles: Vec<_> = checked
+            .details
+            .iter()
+            .filter_map(|detail| detail.title.exact("en"))
+            .collect();
+        assert_eq!(titles, ["Second", "First"]);
+        assert_eq!(checked.details[0].points, [en("B")]);
+        assert_eq!(checked.stats, [stat("4", "platforms")]);
+    }
+
+    #[test]
+    fn at_most_four_numbers_three_rows_and_three_points() {
+        let content = LandingContent {
+            stats: vec![stat("1", "One"); MAX_STATS + 1],
+            details: vec![detail("Row", &["A", "B", "C", "D"]); MAX_DETAILS + 1],
+            ..LandingContent::default()
+        };
+        let mut fields = errors(content);
+        fields.sort();
+        fields.dedup();
+        assert_eq!(
+            fields,
+            [
+                "detail_0_points",
+                "detail_1_points",
+                "detail_2_points",
+                "detail_3_points",
+                "details",
+                "stats"
+            ]
+        );
+    }
+
+    #[test]
+    fn empty_lists_take_the_built_in_ones_and_switches_are_kept() {
+        let locales = locales();
+        let built_in = LandingContent::built_in("KMP.BD", &locales);
+        let written = LandingContent {
+            hidden_sections: vec![LandingSection::Stats],
+            details: vec![detail("Ours", &["A"])],
+            ..LandingContent::default()
+        };
+
+        let shown = written.clone().or(built_in.clone());
+
+        assert_eq!(shown.steps, built_in.steps);
+        assert_eq!(shown.stats, built_in.stats);
+        assert_eq!(shown.details, written.details);
+        assert!(!shown.shows(LandingSection::Stats));
+        assert!(shown.shows(LandingSection::Cta));
+        assert_eq!(shown.cta_title, built_in.cta_title);
+        assert_eq!(shown.without(built_in), written);
     }
 
     #[test]
@@ -624,5 +983,11 @@ mod tests {
             serde_json::from_str(r#"{"hero_title": {"en": "Hi"}, "gone": 1}"#).unwrap();
         assert_eq!(old.hero_title, en("Hi"));
         assert!(old.closing_text.is_empty());
+        assert!(old.stats.is_empty() && old.details.is_empty());
+        assert_eq!(old.hidden_sections, []);
+        let stored: LandingContent =
+            serde_json::from_str(r#"{"hidden_sections": ["stats", "cta"]}"#).unwrap();
+        assert!(!stored.shows(LandingSection::Stats) && !stored.shows(LandingSection::Cta));
+        assert!(stored.shows(LandingSection::Steps));
     }
 }

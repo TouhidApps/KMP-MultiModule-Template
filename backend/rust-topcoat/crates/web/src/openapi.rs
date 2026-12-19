@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     app::{api::v1, health},
+    demo,
     http::ErrorBody,
 };
 
@@ -39,6 +40,7 @@ pub fn operations() -> Vec<Operation> {
         v1::legal::acceptances::api_doc(),
         v1::app_errors::api_doc(),
         v1::app_events::api_doc(),
+        demo::api_doc(),
     ]
     .into_iter()
     .flatten()
@@ -46,7 +48,7 @@ pub fn operations() -> Vec<Operation> {
 }
 
 /// The tags, in the order the document lists them.
-const TAGS: [(&str, &str); 10] = [
+const TAGS: [(&str, &str); 11] = [
     ("system", "The server itself"),
     ("app", "Remote config and app status, read on every start"),
     ("auth", "App users sign in"),
@@ -57,6 +59,7 @@ const TAGS: [(&str, &str); 10] = [
     ("legal", "Privacy policy and terms"),
     ("telemetry", "Error reports and analytics events"),
     ("push", "The notification inbox"),
+    ("demo", "Sample data for the app's Flowers demo"),
 ];
 
 /// The whole document.

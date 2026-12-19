@@ -8,7 +8,8 @@ use topcoat::{
 use crate::{
     state::state,
     static_files::{
-        HTMX_URL, ICON_180_URL, LOGO_URL, SHARE_HEIGHT, SHARE_URL, SHARE_WIDTH, STYLESHEET_URL,
+        ADMIN_JS_URL, HTMX_URL, ICON_180_URL, LOGO_URL, SHARE_HEIGHT, SHARE_URL, SHARE_WIDTH,
+        STYLESHEET_URL,
     },
 };
 
@@ -78,7 +79,8 @@ pub async fn document(
 
     Ok(view! {
         <!DOCTYPE html>
-        <html lang=(lang.unwrap_or("en")) class="h-full scroll-smooth bg-slate-50">
+        // System, Light or Dark (crate::theme); styles/theme.css draws it.
+        <html lang=(lang.unwrap_or("en")) data-theme=(crate::theme::current(cx).as_str()) class="h-full scroll-smooth bg-slate-50">
             <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -134,6 +136,7 @@ pub async fn document(
                 <link rel="stylesheet" href=(STYLESHEET_URL)>
                 if seo.is_none() {
                     <script src=(HTMX_URL) defer=""></script>
+                    <script src=(ADMIN_JS_URL) defer=""></script>
                 }
                 if let Some(id) = analytics_id.filter(|id| is_google_analytics_id(id)) {
                     <script async="" src=(format!("https://www.googletagmanager.com/gtag/js?id={id}"))></script>

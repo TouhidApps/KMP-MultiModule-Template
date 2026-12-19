@@ -22,6 +22,8 @@ fn main() {
     println!("cargo:rustc-env=APP_CSS_VERSION={}", short_hash(&css));
     let logo = fs::read("assets/images/logo.svg").expect("the logo exists");
     println!("cargo:rustc-env=LOGO_VERSION={}", short_hash(&logo));
+    let admin_js = fs::read("assets/js/admin.js").expect("the admin script exists");
+    println!("cargo:rustc-env=ADMIN_JS_VERSION={}", short_hash(&admin_js));
     let share = fs::read("assets/images/share.png").expect("the share picture exists");
     println!("cargo:rustc-env=SHARE_VERSION={}", short_hash(&share));
     for size in [180, 192, 512] {

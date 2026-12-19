@@ -8,10 +8,18 @@
   --color-brand-50: oklch(0.97 0.02 265);
   --color-brand-100: oklch(0.93 0.04 265);
   --color-brand-200: oklch(0.87 0.07 265);
+  --color-brand-300: oklch(0.78 0.11 265);
+  --color-brand-400: oklch(0.68 0.16 265);
   --color-brand-500: oklch(0.58 0.2 265);
   --color-brand-600: oklch(0.51 0.21 265);
   --color-brand-700: oklch(0.45 0.2 265);
+  --color-brand-800: oklch(0.39 0.17 265);
+  --color-brand-900: oklch(0.33 0.13 265);
+  --color-brand-950: oklch(0.27 0.09 265);
 }
+
+/* Light and dark values of every colour (System / Light / Dark). */
+@import "./theme.css";
 
 /* htmx adds .htmx-request to the element (or its hx-indicator) during a request. */
 .htmx-indicator {

@@ -17,7 +17,9 @@ async fn signed_in_pages_have_a_phone_menu_with_every_section_and_sign_out() {
     assert_eq!(page.status, StatusCode::OK);
     let start = page.body.find("data-mobile-menu").expect("phone menu");
     let menu = &page.body[start..];
-    let menu = &menu[..menu.find("</details>").expect("menu closes")];
+    // The phone menu holds its own <details> groups, so it ends where the
+    // desktop sidebar starts.
+    let menu = &menu[..menu.find("<aside").expect("the sidebar follows the menu")];
     for link in [
         "href=\"/admin\"",
         "/admin/users",

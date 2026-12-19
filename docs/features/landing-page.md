@@ -1,7 +1,8 @@
 # Landing page
 
 Status: **Phase 6 done** (content from admin, page cache, screenshots and
-how-it-works, languages, metadata, crawl files, cookie consent, quality gates). Backend: `backend/rust-topcoat`.
+how-it-works, numbers, detail rows, closing call to action, languages,
+metadata, crawl files, cookie consent, quality gates). Backend: `backend/rust-topcoat`.
 
 ## What it does
 
@@ -12,29 +13,64 @@ Admins write the public page at `/` themselves, with no deploy.
   | Part | Fields |
   |---|---|
   | Announcement | text, optional link. A bar above the menu of the landing page; empty: no bar |
-  | Top of the page | small line, title, subtitle, picture, what the picture shows |
+  | Top of the page | small line, title, subtitle, line under the buttons (where the app runs), picture, what the picture shows |
   | Main button | text, address (empty: the store buttons further down) |
+  | Numbers | up to 4 short facts: value (`4`, `10k`; 12 characters), what it counts. **Up / Down**. Show on the page |
   | Features | heading, up to 6 cards: emoji, title, text. **Up / Down** change the order |
-  | How it works | heading, up to 4 numbered steps: title, text. **Up / Down**. Hidden on the page while empty |
+  | Detail rows | heading, up to 3 rows: title, text, up to 3 points, optional picture and what it shows. **Up / Down**. Show on the page |
+  | How it works | heading, up to 4 numbered steps: title, text. **Up / Down**. Show on the page |
   | Screenshots | heading, up to 6: picture (media library or `https://`), what it shows. **Up / Down**. Hidden on the page while empty |
   | Store buttons | title, text |
+  | Call to action | heading, text. Show on the page |
   | Search and sharing | title, description, share picture, what it shows |
 
   - The form opens with what the website shows now. Emptying a field brings
-    its built-in text back; emptying every feature brings the built-in six back.
-    Steps and screenshots have no built-in ones, only built-in headings.
+    its built-in text back; emptying every feature, number, detail row or
+    step brings the built-in ones back (6 features, 3 numbers, 3 rows of 3
+    points, 3 steps). Screenshots have no built-in ones, only a heading.
+  - **Show on the page** (numbers, detail rows, how it works, call to
+    action) leaves a section off the page without losing its text. Stored as
+    `hidden_sections`; a switch missing from the form counts as shown.
+  - Only write numbers that are true: the built-in ones count the app's
+    platforms, languages and accounts.
   - **Preview** shows the real page in each language, without saving. Links in
     it don't open, and an address that would be refused is left out.
   - **Up / Down** change the order in the form; **Save and publish** keeps it.
   - A save shows on the next visit. If someone else saved in between, it is
     refused and your text stays in the form.
-- **On the page:** hero, features, how it works, screenshots, store buttons,
-  questions. Screenshots are a row that scrolls sideways on phones (CSS only,
+- **On the page:** hero, numbers, features, detail rows, how it works,
+  screenshots, store buttons, questions, call to action.
+  - **Numbers:** a band under the hero, the value large (`<dl>`).
+  - **Detail rows** take turns left and right on wide screens and stack on
+    phones. A row with a picture lists its points under its text; one
+    without shows them in a card where the picture would be.
+  - **Call to action:** a coloured card (kept in its colours in dark mode)
+    with the main button and **Contact us**, or **Questions** while the
+    contact form is off.
+  - Screenshots are a row that scrolls sideways on phones (CSS only,
   snapping to each picture) and one centred row on wide screens. Each frame
   is upright (9:19) with a fixed shape, so the page doesn't move while
   pictures load (`loading="lazy"`).
 - **Store addresses** come from App status and the **questions** from
   [FAQs](faqs.md).
+- **The line under the buttons** says where the app runs. Its built-in text
+  is the template's lowest versions (Android 7.0, `android-minSdk` 24; iOS
+  18.2, `IPHONEOS_DEPLOYMENT_TARGET`): change it when you change those.
+
+## Footer
+
+Every public page (not inside the app) ends with the same footer, in the
+page's language (`crates/web/src/ui/site_layout.rs`, `site_footer`):
+
+| Part | What it shows |
+|---|---|
+| About | logo and name, Settings → General → About text (else "KMP.BD works on Android, iOS, desktop and the web."), the theme switch |
+| The app | Features, How it works, Download (parts of `/`) |
+| Help | Questions, Contact us (while the contact form is on), Settings → General → Support email as a `mailto:` link (when set) |
+| Legal | Privacy policy, Terms, Cookie settings (while consent is needed) |
+| Bottom line | © this year and Settings → General → Company name (else the app's name), "All rights reserved."; the Google Play and App Store trademark notes, as the page names both stores |
+
+The settings are read from memory, so the footer costs no database query.
 
 ## Languages
 
@@ -161,8 +197,9 @@ nothing from the database (`crates/web/src/landing_cache.rs`).
 - A field saved unchanged is stored empty, so it follows the built-in text
   when a later version of the app changes it.
 - A text written in any language needs the default language too.
-- **Pictures** (top of the page, share picture): the media library or `https://`. `http://` is refused. An image
-  used here can't be deleted from the library.
+- **Pictures** (top of the page, detail rows, screenshots, share picture):
+  the media library or `https://`. `http://` is refused. A picture needs
+  what it shows. An image used here can't be deleted from the library.
 - **Links:** `https://…`, a path on this site (`/contact`) or a part of the page
   (`#features`). `javascript:`, `http://`, `mailto:` and `//other-site` are
   refused.
@@ -219,7 +256,9 @@ past its budget, look for unused classes before raising it.
 - `crates/domain/src/landing/` (unit): links, field errors, order, built-in
   text, stale saves, permissions.
 - `crates/web/tests/landing_admin_test.rs`: save to website, refused links,
-  escaping, preview, reorder, viewers.
+  escaping, preview, reorder, viewers; the built-in numbers, rows, steps and
+  call to action in both languages and their order; writing them; a row's
+  picture needs what it shows; each switch leaves its section off.
 - `crates/web/tests/landing_cache_test.rs`: no database read per visit, `304`
   and a new `ETag` after a save, FAQs and store links, another server's save
   after a check, the database down, the startup render.
@@ -234,4 +273,8 @@ past its budget, look for unused classes before raising it.
   `/cookies`, the app view.
 - `crates/web/tests/landing_test.rs`: the public page, its title, share
   picture and JSON-LD.
-- `crates/infrastructure/tests/postgres_test.rs`: one row, revisions, image use.
+- `crates/web/tests/site_footer_test.rs`: the footer's columns and links on
+  every public page, the year, the company name, support email and About
+  text from Settings, Bangla.
+- `crates/infrastructure/tests/postgres_test.rs`: one row, revisions, image
+  use (including a detail row's picture).

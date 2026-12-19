@@ -4,8 +4,8 @@
 //!   save over someone else's is refused and the text stays in the form.
 //! - `POST /landing/preview`: the form as the real page, per language,
 //!   without saving.
-//! - `POST /landing/move`: the form again with one feature, screenshot or
-//!   step moved up or down; nothing is saved.
+//! - `POST /landing/move`: the form again with one feature, number, detail
+//!   row, step or screenshot moved up or down; nothing is saved.
 //!
 //! The form opens with the text the website shows now, built-in texts
 //! included. Emptying a field brings its built-in text back.
@@ -15,7 +15,8 @@ use app_core::{
     locale::Localized,
 };
 use app_domain::landing::{
-    Feature, Landing, LandingContent, MAX_FEATURES, MAX_SCREENSHOTS, MAX_STEPS, Screenshot, Step,
+    DETAIL_POINTS, Detail, Feature, Landing, LandingContent, LandingSection, MAX_DETAILS,
+    MAX_FEATURES, MAX_SCREENSHOTS, MAX_STATS, MAX_STEPS, Screenshot, Stat, Step,
     permissions::{MANAGE, VIEW},
 };
 use topcoat::{
@@ -31,8 +32,8 @@ use crate::{
     http::{ResultExt, fragment, html, to_http},
     state::state,
     ui::{
-        FormNotice, first_error, form_outcome, form_status, landing_page, localized_field,
-        page_header, submit_button, text_field,
+        FormNotice, checkbox_field, first_error, form_outcome, form_status, landing_page,
+        localized_field, page_header, submit_button, text_field,
     },
 };
 
@@ -57,8 +58,8 @@ const MOVE_BUTTON: &str = "rounded-lg px-3 py-3 text-xs font-medium text-slate-6
 /// What the form holds, kept as typed so a failed submit shows it again.
 #[derive(Debug, Clone)]
 struct Values {
-    /// Always [`MAX_FEATURES`] features, [`MAX_SCREENSHOTS`] screenshots and
-    /// [`MAX_STEPS`] steps; unused ones are empty.
+    /// Always the most features, screenshots, steps, numbers and detail rows
+    /// (each row with [`DETAIL_POINTS`] points); unused ones are empty.
     content: LandingContent,
     /// The save the admin started from.
     revision: u32,
@@ -74,12 +75,22 @@ impl Values {
                 .unwrap_or_default()
         };
         let text = |name: &str| Localized::from_form(name, pairs).unwrap_or_default();
+        // Each switch sends `0`, then `true` when ticked: the last one counts,
+        // and a switch missing from the form counts as shown.
+        let hidden = |name: &str| {
+            pairs
+                .iter()
+                .rev()
+                .find(|(key, _)| key == name)
+                .is_some_and(|(_, value)| value == "0")
+        };
         let content = LandingContent {
             announcement: text("announcement"),
             announcement_link: value("announcement_link"),
             hero_label: text("hero_label"),
             hero_title: text("hero_title"),
             hero_subtitle: text("hero_subtitle"),
+            hero_note: text("hero_note"),
             hero_image_url: value("hero_image_url"),
             hero_image_alt: text("hero_image_alt"),
             button_label: text("button_label"),
@@ -105,6 +116,30 @@ impl Values {
                     title: text(&format!("step_{slot}_title")),
                     text: text(&format!("step_{slot}_text")),
                 })
+                .collect(),
+            stats: (0..MAX_STATS)
+                .map(|slot| Stat {
+                    value: text(&format!("stat_{slot}_value")),
+                    label: text(&format!("stat_{slot}_label")),
+                })
+                .collect(),
+            details_title: text("details_title"),
+            details: (0..MAX_DETAILS)
+                .map(|slot| Detail {
+                    title: text(&format!("detail_{slot}_title")),
+                    text: text(&format!("detail_{slot}_text")),
+                    points: (0..DETAIL_POINTS)
+                        .map(|point| text(&format!("detail_{slot}_point_{point}")))
+                        .collect(),
+                    image_url: value(&format!("detail_{slot}_image_url")),
+                    image_alt: text(&format!("detail_{slot}_image_alt")),
+                })
+                .collect(),
+            cta_title: text("cta_title"),
+            cta_text: text("cta_text"),
+            hidden_sections: LandingSection::ALL
+                .into_iter()
+                .filter(|section| hidden(section.switch_name()))
                 .collect(),
             closing_title: text("closing_title"),
             closing_text: text("closing_text"),
@@ -140,6 +175,8 @@ impl Values {
             "feature" => swap(&mut content.features, slot, other),
             "screenshot" => swap(&mut content.screenshots, slot, other),
             "step" => swap(&mut content.steps, slot, other),
+            "stat" => swap(&mut content.stats, slot, other),
+            "detail" => swap(&mut content.details, slot, other),
             _ => {}
         }
     }
@@ -160,6 +197,11 @@ impl From<Landing> for Values {
             .screenshots
             .resize_with(MAX_SCREENSHOTS, Screenshot::default);
         content.steps.resize_with(MAX_STEPS, Step::default);
+        content.stats.resize_with(MAX_STATS, Stat::default);
+        content.details.resize_with(MAX_DETAILS, Detail::default);
+        for detail in &mut content.details {
+            detail.points.resize_with(DETAIL_POINTS, Localized::new);
+        }
         Self {
             content,
             revision: landing.revision,
@@ -249,6 +291,11 @@ pub async fn preview(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Resul
         .screenshots
         .retain(|screenshot| !screenshot.is_empty());
     content.steps.retain(|step| !step.is_empty());
+    content.stats.retain(|stat| !stat.is_empty());
+    content.details.retain(|detail| !detail.is_empty());
+    for detail in &mut content.details {
+        detail.points.retain(|point| !point.is_empty());
+    }
     let mut data = app.landing_cache.load().await.or_http()?;
     data.content = app.landing.filled(content);
     let mut pages = Vec::new();
@@ -296,10 +343,13 @@ async fn landing_form(
             form_status(notice: &notice, errors: errors)
             <fieldset disabled=(read_only) class="min-w-0 space-y-6">
                 top_fields(content: &values.content, errors: errors)
+                stats_fields(content: &values.content, errors: errors)
                 features_fields(content: &values.content, errors: errors, moved: moved)
+                details_fields(content: &values.content, errors: errors)
                 steps_fields(content: &values.content, errors: errors)
                 screenshots_fields(content: &values.content, errors: errors)
                 closing_fields(content: &values.content, errors: errors)
+                cta_fields(content: &values.content, errors: errors)
                 search_fields(content: &values.content, errors: errors)
                 <div class=(CARD)>
                     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -337,6 +387,7 @@ async fn top_fields(cx: &Cx, content: &LandingContent, errors: &FieldErrors) -> 
             localized_field(label: "Small line", name: "hero_label", locales: locales, value: &content.hero_label, errors: errors, hint: Some("Above the title. 60 characters."))
             localized_field(label: "Title", name: "hero_title", locales: locales, value: &content.hero_title, errors: errors, hint: Some("80 characters; short ones look best."))
             localized_field(label: "Subtitle", name: "hero_subtitle", locales: locales, value: &content.hero_subtitle, errors: errors, multiline: true, rows: Some(3), hint: Some("250 characters."))
+            localized_field(label: "Line under the buttons", name: "hero_note", locales: locales, value: &content.hero_note, errors: errors, hint: Some("Where the app runs, such as the lowest Android and iOS versions. 120 characters."))
             text_field(label: "Picture", name: "hero_image_url", value: content.hero_image_url.as_str(), error: first_error(errors, "hero_image_url"), hint: Some(IMAGE_HINT), image_picker: true)
             localized_field(label: "What the picture shows", name: "hero_image_alt", locales: locales, value: &content.hero_image_alt, errors: errors, hint: Some("For people who can't see it. Needed with a picture."))
         </section>
@@ -432,7 +483,131 @@ async fn item_header(
     })
 }
 
-/// "How it works": numbered steps. Hidden on the page while empty.
+/// "Show on the page": a hidden `0` and a checkbox, so an unticked box still
+/// sends a value (see [`Values::from_pairs`]).
+#[component]
+async fn show_switch(
+    cx: &Cx,
+    content: &LandingContent,
+    section: LandingSection,
+) -> Result<impl View> {
+    let (name, shown) = (section.switch_name(), content.shows(section));
+    Ok(view! {
+        <input type="hidden" name=(name) value="0">
+        checkbox_field(label: "Show on the page", name: name, checked: shown)
+    })
+}
+
+/// The numbers band under the top of the page.
+#[component]
+async fn stats_fields(
+    cx: &Cx,
+    content: &LandingContent,
+    errors: &FieldErrors,
+) -> Result<impl View> {
+    Ok(view! {
+        <section class=(CARD)>
+            <div>
+                <h2 class="font-semibold">"Numbers"</h2>
+                <p class="text-xs text-slate-500">(format!("Up to {MAX_STATS} short facts under the top of the page, such as \"4\" and \"platforms\". Only write numbers that are true. Emptying them all brings the built-in ones back."))</p>
+            </div>
+            show_switch(content: content, section: LandingSection::Stats)
+            <div class="grid gap-4 lg:grid-cols-2">
+                #[key(slot)]
+                for (slot, stat) in content.stats.iter().enumerate() {
+                    stat_fields(slot: slot, stat: stat, errors: errors)
+                }
+            </div>
+        </section>
+    })
+}
+
+#[component]
+async fn stat_fields(cx: &Cx, slot: usize, stat: &Stat, errors: &FieldErrors) -> Result<impl View> {
+    let locales = &state(cx).site.locales;
+    let value = format!("stat_{slot}_value");
+    let label = format!("stat_{slot}_label");
+    Ok(view! {
+        <div class="grid min-w-0 content-start gap-4 rounded-lg border border-slate-200 p-4">
+            item_header(list: "stat", label: "Number", slot: slot, count: MAX_STATS)
+            localized_field(label: "Value", name: value.as_str(), locales: locales, value: &stat.value, errors: errors, hint: Some("Short: 4, 10k, 24/7. 12 characters."))
+            localized_field(label: "What it counts", name: label.as_str(), locales: locales, value: &stat.label, errors: errors, hint: Some("60 characters."))
+        </div>
+    })
+}
+
+/// "Why people choose it": rows with a paragraph, points and a picture.
+#[component]
+async fn details_fields(
+    cx: &Cx,
+    content: &LandingContent,
+    errors: &FieldErrors,
+) -> Result<impl View> {
+    let locales = &state(cx).site.locales;
+    Ok(view! {
+        <section class=(CARD)>
+            <div>
+                <h2 class="font-semibold">"Detail rows"</h2>
+                <p class="text-xs text-slate-500">(format!("Up to {MAX_DETAILS} rows after the features, each with a paragraph, up to {DETAIL_POINTS} points and an optional picture. Rows take turns left and right on wide screens. Emptying them all brings the built-in ones back."))</p>
+            </div>
+            show_switch(content: content, section: LandingSection::Details)
+            localized_field(label: "Heading", name: "details_title", locales: locales, value: &content.details_title, errors: errors, hint: Some("80 characters."))
+            <div class="grid gap-4">
+                #[key(slot)]
+                for (slot, detail) in content.details.iter().enumerate() {
+                    detail_fields(slot: slot, detail: detail, errors: errors)
+                }
+            </div>
+        </section>
+    })
+}
+
+#[component]
+async fn detail_fields(
+    cx: &Cx,
+    slot: usize,
+    detail: &Detail,
+    errors: &FieldErrors,
+) -> Result<impl View> {
+    let locales = &state(cx).site.locales;
+    let title = format!("detail_{slot}_title");
+    let text = format!("detail_{slot}_text");
+    let image = format!("detail_{slot}_image_url");
+    let alt = format!("detail_{slot}_image_alt");
+    let points: Vec<(String, String, &Localized)> = detail
+        .points
+        .iter()
+        .enumerate()
+        .map(|(number, point)| {
+            (
+                format!("detail_{slot}_point_{number}"),
+                format!("Point {}", number + 1),
+                point,
+            )
+        })
+        .collect();
+    let points_error = first_error(errors, &format!("detail_{slot}_points"));
+    Ok(view! {
+        <div class="grid min-w-0 content-start gap-4 rounded-lg border border-slate-200 p-4">
+            item_header(list: "detail", label: "Row", slot: slot, count: MAX_DETAILS)
+            localized_field(label: "Title", name: title.as_str(), locales: locales, value: &detail.title, errors: errors, hint: Some("60 characters."))
+            localized_field(label: "Text", name: text.as_str(), locales: locales, value: &detail.text, errors: errors, multiline: true, rows: Some(3), hint: Some("300 characters."))
+            <div class="grid gap-4 lg:grid-cols-3">
+                #[key(name)]
+                for (name, label, point) in &points {
+                    localized_field(label: label.as_str(), name: name.as_str(), locales: locales, value: *point, errors: errors, hint: Some("Optional. 80 characters."))
+                }
+            </div>
+            if let Some(problem) = points_error {
+                <p class="text-sm text-rose-600">(problem)</p>
+            }
+            text_field(label: "Picture", name: image.as_str(), value: detail.image_url.as_str(), error: first_error(errors, &image), hint: Some("Optional. The media library, or an https:// address. Empty: the points show in a card."), image_picker: true)
+            localized_field(label: "What the picture shows", name: alt.as_str(), locales: locales, value: &detail.image_alt, errors: errors, hint: Some("For people who can't see it. Needed with a picture."))
+        </div>
+    })
+}
+
+/// "How it works": numbered steps.
 #[component]
 async fn steps_fields(
     cx: &Cx,
@@ -444,8 +619,9 @@ async fn steps_fields(
         <section class=(CARD)>
             <div>
                 <h2 class="font-semibold">"How it works"</h2>
-                <p class="text-xs text-slate-500">(format!("Up to {MAX_STEPS} numbered steps, in this order. The section shows once a step is written."))</p>
+                <p class="text-xs text-slate-500">(format!("Up to {MAX_STEPS} numbered steps, in this order. Emptying them all brings the built-in ones back."))</p>
             </div>
+            show_switch(content: content, section: LandingSection::Steps)
             localized_field(label: "Heading", name: "steps_title", locales: locales, value: &content.steps_title, errors: errors, hint: Some("80 characters."))
             <div class="grid gap-4 lg:grid-cols-2">
                 #[key(slot)]
@@ -530,6 +706,23 @@ async fn closing_fields(
             </div>
             localized_field(label: "Title", name: "closing_title", locales: locales, value: &content.closing_title, errors: errors, hint: Some("80 characters."))
             localized_field(label: "Text", name: "closing_text", locales: locales, value: &content.closing_text, errors: errors, multiline: true, rows: Some(2), hint: Some("300 characters."))
+        </section>
+    })
+}
+
+/// The call to action at the end of the page.
+#[component]
+async fn cta_fields(cx: &Cx, content: &LandingContent, errors: &FieldErrors) -> Result<impl View> {
+    let locales = &state(cx).site.locales;
+    Ok(view! {
+        <section class=(CARD)>
+            <div>
+                <h2 class="font-semibold">"Call to action"</h2>
+                <p class="text-xs text-slate-500">"The last part of the page, after the questions: a heading, a line of text, the main button and a link to the contact form (or the questions, while the form is off)."</p>
+            </div>
+            show_switch(content: content, section: LandingSection::Cta)
+            localized_field(label: "Heading", name: "cta_title", locales: locales, value: &content.cta_title, errors: errors, hint: Some("80 characters."))
+            localized_field(label: "Text", name: "cta_text", locales: locales, value: &content.cta_text, errors: errors, multiline: true, rows: Some(2), hint: Some("200 characters."))
         </section>
     })
 }

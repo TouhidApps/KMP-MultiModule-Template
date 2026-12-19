@@ -60,7 +60,7 @@ pub async fn day_chart(
                     for (day, count) in days {
                         <div class="group relative flex h-full flex-1 items-end justify-center px-px">
                             <div class="w-full max-w-6 rounded-t bg-brand-600 group-hover:bg-brand-700" style=(format!("height: {}%", bar_percent(*count, most)))></div>
-                            <div class="pointer-events-none absolute bottom-full z-10 mb-1 hidden rounded bg-slate-900 px-2 py-1 text-xs whitespace-nowrap text-white group-hover:block">
+                            <div class="theme-fixed pointer-events-none absolute bottom-full z-10 mb-1 hidden rounded bg-slate-900 px-2 py-1 text-xs whitespace-nowrap text-white group-hover:block">
                                 (day.format("%-d %b").to_string()) ": " (number(*count))
                             </div>
                         </div>

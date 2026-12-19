@@ -379,8 +379,8 @@ async fn screenshots_and_steps_show_once_written() {
         "hidden while empty"
     );
     assert!(
-        !before.body.contains(r#"id="how-it-works""#),
-        "hidden while empty"
+        before.body.contains("Create your account"),
+        "How it works has built-in steps"
     );
     assert!(saved.body.contains("Saved."), "{}", saved.body);
     assert!(after.body.contains(r#"id="screenshots""#));
@@ -393,6 +393,10 @@ async fn screenshots_and_steps_show_once_written() {
     let install = after.body.find("Install").unwrap();
     let sign_up = after.body.find("Sign up").unwrap();
     assert!(install < sign_up, "in order");
+    assert!(
+        !after.body.contains("Create your account"),
+        "written steps replace the built-in ones"
+    );
     assert!(after.body.contains("Get it from your store."));
     assert!(after.body.contains(
         r#""screenshot":["https://cdn.example.com/home.png","http://localhost:3000/files/public/2026/12/0193e2a0-0000-7000-8000-000000000001.png"]"#
@@ -481,4 +485,283 @@ async fn screenshots_and_steps_move_like_features() {
         steps.find("one.png") < steps.find("two.png"),
         "only steps moved"
     );
+}
+
+/// The part of `body` from the element with `id` to the end of its section.
+fn section<'a>(body: &'a str, id: &str) -> &'a str {
+    let start = body
+        .find(&format!(r#"id="{id}""#))
+        .unwrap_or_else(|| panic!("no section {id}"));
+    let rest = &body[start..];
+    &rest[..rest.find("</section>").unwrap_or(rest.len())]
+}
+
+#[tokio::test]
+async fn a_new_site_shows_numbers_detail_rows_steps_and_a_closing_call_to_action() {
+    let app = TestApp::new().await;
+
+    let page = app.get("/", None).await;
+    let body = &page.body;
+
+    let numbers = section(body, "numbers");
+    assert!(numbers.contains("platforms: Android, iOS, desktop and web"));
+    assert!(numbers.contains(">4<"), "the value stands out on its own");
+
+    let why = section(body, "why");
+    assert!(why.contains("Why people choose KMP.BD"));
+    for row in [
+        "Pick up where you left off",
+        "Always know what is going on",
+        "Your data, handled with care",
+    ] {
+        assert!(why.contains(row), "missing row {row}");
+    }
+    assert!(
+        why.contains("One account on Android, iOS, desktop and web"),
+        "rows list their points"
+    );
+    assert_eq!(
+        why.matches("<li").count(),
+        9,
+        "three points in each of three rows"
+    );
+
+    assert!(section(body, "how-it-works").contains("Create your account"));
+
+    let cta = section(body, "get-started");
+    assert!(cta.contains("Ready to get started?"));
+    assert!(cta.contains(r##"href="#download""##), "the main button");
+    assert!(cta.contains(r#"href="/contact""#), "a way to ask first");
+
+    // Order: hero, numbers, features, rows, steps, ..., the call to action last.
+    let at = |id: &str| body.find(&format!(r#"id="{id}""#)).unwrap();
+    assert!(at("numbers") < at("features"));
+    assert!(at("features") < at("why"));
+    assert!(at("why") < at("how-it-works"));
+    assert!(at("download") < at("get-started"));
+
+    // In Bangla too.
+    let bn = app.get("/bn", None).await;
+    assert!(bn.body.contains("শুরু করতে প্রস্তুত?"));
+    assert!(bn.body.contains("যেখানে থেমেছিলেন, সেখান থেকেই"));
+}
+
+#[tokio::test]
+async fn admins_write_the_numbers_the_detail_rows_and_the_call_to_action() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+
+    let form_page = app.get("/admin/landing", Some(&cookie)).await;
+    for field in [
+        "stat_3_value[en]",
+        "stat_0_label[bn]",
+        "details_title[en]",
+        "detail_2_point_2[en]",
+        "detail_0_image_url",
+        "detail_0_image_alt[en]",
+        "cta_title[en]",
+        "cta_text[bn]",
+    ] {
+        assert!(
+            form_page.body.contains(&format!(r#"name="{field}""#)),
+            "the form misses {field}"
+        );
+    }
+    for switch in ["show_steps", "show_stats", "show_details", "show_cta"] {
+        assert!(
+            form_page.body.contains(&format!(r#"name="{switch}""#)),
+            "no switch {switch}"
+        );
+    }
+
+    let saved = app
+        .post_form(
+            "/admin/landing/save",
+            &form(&[
+                ("revision", "0"),
+                ("stat_0_value[en]", "10k"),
+                ("stat_0_label[en]", "budgets planned"),
+                ("details_title[en]", "Why families use it"),
+                ("detail_0_title[en]", "Shared budgets"),
+                ("detail_0_text[en]", "Plan the month together."),
+                ("detail_0_point_0[en]", "Invite your family"),
+                ("detail_0_point_2[en]", "See who spent what"),
+                ("detail_0_image_url", IMAGE),
+                ("detail_0_image_alt[en]", "A shared budget"),
+                ("cta_title[en]", "Try it this month"),
+                ("cta_text[en]", "Free for a month."),
+            ]),
+            Some(&cookie),
+            true,
+        )
+        .await;
+    assert!(saved.body.contains("Saved."), "{}", saved.body);
+
+    let page = app.get("/", None).await;
+    let numbers = section(&page.body, "numbers");
+    assert!(numbers.contains("10k") && numbers.contains("budgets planned"));
+    assert!(
+        !numbers.contains("platforms"),
+        "written numbers replace the built-in ones"
+    );
+    let why = section(&page.body, "why");
+    assert!(why.contains("Why families use it"));
+    assert!(why.contains("Shared budgets") && why.contains("Plan the month together."));
+    let invite = why.find("Invite your family").unwrap();
+    let who = why.find("See who spent what").unwrap();
+    assert!(
+        invite < who,
+        "points keep their order; the empty one is left out"
+    );
+    assert!(why.contains(&format!(r#"src="{IMAGE}" alt="A shared budget""#)));
+    assert!(!why.contains("Pick up where you left off"));
+    let cta = section(&page.body, "get-started");
+    assert!(cta.contains("Try it this month") && cta.contains("Free for a month."));
+}
+
+#[tokio::test]
+async fn a_detail_row_with_a_picture_needs_its_description() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+
+    let refused = app
+        .post_form(
+            "/admin/landing/save",
+            &form(&[
+                ("revision", "0"),
+                ("detail_0_title[en]", "Shared budgets"),
+                ("detail_0_text[en]", "Plan together."),
+                ("detail_0_image_url", "http://cdn.example.com/a.png"),
+                ("stat_0_value[en]", "10k"),
+            ]),
+            Some(&cookie),
+            true,
+        )
+        .await;
+
+    assert!(!refused.body.contains("Saved."));
+    assert!(
+        refused.body.contains("Shared budgets"),
+        "the text stays in the form"
+    );
+    let page = app.get("/", None).await;
+    assert!(
+        page.body.contains("Pick up where you left off"),
+        "nothing was saved"
+    );
+}
+
+#[tokio::test]
+async fn each_new_section_can_be_left_off_the_page() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+
+    let saved = app
+        .post_form(
+            "/admin/landing/save",
+            &form(&[
+                ("revision", "0"),
+                ("show_steps", "0"),
+                ("show_stats", "0"),
+                ("show_details", "0"),
+                ("show_cta", "0"),
+            ]),
+            Some(&cookie),
+            true,
+        )
+        .await;
+    assert!(saved.body.contains("Saved."), "{}", saved.body);
+    let page = app.get("/", None).await;
+    for id in ["numbers", "why", "how-it-works", "get-started"] {
+        assert!(
+            !page.body.contains(&format!(r#"id="{id}""#)),
+            "{id} is still shown"
+        );
+    }
+    assert!(page.body.contains(r#"id="features""#), "the rest stays");
+
+    // A ticked switch sends 0 then 1: the last one counts.
+    app.post_form(
+        "/admin/landing/save",
+        &form(&[("revision", "1"), ("show_cta", "0"), ("show_cta", "1")]),
+        Some(&cookie),
+        true,
+    )
+    .await;
+    let page = app.get("/", None).await;
+    assert!(page.body.contains(r#"id="get-started""#));
+    assert!(
+        page.body.contains(r#"id="numbers""#),
+        "a switch missing from the form counts as shown"
+    );
+}
+
+#[tokio::test]
+async fn numbers_and_detail_rows_move_like_features() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+    let fields = [
+        ("revision", "0"),
+        ("stat_0_value[en]", "First value"),
+        ("stat_1_value[en]", "Second value"),
+        ("detail_0_title[en]", "First row"),
+        ("detail_1_title[en]", "Second row"),
+    ];
+
+    let moved_row = app
+        .post_form(
+            "/admin/landing/move",
+            &form(&[&fields[..], &[("move", "detail-0-down")]].concat()),
+            Some(&cookie),
+            true,
+        )
+        .await;
+    let moved_number = app
+        .post_form(
+            "/admin/landing/move",
+            &form(&[&fields[..], &[("move", "stat-1-up")]].concat()),
+            Some(&cookie),
+            true,
+        )
+        .await;
+
+    let before = |body: &str, first: &str, second: &str| {
+        body.find(first).unwrap() < body.find(second).unwrap()
+    };
+    assert!(before(&moved_row.body, "Second row", "First row"));
+    assert!(before(&moved_number.body, "Second value", "First value"));
+    assert!(moved_row.body.contains("Save to keep the new order."));
+}
+
+#[tokio::test]
+async fn the_top_of_the_page_says_what_the_app_runs_on() {
+    let app = TestApp::new().await;
+    let cookie = app.sign_in().await;
+
+    let before = app.get("/", None).await;
+    let bangla = app.get("/bn", None).await;
+    let saved = app
+        .post_form(
+            "/admin/landing/save",
+            &form(&[
+                ("revision", "0"),
+                ("hero_note[en]", "Android 9 or later · Free"),
+            ]),
+            Some(&cookie),
+            true,
+        )
+        .await;
+    let after = app.get("/", None).await;
+
+    assert!(
+        before
+            .body
+            .contains("Android 7.0 or later · iOS 18.2 or later · Desktop and web")
+    );
+    assert!(bangla.body.contains("অ্যান্ড্রয়েড ৭.০ বা পরের"));
+    assert!(
+        saved.body.contains(r#"name="hero_note[en]""#),
+        "a field in the form"
+    );
+    assert!(after.body.contains("Android 9 or later · Free"));
 }

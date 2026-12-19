@@ -137,7 +137,7 @@ async fn reports(cx: &Cx, samples: &[ServerErrorSample], panic: bool) -> Result<
                             <pre class="mb-2 overflow-auto rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-700" tabindex="0" aria-label="Details">(context.as_str())</pre>
                         }
                         if let Some(backtrace) = &sample.backtrace {
-                            <pre class="mb-2 max-h-96 overflow-auto rounded-lg bg-slate-900 p-3 text-xs leading-5 text-slate-100" tabindex="0" aria-label="Backtrace">(backtrace.as_str())</pre>
+                            <pre class="theme-fixed mb-2 max-h-96 overflow-auto rounded-lg bg-slate-900 p-3 text-xs leading-5 text-slate-100" tabindex="0" aria-label="Backtrace">(backtrace.as_str())</pre>
                         } else if panic {
                             <p class="mb-2 text-xs text-slate-500">"No backtrace. Start the server with RUST_BACKTRACE=1 to get one."</p>
                         }

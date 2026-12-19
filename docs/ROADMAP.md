@@ -142,7 +142,7 @@ page. Work top to bottom: later phases depend on earlier ones.
 |---|---|---|---|
 | 6.1 | Content from admin | `/admin/landing`: announcement bar, hero, main button, features and closing section, translated, with preview; FAQs stay in their own module. See `docs/features/landing-page.md` | ☑ |
 | 6.1b | Page cache | `/` served from memory as ready HTML, with no database query per visitor; a save is live at once. See `docs/features/landing-page.md#cache` | ☑ |
-| 6.1c | More sections | Screenshots and how-it-works, editable like the rest; built after 6.3 and 6.4. See `docs/features/landing-page.md` | ☑ |
+| 6.1c | More sections | Screenshots, how-it-works (with built-in steps), a numbers band, detail rows and a closing call to action, editable like the rest, each with a show switch; built after 6.3 and 6.4. See `docs/features/landing-page.md` | ☑ |
 | 6.2 | Languages | `/{locale}/...` URLs, `hreflang` with `x-default`, language menu in the header, the site's own words translated. See `docs/features/landing-page.md#languages` | ☑ |
 | 6.3 | Metadata | Title/description per page, canonical, Open Graph and Twitter cards, OG image, **JSON-LD** (`Organization`, `MobileApplication`, `FAQPage`). See `docs/features/landing-page.md#search-engines-and-link-previews` | ☑ |
 | 6.4 | Crawl files | `sitemap.xml` from published pages and locales, `robots.txt`, `site.webmanifest`, optional `app-ads.txt`. See `docs/features/landing-page.md#crawl-files` | ☑ |
@@ -256,6 +256,7 @@ App: `feature/appStatus`, `about`, `home`, `language`, `more`, `notification`,
 | `docs/features/<feature>.md` | One page per feature: purpose, tables, API routes, admin pages, permissions, settings keys, app screens, how to remove it |
 | `docs/guides/add-backend-module.md` | Step-by-step for a new admin/API module, and how to remove one |
 | `docs/guides/add-app-feature.md` | Pointer to `kmp-feature-scaffold` plus project specifics |
+| `docs/features/web-theme.md` | System / Light / Dark for the admin panel and website; how new UI follows the theme |
 | `docs/guides/rename-project.md` | Rename package, app id and name for a new project: `scripts/rename_project.py` or by hand |
 | `docs/guides/deploy.md` | Publish the backend image, UAT/PROD settings, deploy and update behind `/health`, migrations, backups |
 | `docs/guides/openapi.md` | How `openapi.json` is generated and checked, and how to document a new route |

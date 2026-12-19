@@ -198,7 +198,8 @@ impl MediaUsage for PgMediaUsage {
              UNION ALL
              SELECT 'landing', $3, 'Landing page' FROM landing_page
               WHERE content ->> 'hero_image_url' = $1 OR content ->> 'share_image_url' = $1
-                 OR content -> 'screenshots' @> jsonb_build_array(jsonb_build_object('image_url', $1::text))",
+                 OR content -> 'screenshots' @> jsonb_build_array(jsonb_build_object('image_url', $1::text))
+                 OR content -> 'details' @> jsonb_build_array(jsonb_build_object('image_url', $1::text))",
         )
         .bind(path)
         .bind(&self.default_locale)

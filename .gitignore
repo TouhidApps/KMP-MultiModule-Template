@@ -48,6 +48,8 @@ google-services.json
 config/*/google-services.json
 config/*/GoogleService-Info.plist
 config/*/supabase.properties
+config/*/local.properties
+app/androidApp/res/xml/network_security_config.xml
 **/GeneratedEnvironment.kt
 **/GeneratedFirebaseConfig.kt
 app/iosApp/src/GoogleService-Info.plist

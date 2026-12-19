@@ -56,6 +56,21 @@ impl NavSection {
             Self::Administration => Some("Administration"),
         }
     }
+
+    /// A stable name for the section in the page (`data-nav-section`), so the
+    /// admin script can remember which groups the admin opened.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Overview => "overview",
+            Self::People => "people",
+            Self::Content => "content",
+            Self::Engagement => "engagement",
+            Self::Support => "support",
+            Self::Monitoring => "monitoring",
+            Self::Administration => "administration",
+        }
+    }
 }
 
 /// One sidebar link.

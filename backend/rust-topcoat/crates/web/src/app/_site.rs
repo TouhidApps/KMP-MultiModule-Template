@@ -25,6 +25,7 @@ pub mod go;
 pub mod lang_or_slug;
 pub mod privacy;
 pub mod terms;
+pub mod theme;
 
 use std::fmt::Write as _;
 
@@ -129,10 +130,15 @@ pub async fn home(cx: &Cx) -> Result<Response> {
 pub(crate) async fn landing_response(cx: &Cx, locale: Locale) -> Result<Response> {
     let app = state(cx);
     let (answer, _) = consent(cx).await?;
-    let key = format!("{locale}|{}", answer.key());
+    let theme = crate::theme::current(cx);
+    let key = format!("{locale}|{}|{}", answer.key(), theme.as_str());
     let language = locale.clone();
     let page = Box::pin(app.landing_cache.page(&key, async move |data| {
-        html(cx, view! { landing_page(data: data, locale: language) }).await
+        Box::pin(html(
+            cx,
+            view! { landing_page(data: data, locale: language) },
+        ))
+        .await
     }))
     .await?;
     // Hex digits in quotes: always a valid header.

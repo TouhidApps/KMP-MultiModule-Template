@@ -3353,3 +3353,40 @@ async fn app_users_change_their_profile(pool: PgPool) {
             .is_none()
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn a_picture_in_a_landing_detail_row_is_in_use(pool: PgPool) {
+    use app_domain::media::{MediaUsage, UsedIn};
+    use app_infrastructure::postgres::PgMediaUsage;
+
+    let usage = PgMediaUsage::new(pool.clone(), "en");
+    let path = "/files/public/2026/12/0193e2a0-0000-7000-8000-0000000000d1.png";
+    sqlx::query(
+        "INSERT INTO landing_page (content, revision, updated_at)
+         VALUES (jsonb_build_object(
+                     'details', jsonb_build_array(jsonb_build_object(
+                         'title', jsonb_build_object('en', 'Row'),
+                         'image_url', $1::text
+                     ))
+                 ), 1, now())",
+    )
+    .bind(path)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let uses = usage.uses_of(path).await.unwrap();
+    let elsewhere = usage
+        .uses_of("/files/public/2026/12/0193e2a0-0000-7000-8000-0000000000d2.png")
+        .await
+        .unwrap();
+
+    let kinds: Vec<UsedIn> = uses.into_iter().map(|u| u.used_in).collect();
+    assert_eq!(
+        kinds,
+        [UsedIn::Landing],
+        "it can't be deleted while the page shows it"
+    );
+    assert_eq!(elsewhere, []);
+}

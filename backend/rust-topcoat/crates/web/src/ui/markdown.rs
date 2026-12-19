@@ -19,7 +19,7 @@ use topcoat::{
 };
 
 /// Typography for rendered Markdown (headings, lists, links, quotes, code).
-pub const PROSE: &str = "space-y-5 text-base leading-7 text-slate-700 break-words \
+pub const PROSE: &str = "theme-fixed-pre space-y-5 text-base leading-7 text-slate-700 break-words \
     [&_h2]:mt-10 [&_h2]:scroll-mt-24 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-slate-900 \
     [&_h3]:mt-8 [&_h3]:scroll-mt-24 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-slate-900 \
     [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-6 \

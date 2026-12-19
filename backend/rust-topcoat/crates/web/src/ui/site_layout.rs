@@ -9,7 +9,12 @@
 //! (`/bn` links to `/bn/faq`). A page written in more than one language
 //! has a language menu in the header.
 
-use app_domain::legal::LegalDocType;
+use app_core::locale::Locale;
+use app_domain::{
+    legal::LegalDocType,
+    settings::general::{ABOUT_TEXT, COMPANY_NAME, SUPPORT_EMAIL},
+};
+use chrono::Datelike;
 use topcoat::{
     Result,
     context::Cx,
@@ -17,15 +22,159 @@ use topcoat::{
 };
 
 use super::{
-    consent_banner, contact_form_on, contact_path, cookies_path, faq_path, landing_path,
+    SiteTexts, consent_banner, contact_form_on, contact_path, cookies_path, faq_path, landing_path,
     layout::{Seo, document},
     legal_path, site_texts,
+    theme_view::theme_switch,
 };
 use crate::{
     consent::{Consent, consent},
+    http::ResultExt,
     state::state,
     static_files::LOGO_URL,
 };
+
+/// A footer link, 44px tall on phones.
+const FOOTER_LINK: &str = "inline-flex min-h-11 items-center hover:text-slate-900 sm:min-h-8";
+
+/// What the footer shows besides fixed links, in the page's language.
+struct FooterInfo {
+    app_name: String,
+    home: String,
+    contact: Option<String>,
+    privacy: String,
+    terms: String,
+    cookie_settings: Option<String>,
+    /// The About text from Settings, or a line built from the app's name.
+    about: String,
+    /// The company from Settings, or the app's name.
+    owner: String,
+    support_email: Option<String>,
+    year: i32,
+    faq: String,
+    /// "The app" column.
+    app_links: Vec<(&'static str, String)>,
+}
+
+impl FooterInfo {
+    async fn read(
+        cx: &Cx,
+        locale: &Locale,
+        texts: &SiteTexts,
+        contact: Option<String>,
+        cookie_settings: Option<String>,
+    ) -> Result<Self> {
+        let site = &state(cx).site;
+        let settings = state(cx).settings.snapshot().await.or_http()?;
+        let about = settings.localized(&ABOUT_TEXT).get(locale, &site.locales);
+        let company = settings.text(&COMPANY_NAME).trim();
+        let email = settings.text(&SUPPORT_EMAIL).trim();
+        let home = landing_path(cx, locale);
+        let faq = faq_path(cx, locale);
+        Ok(Self {
+            about: if about.trim().is_empty() {
+                format!("{} {}", site.app_name, texts.works_everywhere)
+            } else {
+                about.to_owned()
+            },
+            owner: if company.is_empty() {
+                site.app_name.clone()
+            } else {
+                company.to_owned()
+            },
+            support_email: (!email.is_empty()).then(|| email.to_owned()),
+            year: chrono::Utc::now().year(),
+            app_links: vec![
+                (texts.features, format!("{home}#features")),
+                (texts.how_it_works, format!("{home}#how-it-works")),
+                (texts.download, format!("{home}#download")),
+            ],
+            faq,
+            app_name: site.app_name.clone(),
+            privacy: legal_path(cx, LegalDocType::Privacy, locale),
+            terms: legal_path(cx, LegalDocType::Terms, locale),
+            home,
+            contact,
+            cookie_settings,
+        })
+    }
+}
+
+/// The footer: what the app is, link columns, the owner, the year and the
+/// store trademark notes.
+#[component]
+async fn site_footer(
+    cx: &Cx,
+    info: &FooterInfo,
+    texts: &SiteTexts,
+    back: &str,
+) -> Result<impl View> {
+    Ok(view! {
+            <footer class="border-t border-slate-200 bg-slate-50">
+                <div class="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-5">
+                    <div class="min-w-0 sm:col-span-2">
+                        <a href=(info.home.as_str()) class="inline-flex min-h-11 items-center gap-2">
+                            <img src=(LOGO_URL) alt="" class="size-7">
+                            <span class="font-semibold">(info.app_name.as_str())</span>
+                        </a>
+                        <p class="mt-3 max-w-sm text-sm leading-6 break-words text-slate-600">(info.about.as_str())</p>
+                        <div class="mt-5 flex items-center gap-3 text-sm text-slate-600">
+                            <span aria-hidden="true">(texts.theme.theme)</span>
+                            theme_switch(labels: &texts.theme, back: back)
+                        </div>
+                    </div>
+                    footer_column(title: texts.the_app, links: &info.app_links)
+                    <nav aria-label=(texts.help) class="min-w-0">
+                        <h2 class="text-sm font-semibold text-slate-900">(texts.help)</h2>
+                        <ul class="mt-3 space-y-1 text-sm text-slate-600">
+                            <li><a href=(info.faq.as_str()) class=(FOOTER_LINK)>(texts.faq)</a></li>
+                            if let Some(url) = &info.contact {
+                                <li><a href=(url.as_str()) class=(FOOTER_LINK)>(texts.contact_us)</a></li>
+                            }
+                            if let Some(email) = &info.support_email {
+                                <li><a href=(format!("mailto:{email}")) class=(format!("{FOOTER_LINK} break-all"))>(email.as_str())</a></li>
+                            }
+                        </ul>
+                    </nav>
+                    <nav aria-label=(texts.legal) class="min-w-0">
+                        <h2 class="text-sm font-semibold text-slate-900">(texts.legal)</h2>
+                        <ul class="mt-3 space-y-1 text-sm text-slate-600">
+                            <li><a href=(info.privacy.as_str()) class=(FOOTER_LINK)>(texts.privacy)</a></li>
+                            <li><a href=(info.terms.as_str()) class=(FOOTER_LINK)>(texts.terms)</a></li>
+                            if let Some(url) = &info.cookie_settings {
+                                <li><a href=(url.as_str()) class=(FOOTER_LINK)>(texts.cookie_settings)</a></li>
+                            }
+                        </ul>
+                    </nav>
+                </div>
+                <div class="border-t border-slate-200">
+                    <div class="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-xs leading-5 text-slate-500 sm:px-6 md:flex-row md:justify-between md:gap-6">
+                        <p>(format!("© {} {}. {}", info.year, info.owner, texts.rights))</p>
+                        <p>(format!("{} {}", texts.google_play_trademark, texts.app_store_trademark))</p>
+                    </div>
+                </div>
+            </footer>
+    })
+}
+
+/// A titled list of links in the footer.
+#[component]
+async fn footer_column(
+    cx: &Cx,
+    title: &str,
+    links: &[(&'static str, String)],
+) -> Result<impl View> {
+    Ok(view! {
+        <nav aria-label=(title) class="min-w-0">
+            <h2 class="text-sm font-semibold text-slate-900">(title)</h2>
+            <ul class="mt-3 space-y-1 text-sm text-slate-600">
+                for (label, url) in links {
+                    <li><a href=(url.as_str()) class=(FOOTER_LINK)>(*label)</a></li>
+                }
+            </ul>
+        </nav>
+    })
+}
 
 /// Classes for the primary call-to-action button (44px tall on phones).
 pub const CTA: &str = "inline-flex items-center justify-center rounded-lg bg-brand-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
@@ -95,9 +244,12 @@ pub async fn site_page(
         consent(cx).await?
     };
     let cookie_settings = (answer != Consent::NotNeeded).then(|| cookies_path(cx, &locale));
-    let privacy = legal_path(cx, LegalDocType::Privacy, &locale);
-    let terms = legal_path(cx, LegalDocType::Terms, &locale);
     let languages = language_choices(cx, &seo, bare);
+    let footer = if bare {
+        None
+    } else {
+        Some(FooterInfo::read(cx, &locale, texts, contact.clone(), cookie_settings).await?)
+    };
 
     Ok(view! {
         document(title: title, seo: Some(seo), lang: lang, preview: preview, share_image: share_image, home: home_page, analytics_id: analytics.as_deref(),
@@ -129,26 +281,8 @@ pub async fn site_page(
 
                 <main class="flex-1">(child)</main>
 
-                if !bare {
-                    <footer class="border-t border-slate-200 bg-slate-50">
-                        <div class="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
-                            <div class="flex items-center gap-2">
-                                <img src=(LOGO_URL) alt="" class="size-7">
-                                <span class="text-sm font-semibold">(app_name)</span>
-                            </div>
-                            <nav class="flex flex-wrap gap-x-6 text-sm text-slate-600" aria-label=(texts.more)>
-                                if let Some(url) = &contact {
-                                    <a href=(url.as_str()) class="inline-flex min-h-11 items-center hover:text-slate-900">(texts.contact_us)</a>
-                                }
-                                <a href=(privacy.as_str()) class="inline-flex min-h-11 items-center hover:text-slate-900">(texts.privacy)</a>
-                                <a href=(terms.as_str()) class="inline-flex min-h-11 items-center hover:text-slate-900">(texts.terms)</a>
-                                if let Some(url) = &cookie_settings {
-                                    <a href=(url.as_str()) class="inline-flex min-h-11 items-center hover:text-slate-900">(texts.cookie_settings)</a>
-                                }
-                            </nav>
-                            <p class="text-xs text-slate-500">(format!("© {app_name}. {}", texts.rights))</p>
-                        </div>
-                    </footer>
+                if let Some(info) = &footer {
+                    site_footer(info: info, texts: texts, back: seo.path)
                 }
                 if answer == Consent::Ask {
                     consent_banner(texts: texts, locale: &locale, back: seo.path)

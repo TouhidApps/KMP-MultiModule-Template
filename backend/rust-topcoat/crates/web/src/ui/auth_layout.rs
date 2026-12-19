@@ -4,13 +4,14 @@
 use topcoat::{
     Result,
     context::Cx,
-    router::href,
+    router::{href, request::uri},
     view::{Child, View, class, component, view},
 };
 
 use super::{
     components::{Tone, badge},
     layout::document,
+    theme_view::{ENGLISH_THEME, theme_switch},
 };
 use crate::{app::auth, state::state, static_files::LOGO_URL};
 
@@ -43,7 +44,7 @@ pub async fn auth_page(
     Ok(view! {
         document(title: title,
             <div class="flex min-h-full">
-                <aside class="relative hidden w-[44%] flex-col justify-between overflow-hidden bg-gradient-to-br from-brand-600 via-brand-700 to-slate-900 p-12 text-white lg:flex">
+                <aside class="theme-fixed relative hidden w-[44%] flex-col justify-between overflow-hidden bg-gradient-to-br from-brand-600 via-brand-700 to-slate-900 p-12 text-white lg:flex">
                     <div class="pointer-events-none absolute -top-24 -right-24 size-96 rounded-full bg-white/10 blur-3xl"></div>
                     <div class="pointer-events-none absolute -bottom-32 -left-16 size-96 rounded-full bg-brand-500/30 blur-3xl"></div>
 
@@ -86,6 +87,7 @@ pub async fn auth_page(
                             }
                         </div>
                         (child)
+                        <div class="mt-10 flex justify-center">theme_switch(labels: &ENGLISH_THEME, back: uri(cx).path())</div>
                     </div>
                 </main>
             </div>

@@ -6,6 +6,7 @@ use topcoat::{
     view::{Child, View, class, component, view},
 };
 
+use super::theme_view::{ENGLISH_THEME, theme_switch};
 use super::{
     components::{Tone, badge},
     layout::document,
@@ -82,6 +83,11 @@ fn nav_sections(cx: &Cx) -> Vec<(NavSection, Vec<NavItem>)> {
 pub async fn admin_shell(cx: &Cx, admin: &Admin, #[default] child: Child<'_>) -> Result<impl View> {
     let app = state(cx);
     let sections = nav_sections(cx);
+    // Where the theme switch comes back to: this page.
+    let back = uri(cx).path_and_query().map_or_else(
+        || uri(cx).path().to_owned(),
+        |path| path.as_str().to_owned(),
+    );
     let title = sections
         .iter()
         .flat_map(|(_, items)| items)
@@ -109,19 +115,24 @@ pub async fn admin_shell(cx: &Cx, admin: &Admin, #[default] child: Child<'_>) ->
                                 account(admin: admin)
                                 sign_out_button()
                             </div>
+                            <div class="px-3 pt-4">theme_switch(labels: &ENGLISH_THEME, back: back.as_str())</div>
                         </div>
                     </details>
                 </header>
 
-                <aside class="hidden border-r border-slate-200 bg-white lg:fixed lg:inset-y-0 lg:block lg:w-60">
-                    <div class="flex h-16 items-center px-5">brand()</div>
-                    nav_links(sections: &sections, label: "Sidebar")
+                // The logo stays put; the menu under it scrolls when it is taller than the window.
+                // htmx keeps this element between pages (hx-preserve), so it is never redrawn;
+                // assets/js/admin.js moves the highlight to the new page's item.
+                <aside id="admin-sidebar" hx-preserve="true" class="hidden border-r border-slate-200 bg-white lg:fixed lg:inset-y-0 lg:flex lg:flex-col lg:w-60">
+                    <div class="flex h-16 shrink-0 items-center px-5">brand()</div>
+                    <div data-sidebar-scroll="" class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6">
+                        nav_links(sections: &sections, label: "Sidebar")
+                    </div>
                 </aside>
 
                 <div class="min-w-0 flex-1 lg:pl-60">
-                    <header class="hidden h-16 items-center justify-end gap-4 border-b border-slate-200 bg-white px-6 lg:flex">
-                        <div class="text-right">account(admin: admin)</div>
-                        sign_out_button()
+                    <header class="hidden h-16 items-center justify-end border-b border-slate-200 bg-white px-6 lg:flex">
+                        account_menu(admin: admin, back: back.as_str())
                     </header>
                     <main class="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8">(child)</main>
                 </div>
@@ -148,7 +159,11 @@ async fn brand(cx: &Cx) -> Result<impl View> {
     })
 }
 
-/// The section links, stacked under their headings. Large tap targets on phones.
+/// The menu: the dashboard link, then one main item per section (People,
+/// Content, ...) that opens to show its pages. Native `<details>`, so it works
+/// without JavaScript and from the keyboard. The section of the current page
+/// starts open; `assets/js/admin.js` keeps the groups the admin opened open
+/// while they move between pages. Large tap targets on phones.
 #[component]
 async fn nav_links(
     cx: &Cx,
@@ -156,27 +171,52 @@ async fn nav_links(
     label: &str,
 ) -> Result<impl View> {
     Ok(view! {
-        <nav class="flex flex-col gap-4 px-0 py-3 lg:px-3 lg:py-0" aria-label=(label)>
+        <nav class="flex flex-col gap-1 px-0 py-3 lg:px-3 lg:py-0" aria-label=(label)>
             for (section, items) in sections {
-                <div class="flex flex-col gap-1">
-                    if let Some(heading) = section.heading() {
-                        <p class="px-3 pt-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">(heading)</p>
-                    }
+                if let Some(heading) = section.heading() {
+                    <details
+                        data-nav-section=(section.key())
+                        open=(items.iter().any(|item| item.current).then_some(""))
+                        class="group"
+                    >
+                        <summary class=(class!(
+                            "flex cursor-pointer list-none items-center justify-between rounded-lg px-3 py-3 text-sm font-semibold select-none lg:py-2",
+                            "hover:bg-slate-100 [&::-webkit-details-marker]:hidden",
+                            "text-brand-700" if items.iter().any(|item| item.current) else "text-slate-700",
+                        ))>
+                            (heading)
+                            <span aria-hidden="true" class="text-xs text-slate-400 transition-transform group-open:rotate-90">"›"</span>
+                        </summary>
+                        <div class="mt-1 mb-2 ml-3 flex flex-col gap-1 border-l border-slate-200 pl-2">
+                            for item in items {
+                                nav_link(item: item)
+                            }
+                        </div>
+                    </details>
+                } else {
                     for item in items {
-                        <a
-                            href=(item.url.as_str())
-                            aria-current=(item.current.then_some("page"))
-                            class=(class!(
-                                "rounded-lg px-3 py-3 text-sm font-medium lg:py-2",
-                                "bg-brand-50 text-brand-700" if item.current else "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                            ))
-                        >
-                            (item.label)
-                        </a>
+                        nav_link(item: item)
                     }
-                </div>
+                }
             }
         </nav>
+    })
+}
+
+/// One page link in the menu.
+#[component]
+async fn nav_link(cx: &Cx, item: &NavItem) -> Result<impl View> {
+    Ok(view! {
+        <a
+            href=(item.url.as_str())
+            aria-current=(item.current.then_some("page"))
+            class=(class!(
+                "rounded-lg px-3 py-3 text-sm font-medium lg:py-2",
+                "bg-brand-50 text-brand-700" if item.current else "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+            ))
+        >
+            (item.label)
+        </a>
     })
 }
 
@@ -189,6 +229,59 @@ async fn account(cx: &Cx, admin: &Admin) -> Result<impl View> {
             <p class="truncate font-medium">(admin.name.as_str())</p>
             <p class="truncate text-xs text-slate-500">(admin.email.as_str()) " · " (admin.role.name.as_str())</p>
         </a>
+    })
+}
+
+/// The top-right account menu: a button with the admin's initial and name
+/// that opens a panel with who is signed in, My profile, the theme switch and
+/// Sign out. Native `<details>`; `assets/js/admin.js` closes it on a click
+/// outside or Escape.
+#[component]
+async fn account_menu(cx: &Cx, admin: &Admin, back: &str) -> Result<impl View> {
+    let initial: String = admin
+        .name
+        .chars()
+        .next()
+        .map_or_else(|| "?".to_owned(), |c| c.to_uppercase().collect());
+    Ok(view! {
+        <details data-account-menu="" class="group relative">
+            <summary
+                aria-label="Account menu"
+                class="flex cursor-pointer list-none items-center gap-2 rounded-lg py-1.5 pr-2 pl-1.5 text-sm font-medium text-slate-700 select-none hover:bg-slate-100 [&::-webkit-details-marker]:hidden"
+            >
+                <span aria-hidden="true" class="flex size-8 items-center justify-center rounded-full bg-brand-600 text-sm font-semibold text-white">(initial)</span>
+                <span class="max-w-40 truncate">(admin.name.as_str())</span>
+                <span aria-hidden="true" class="text-xs text-slate-400 transition-transform group-open:rotate-180">"▾"</span>
+            </summary>
+            <div
+                aria-label="Account"
+                class="absolute right-0 z-40 mt-2 w-72 rounded-xl bg-white p-2 shadow-lg ring-1 ring-slate-200"
+            >
+                <div class="border-b border-slate-200 px-3 pt-2 pb-3">
+                    <p class="truncate text-sm font-semibold text-slate-900">(admin.name.as_str())</p>
+                    <p class="truncate text-xs text-slate-500">(admin.email.as_str())</p>
+                    <p class="truncate text-xs text-slate-500">(admin.role.name.as_str())</p>
+                </div>
+                <a
+                    href=(href!(app::admin::profile::index))
+                    class="mt-2 block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                >
+                    "My profile"
+                </a>
+                <div class="flex items-center justify-between gap-3 rounded-lg px-3 py-2">
+                    <span class="text-sm font-medium text-slate-700">(ENGLISH_THEME.theme)</span>
+                    theme_switch(labels: &ENGLISH_THEME, back: back)
+                </div>
+                <form method="post" action=(href!(app::auth::logout::sign_out)) class="border-t border-slate-200 pt-2">
+                    <button
+                        type="submit"
+                        class="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-rose-600 hover:bg-rose-50"
+                    >
+                        "Sign out"
+                    </button>
+                </form>
+            </div>
+        </details>
     })
 }
 

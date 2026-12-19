@@ -56,7 +56,7 @@ pub async fn choose(cx: &Cx, Form(pairs): Form<Vec<(String, String)>>) -> Result
 }
 
 /// A path on this site, never another site (`//other`, `/\other`).
-fn safe_back(back: &str) -> &str {
+pub(crate) fn safe_back(back: &str) -> &str {
     let local = back.starts_with('/')
         && !back.starts_with("//")
         && !back.contains('\\')

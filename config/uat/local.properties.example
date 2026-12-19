@@ -1,0 +1,13 @@
+# Copy to config/uat/local.properties (git-ignored) to run the UAT app
+# against the Rust backend on your computer (backend/rust-topcoat), then run
+# `python3 scripts/use_env.py uat`. Delete the copy to go back to env.properties.
+#
+# Plain http is allowed only for localhost, 127.0.0.1 and 10.0.2.2, and
+# never in PROD.
+#
+# Android emulator: keep localhost and forward the port, so the image links
+# the backend builds (http://localhost:3000/files/...) work too:
+#   adb reverse tcp:3000 tcp:3000
+# iOS simulator and desktop: localhost works as is.
+BASE_URL=http://localhost:3000/
+WEB_URL=http://localhost:3000/
