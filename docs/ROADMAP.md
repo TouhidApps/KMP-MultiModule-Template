@@ -1,6 +1,6 @@
 # Template roadmap: enterprise admin panel, landing page and app platform
 
-Status: **9.4 done (Phase 9 complete; Phase 8 is optional and waits)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.10, 6.1 to 6.6, 7.1 to 7.11, 9.1 to 9.4 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
+Status: **Roadmap complete (Phase 9 done; Phase 8 not needed, decided 2026-12-19)** (plan written 2026-12-15; Phase 0 and the Phase 1 backend done; 2.1 to 2.5, 3.1 to 3.4, 4.1, 4.2, 5.1 to 5.10, 6.1 to 6.6, 7.1 to 7.11, 9.1 to 9.4 done; the KMP app side of Phase 1 is listed in each feature page). Update the checkboxes and the
 "Status" column as steps land, so the next person or AI session knows where to resume.
 
 ## 1. Goal
@@ -221,10 +221,12 @@ another server catches up, the fallback without a row, escaping, refused links.
 
 ### Phase 8: Optional modules (off by default)
 
+**Not needed** (decided 2026-12-19): this template does not build Ads or the AI proxy, on the server or in the app. A project that needs one can still follow the steps below.
+
 | # | Step | What | Status |
 |---|---|---|---|
-| 8.1 | Ads | Ad unit IDs and frequency rules in remote config, consent (UMP), report page; `core/ads` in the app | ☐ |
-| 8.2 | AI proxy | Provider-agnostic `/api/v1/ai` (keys stay on the server), per-user rate limit, usage and cost log, admin knowledge base | ☐ |
+| 8.1 | Ads | Ad unit IDs and frequency rules in remote config, consent (UMP), report page; `core/ads` in the app | Not needed |
+| 8.2 | AI proxy | Provider-agnostic `/api/v1/ai` (keys stay on the server), per-user rate limit, usage and cost log, admin knowledge base | Not needed |
 
 ### Phase 9: Delivery
 
