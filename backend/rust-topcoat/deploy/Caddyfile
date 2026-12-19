@@ -1,0 +1,21 @@
+# HTTPS for APP_DOMAIN (certificates from Let's Encrypt, renewed by Caddy),
+# spread over every healthy `server` replica (docs/guides/deploy.md).
+{$APP_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 20MB
+	}
+	reverse_proxy {
+		# Every replica of the `server` service, found again every 10 s.
+		dynamic a server 3000 {
+			refresh 10s
+		}
+		# A replica that fails /health gets no traffic until it passes again.
+		health_uri /health
+		health_interval 5s
+		health_timeout 3s
+		# A request that hits a replica just as it stops is tried on another.
+		lb_try_duration 10s
+		fail_duration 30s
+	}
+}

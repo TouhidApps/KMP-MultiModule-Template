@@ -13,6 +13,8 @@ on:
       - "backend/rust-topcoat/**"
       - ".github/workflows/backend.yml"
   workflow_dispatch:
+  # backend-release.yml runs every check here before it publishes an image.
+  workflow_call:
 
 concurrency:
   group: backend-${{ github.ref }}

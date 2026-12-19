@@ -1,0 +1,56 @@
+# One server host running a published image (docs/guides/deploy.md).
+# Not for development: that is ../docker-compose.yml.
+#
+#   cp ../.env.prod.example .env      # or ../.env.uat.example for UAT; fill it in
+#   APP_IMAGE=ghcr.io/<owner>/<repo>/server:0.2.0 APP_DOMAIN=admin.example.com \
+#     docker compose up -d
+#
+# PostgreSQL is not here: use a managed database (with its own backups), or
+# a separate host. DATABASE_URL in .env points at it.
+name: app
+
+services:
+  server:
+    image: ${APP_IMAGE:?set APP_IMAGE to the exact version, e.g. ghcr.io/owner/repo/server:0.2.0}
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      # Caddy is the only proxy; its address is on this Compose network.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
+    volumes:
+      # Uploads when FILES_STORAGE=local. With two replicas use FILES_STORAGE=s3.
+      - files:/data/files
+      # The Firebase key of THIS environment, if it sends pushes:
+      # - ./secrets/fcm.json:/run/secrets/fcm.json:ro   (FCM_CREDENTIALS_FILE=/run/secrets/fcm.json)
+    # The image's HEALTHCHECK (`/server healthcheck`) marks it healthy once
+    # /health answers 200: migrations ran and the database answers.
+    healthcheck:
+      test: ["CMD", "/server", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    # Requests in flight get up to 30 s to finish after SIGTERM.
+    stop_grace_period: 35s
+    restart: unless-stopped
+    expose: ["3000"]
+
+  caddy:
+    image: caddy:2
+    depends_on:
+      server:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN, e.g. admin.example.com}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  files:
+  caddy-data:
+  caddy-config:

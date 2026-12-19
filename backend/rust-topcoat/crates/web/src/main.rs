@@ -1,4 +1,5 @@
 //! Server entry point: config → logging → database → migrations → jobs → serve.
+//! `server healthcheck` instead asks a running server's `/health`.
 
 use app_core::config::Config;
 use app_infrastructure::{db, outgoing, telemetry};
@@ -6,6 +7,18 @@ use app_web::{AppState, jobs, landing_cache, router_behind};
 
 #[tokio::main]
 async fn main() {
+    // `server healthcheck`: Docker's health check (docs/guides/deploy.md).
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        let port = std::env::var("PORT").ok();
+        let addr = app_web::healthcheck::local_addr(port.as_deref());
+        match app_web::healthcheck::probe(addr, app_web::healthcheck::TIMEOUT) {
+            Ok(()) => std::process::exit(0),
+            Err(problem) => {
+                eprintln!("unhealthy: {problem}");
+                std::process::exit(1);
+            }
+        }
+    }
     if let Err(error) = run().await {
         // Logging may not be set up yet, so also print to stderr.
         eprintln!("server failed: {error}");

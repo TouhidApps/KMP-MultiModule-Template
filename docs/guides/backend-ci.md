@@ -59,3 +59,6 @@ filters so the workflow runs on every pull request.
 - **Tests:** the job prints the `db`, `s3` and `s3-setup` logs when it fails.
 - **Docker image:** the step prints the server's log when `/health` doesn't
   answer. A missing or wrong setting shows there.
+
+`backend-release.yml` runs this workflow (`workflow_call`) before it publishes
+an image for a `server-v*` tag; see [Deploy](deploy.md).

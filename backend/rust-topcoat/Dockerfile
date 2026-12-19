@@ -49,4 +49,8 @@ COPY --from=pg-dump /opt/postgres /opt/postgres
 ENV HOST=0.0.0.0 PORT=3000 PG_DUMP=/opt/postgres/bin/pg_dump
 EXPOSE 3000
 USER nonroot
+# No shell or curl here: the binary asks its own /health (docs/guides/deploy.md).
+# Kubernetes ignores this; give it an httpGet probe on /health instead.
+HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --retries=3 \
+    CMD ["/server", "healthcheck"]
 ENTRYPOINT ["/server"]

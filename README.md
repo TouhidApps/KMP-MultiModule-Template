@@ -118,6 +118,9 @@ The `kotlin` (macOS/Linux) and `kotlin.bat` (Windows) scripts in the project roo
 - [.github/workflows/backend.yml](./.github/workflows/backend.yml) runs when the backend changes:
   format, clippy, every test against the Docker Compose PostgreSQL and S3, and a Docker image
   build that must answer `/health` ([guide](docs/guides/backend-ci.md)).
+- [.github/workflows/backend-release.yml](./.github/workflows/backend-release.yml) publishes the
+  backend's Docker image for a `server-v<version>` tag after the same checks
+  ([deploy guide](docs/guides/deploy.md)).
 
 ### Running
 

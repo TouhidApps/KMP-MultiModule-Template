@@ -84,6 +84,8 @@ them all, the database included.** To clear only the test caches:
    empty `/data/files` owned by the runtime user. No shell, no package manager,
    not root.
 
+Deploying a published image to UAT or PROD: [Deploy](deploy.md).
+
 The server runs migrations on start and creates the first admin from
 `SEED_ADMIN_*` when there is none. Background jobs run in the same process
 (`JOB_WORKERS`, `docs/features/jobs.md`).

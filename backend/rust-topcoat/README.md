@@ -250,4 +250,8 @@ start only. The admin is created only when no admin exists yet.
   With several replicas, move them to Redis or PostgreSQL behind `LoginThrottle`'s
   methods, and add a per-IP limit at the proxy for the public `/auth/*` routes.
 - Expired sessions, codes and links are removed hourly by a background task.
-- Build with `docker build .`. The image contains only the binary (no shell).
+- Build with `docker build .`. The image contains only the binary (no shell);
+  its `HEALTHCHECK` runs `/server healthcheck`, which asks `/health`.
+- Publishing an image, UAT/PROD settings, rolling deploys, migrations and
+  backups: `docs/guides/deploy.md`. A production Compose file with Caddy is in
+  `deploy/`.

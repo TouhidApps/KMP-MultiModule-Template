@@ -19,6 +19,7 @@ pub mod app;
 pub mod auth;
 pub mod consent;
 pub mod dashboard;
+pub mod healthcheck;
 pub mod http;
 pub mod jobs;
 pub mod landing_cache;
