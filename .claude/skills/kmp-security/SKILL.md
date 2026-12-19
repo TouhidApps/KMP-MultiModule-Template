@@ -171,7 +171,7 @@ with `openssl s_client -connect <ref>.supabase.co:443 -showcerts` before each
 release), or keep money-moving calls on a backend host you control and pin that.
 Ask the user which, and record it in `docs/security-tier.md`.
 - A pin mismatch must fail the request (map it to a dedicated
-  `NetworkError.SecurityError`) and show a `MyAlertDialog` of type `Error`.
+  `NetworkError.SecurityError`) and show an `InfoDialog` from `core/ui`.
   Never fall back to unpinned.
 - Write down how to rotate pins: ship the new backup pin **before** the
   certificate changes. Remind the user that a wrong pin bricks networking for
@@ -207,7 +207,7 @@ interface DeviceIntegrity { suspend fun check(): IntegrityResult }
   Kotlin/Native interop.
 - **Response policy** (decide with the user, and default to this):
   - Check at app start and again before each sensitive action.
-  - If compromised: show a blocking `MyAlertDialog` (type `Error`, not
+  - If compromised: show a blocking `ConfirmDialog` (`dismissText = null`, not
     dismissable) that explains the app can't run on a modified device, block
     login and transactions, and report the signal to the backend. Don't crash
     and don't silently wipe data.

@@ -1,5 +1,10 @@
 package bd.kmp.user.presentation.deleteaccount
 
+import bd.kmp.ui.dialog.DialogTone
+import bd.kmp.ui.dialog.ConfirmDialog
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,7 +45,22 @@ fun DeleteAccountScreen(contract: DeleteAccountContract) {
 
 @Composable
 fun DeleteAccountContent(state: DeleteAccountState, strings: Strings, onEvent: (DeleteAccountEvents) -> Unit) {
-    val delete = { onEvent(DeleteAccountEvents.Delete) }
+    // Every way to delete (the button, the keyboard's Done) asks once more first.
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    val delete = { confirming = true }
+    if (confirming) {
+        ConfirmDialog(
+            title = strings.deleteAccountConfirmTitle,
+            message = strings.deleteAccountWarning,
+            confirmText = strings.deleteMyAccount,
+            tone = DialogTone.Danger,
+            onConfirm = {
+                confirming = false
+                onEvent(DeleteAccountEvents.Delete)
+            },
+            onDismiss = { confirming = false },
+        )
+    }
     FormColumn {
         Text(strings.deleteAccountWarning, color = MaterialTheme.colorScheme.error)
         when {

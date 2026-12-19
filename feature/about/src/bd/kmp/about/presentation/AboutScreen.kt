@@ -1,5 +1,6 @@
 package bd.kmp.about.presentation
 
+import bd.kmp.ui.dialog.ConfirmDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,7 +51,6 @@ import bd.kmp.common.constants.Const.Disclaimer
 import bd.kmp.common.constants.Const.PRIVACY_POLICY_PATH
 import bd.kmp.ui.env.LocalAppEnvironment
 import bd.kmp.ui.customUI.AppVersionText
-import bd.kmp.ui.customUI.MyAlertDialog
 import bd.kmp.ui.nav.Route
 import bd.kmp.ui.rememberScreenEnv
 import bd.kmp.ui.theme.Resources.Drawable.AppLogo
@@ -102,20 +102,15 @@ fun AboutScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (showDialog) {
-                    MyAlertDialog(
+                    ConfirmDialog(
                         title = env.strings.alert,
-                        desc = env.strings.thisWillOpenBrowserLink,
-                        okText = env.strings.okContinue,
-                        onDismiss = {
-                            showDialog = false
-                        },
-                        onCancel = {
-                            showDialog = false
-                        },
-                        onOk = {
+                        message = env.strings.thisWillOpenBrowserLink,
+                        confirmText = env.strings.okContinue,
+                        onDismiss = { showDialog = false },
+                        onConfirm = {
                             showDialog = false
                             uriHandler.openUri(privacyPolicyUrl)
-                        }
+                        },
                     )
                 } // if showDialog
 

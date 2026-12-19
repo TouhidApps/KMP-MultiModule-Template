@@ -1,5 +1,6 @@
 package bd.kmp.about.presentation
 
+import bd.kmp.ui.dialog.ConfirmDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +33,6 @@ import bd.kmp.common.constants.Const.ContactUs
 import bd.kmp.common.constants.Const.Disclosure
 import bd.kmp.common.constants.Const.License
 import bd.kmp.common.constants.Const.Tech
-import bd.kmp.ui.customUI.MyAlertDialog
 import bd.kmp.ui.rememberScreenEnv
 
 @Composable
@@ -101,20 +101,15 @@ fun AboutScreenContent(paramText: String = "") {
         }
 
         if (showDialog) {
-            MyAlertDialog(
+            ConfirmDialog(
                 title = env.strings.alert,
-                desc = env.strings.thisWillOpenBrowserLink,
-                okText = env.strings.okContinue,
-                onDismiss = {
-                    showDialog = false
-                },
-                onCancel = {
-                    showDialog = false
-                },
-                onOk = {
+                message = env.strings.thisWillOpenBrowserLink,
+                confirmText = env.strings.okContinue,
+                onDismiss = { showDialog = false },
+                onConfirm = {
                     showDialog = false
                     uriHandler.openUri(siteLink)
-                }
+                },
             )
         } // if showDialog
     }

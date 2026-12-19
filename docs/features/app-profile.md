@@ -10,7 +10,7 @@ Status: **done** (roadmap step 7.3). App: `feature/user`. Backend:
   email, and the rows **Change password** (or **Set a password**), **Change
   email** and **Delete account**.
 - **Photo:** **Change photo** opens the phone's photo picker; **Remove photo**
-  deletes it. The app shrinks the photo to a JPEG of at most 1024 px before
+  asks first, then deletes it. The app shrinks the photo to a JPEG of at most 1024 px before
   sending it.
 - **Name:** the pencil edits it in place. An empty name clears it.
 - **Change password:** asks for the current password and a new one. Other
@@ -21,7 +21,8 @@ Status: **done** (roadmap step 7.3). App: `feature/user`. Backend:
   moves the account there. The old address gets a notice that names no new
   address.
 - **Delete account:** with the password, or with a code emailed to the
-  account (accounts with no password). Afterwards the app forgets the tokens
+  account (accounts with no password). A red [confirm dialog](app-dialogs.md)
+  asks once more first. Afterwards the app forgets the tokens
   and goes Home.
 - Opened while signed out, the profile offers **Sign in**.
 
@@ -107,7 +108,7 @@ sign-in does; email codes follow the code limit (3 per 15 minutes).
   `app_users_change_their_profile` (PostgreSQL),
   `crates/web/tests/app_profile_test.rs`; in the app
   `UserUseCasesTest`, `UserRepositoryImplTest` (Ktor `MockEngine`),
-  `UserViewModelsTest`; the picker's sizes in `ImageSizeTest` (`core/ui`).
+  `UserViewModelsTest`, `DeleteAccountConfirmTest` (Compose UI test); the picker's sizes in `ImageSizeTest` (`core/ui`).
 
 ## Next
 

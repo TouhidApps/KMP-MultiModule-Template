@@ -160,4 +160,10 @@ interface Strings {
 
     /** Shown at the top while there is no connection. */
     val offlineBanner: String
+
+    /** The danger dialog's icon, for screen readers. */
+    val warning: String
+    val deleteAccountConfirmTitle: String
+    val removePhotoConfirmTitle: String
+    val removePhotoConfirmMessage: String
 }

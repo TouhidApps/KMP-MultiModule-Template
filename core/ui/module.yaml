@@ -27,6 +27,11 @@ dependencies:
 test-dependencies:
   - $libs.kotlinx.coroutines.test
 
+# Compose UI tests (runComposeUiTest) run on the desktop JVM: test@jvm/.
+test-dependencies@jvm:
+  - $compose.uiTest
+  - $compose.desktop.currentOs
+
 dependencies@android:
   - $compose.uiTooling
   - $libs.androidx.activity.compose

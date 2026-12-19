@@ -1,5 +1,6 @@
 package bd.kmp.auth.presentation.session
 
+import bd.kmp.ui.dialog.ConfirmDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -7,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import bd.kmp.network.SessionSignal
-import bd.kmp.ui.customUI.MyAlertDialog
 import bd.kmp.ui.nav.LocalNavigator
 import bd.kmp.ui.nav.LocalStrings
 import bd.kmp.ui.nav.Route
@@ -30,13 +30,13 @@ fun SessionEndedHost() {
     }
 
     if (visible) {
-        MyAlertDialog(
+        ConfirmDialog(
             title = strings.sessionEndedTitle,
-            desc = strings.sessionEndedMessage,
-            okText = strings.signIn,
-            cancelText = strings.later,
+            message = strings.sessionEndedMessage,
+            confirmText = strings.signIn,
+            dismissText = strings.later,
             onDismiss = { visible = false },
-            onOk = {
+            onConfirm = {
                 visible = false
                 navigate(Route.SignIn)
             },

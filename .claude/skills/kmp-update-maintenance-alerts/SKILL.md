@@ -10,9 +10,9 @@ The admin portal decides, without an app release, whether the app shows:
 | Alert | When | Look | Can the user continue? |
 |---|---|---|---|
 | **Maintenance (active)** | Admin started maintenance, or a scheduled window began | Full-screen blocking screen | No. Only "Try again" |
-| **Maintenance notice (upcoming)** | A window starts soon (admin sets how long before) | `MyAlertDialog`, `Warning` | Yes, dismiss once per window |
-| **Soft update** | A newer build exists and soft update is on | `MyAlertDialog`, `Info`, "Update" + "Later" | Yes. "Later" snoozes |
-| **Force update** | The installed build is below the minimum supported build | `MyAlertDialog`, `Warning`, "Update" only, not dismissible | No |
+| **Maintenance notice (upcoming)** | A window starts soon (admin sets how long before) | `InfoDialog` | Yes, dismiss once per window |
+| **Soft update** | A newer build exists and soft update is on | `ConfirmDialog`, "Update" + "Later" | Yes. "Later" snoozes |
+| **Force update** | The installed build is below the minimum supported build | `ConfirmDialog`, "Update" only (`dismissText = null`, `dismissible = false`) | No |
 
 Priority when several apply: **active maintenance > force update > upcoming
 notice > soft update**. Only one alert is shown at a time (never stack dialogs,
@@ -22,7 +22,7 @@ Related skills: the backend endpoint and admin screen are in
 `web-admin-landing` section 6b. Feature structure, MVI, Koin and TDD follow
 `kmp-feature-scaffold`. HTTP follows `kmp-networking-ktor`. Environment and
 version come from `kmp-environments` (`AppEnvironment.versionCode`). Dialogs use
-`MyAlertDialog` from `compose-multiplatform-ui` 4.1. Readable code follows
+`ConfirmDialog` / `InfoDialog` from `compose-multiplatform-ui` 4.1. Readable code follows
 `kotlin-readable-code`.
 
 ## 1. Read the project first
@@ -31,7 +31,7 @@ version come from `kmp-environments` (`AppEnvironment.versionCode`). Dialogs use
 ls feature/ core/ app/
 grep -rn "versionCode\|versionName" core/common/src config/version.properties
 grep -rn "getPlatform\|expect fun" core/common/src | head
-grep -rn "MyAlertDialog\|LocalUriHandler" core/ui/src | head
+grep -rn "ConfirmDialog\|LocalUriHandler" core/ui/src | head
 grep -rn "multiplatform-settings\|datastore\|room" */module.yaml */*/module.yaml
 ```
 - If an app-status or force-update feature exists, extend it instead of adding a second one.
@@ -57,7 +57,7 @@ resolveAlert(status, snooze, dismissedNotices, now)   ← pure, fully unit teste
         ▼
 AppStatusHost (wraps NavDisplay in App.kt)
    ├─ MaintenanceScreen        (active maintenance, covers everything)
-   ├─ MyAlertDialog            (force / upcoming notice / soft)
+   ├─ ConfirmDialog / InfoDialog (force / upcoming notice / soft)
    └─ content()                (the normal app)
 ```
 
@@ -466,7 +466,7 @@ AppTheme {
 While maintenance is active the normal content is **not composed**, so screens
 don't keep firing requests that all return 503.
 
-Dialogs (`AppStatusDialogs.kt`), all through `MyAlertDialog`:
+Dialogs (`AppStatusDialogs.kt`), all through `ConfirmDialog` / `InfoDialog`:
 
 | Alert | `type` | Title / message (fallback `Strings`) | Buttons | Outside tap / back |
 |---|---|---|---|---|
@@ -584,5 +584,5 @@ light and dark:
 - [ ] Check on start, on resume (5 min throttle), on retry, and at scheduled start/end times
 - [ ] Fails open; cache rules from section 6; no error dialogs from this feature
 - [ ] All texts from `Strings` (En + Bn) unless the admin set an override; times in local zone
-- [ ] `MyAlertDialog` and theme roles only; original illustration
+- [ ] `ConfirmDialog` / `InfoDialog` and theme roles only; original illustration
 - [ ] Tests from section 9 written first and green; screenshots, recording and file report delivered

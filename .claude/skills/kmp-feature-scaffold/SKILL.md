@@ -364,7 +364,7 @@ fun ProfileContent(state: ProfileState, onEvent: (ProfileEvents) -> Unit, onOpen
 }
 ```
 - Reuse `core/ui` components (`ProgressUi`, `ErrorMessageWithIcon`,
-  `MyAsyncImage`, `MyAlertDialog`) and `MaterialTheme` colors and typography.
+  `MyAsyncImage`, `ConfirmDialog`) and `MaterialTheme` colors and typography.
   Don't hardcode `Color(0xFF...)` in features.
 - User-facing text comes from `env.strings`. To add a string, add it to
   `Strings` and to every implementation (`StringsEn`, `StringsBn`) in
@@ -383,7 +383,7 @@ fun ProfileContent(state: ProfileState, onEvent: (ProfileEvents) -> Unit, onOpen
   automatically. Check every new screen in both light and dark.
 - Use M3 components: `Card`/`ElevatedCard`, `Button`/`FilledTonalButton`/
   `OutlinedButton`/`TextButton`, `OutlinedTextField`, `ListItem`, `TopAppBar`,
-  `ModalBottomSheet`, `AlertDialog` (or `MyAlertDialog` from `core/ui`),
+  `ModalBottomSheet`, `ConfirmDialog` / `InfoDialog` / `ChoiceDialog` from `core/ui`,
   `SnackbarHost`. The screen scaffold is `AppScaffold` in `core/ui`. Don't nest a
   second `Scaffold` inside a feature.
 - For list/detail screens, use `TwoPaneScene.twoPane()` metadata and M3 adaptive
@@ -673,7 +673,7 @@ equivalent). Attach them to your final reply or PR.
 ### What to capture
 - **Screenshots:** every UI state (loading, empty, error, content), in light
   **and** dark, on a phone size and on a wide window (tablet, desktop or web),
-  plus any dialog (`MyAlertDialog`) the feature shows.
+  plus any dialog (`ConfirmDialog`, ...) the feature shows.
 - **One short recording (10–30 s)** of the main flow: open the screen, type
   (show the IME `Next`/`Done` keys and tap-outside dismiss), submit, and see the
   result and navigation.

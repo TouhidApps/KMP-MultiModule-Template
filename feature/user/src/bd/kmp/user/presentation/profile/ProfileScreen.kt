@@ -1,5 +1,9 @@
 package bd.kmp.user.presentation.profile
 
+import bd.kmp.ui.dialog.ConfirmDialog
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import bd.kmp.ui.picker.rememberImagePicker
 import bd.kmp.user.domain.model.PickedPhoto
 import androidx.compose.foundation.background
@@ -136,6 +140,19 @@ fun ProfileContent(
 
 @Composable
 private fun PhotoSection(photoUrl: String?, strings: Strings, onPick: (() -> Unit)?, onRemove: () -> Unit) {
+    var confirmingRemove by rememberSaveable { mutableStateOf(false) }
+    if (confirmingRemove) {
+        ConfirmDialog(
+            title = strings.removePhotoConfirmTitle,
+            message = strings.removePhotoConfirmMessage,
+            confirmText = strings.removePhoto,
+            onConfirm = {
+                confirmingRemove = false
+                onRemove()
+            },
+            onDismiss = { confirmingRemove = false },
+        )
+    }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         val photoModifier = Modifier.size(PHOTO_SIZE).clip(CircleShape)
         if (photoUrl != null) {
@@ -152,7 +169,7 @@ private fun PhotoSection(photoUrl: String?, strings: Strings, onPick: (() -> Uni
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (onPick != null) TextButton(onClick = onPick) { Text(strings.changePhoto) }
-            if (photoUrl != null) TextButton(onClick = onRemove) { Text(strings.removePhoto) }
+            if (photoUrl != null) TextButton(onClick = { confirmingRemove = true }) { Text(strings.removePhoto) }
         }
     }
 }

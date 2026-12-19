@@ -1,8 +1,6 @@
 package bd.kmp.feature.alertwelcome
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import bd.kmp.ui.dialog.ConfirmDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,19 +21,16 @@ fun WelcomeAlert(
     val visible by viewModel.visible.collectAsStateWithLifecycle()
     if (!visible) return
 
-    AlertDialog(
-        onDismissRequest = viewModel::dismiss,
-        title = { Text(title) },
-        text = { Text(message) },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onGetStarted()
-                    viewModel.dismiss()
-                },
-            ) {
-                Text(LocalizationManager.strings.getStarted)
-            }
+    // A tap outside only closes it; the button also runs onGetStarted.
+    ConfirmDialog(
+        title = title,
+        message = message,
+        confirmText = LocalizationManager.strings.getStarted,
+        dismissText = null,
+        onConfirm = {
+            onGetStarted()
+            viewModel.dismiss()
         },
+        onDismiss = viewModel::dismiss,
     )
 }

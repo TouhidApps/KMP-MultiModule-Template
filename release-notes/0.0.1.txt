@@ -5,3 +5,4 @@ Initial release
 - New: notices and offers from us on the home screen
 - New: help with common questions, and send us feedback with a screenshot
 - Improved: notices and help show offline, with a note when you're offline
+- Improved: asks before deleting your account or photo

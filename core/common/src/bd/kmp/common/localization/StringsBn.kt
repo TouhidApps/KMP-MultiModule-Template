@@ -293,4 +293,13 @@ object StringsBn : Strings {
 
     override val offlineBanner: String
         get() = "আপনি অফলাইনে আছেন। সংরক্ষিত তথ্য দেখানো হচ্ছে।"
+
+    override val warning: String
+        get() = "সতর্কতা"
+    override val deleteAccountConfirmTitle: String
+        get() = "আপনার অ্যাকাউন্ট মুছবেন?"
+    override val removePhotoConfirmTitle: String
+        get() = "আপনার ছবি সরাবেন?"
+    override val removePhotoConfirmMessage: String
+        get() = "প্রোফাইলে ছবির বদলে একটি সাধারণ আইকন দেখাবে।"
 }

@@ -507,7 +507,7 @@ as its first optional parameter, reads only theme tokens, and has light and dark
 | `AppListItem` | `ListItem` for settings and menu rows |
 | `AppLoading` / skeleton | centered progress, or shimmer placeholders |
 | `AppEmptyState` / `AppErrorState` | icon + title + message + optional action |
-| `MyAlertDialog` | custom themed dialog with type icon, tonal header and stacked buttons (section 4.1) |
+| `ConfirmDialog` / `InfoDialog` / `ChoiceDialog` | the app's dialogs, with a danger tone for deletes (section 4.1) |
 | `AppAsyncImage` | Coil `SubcomposeAsyncImage` with placeholder and error (the template's `MyAsyncImage`) |
 | `Modifier.clearFocusOnTapOutside()` | hides the keyboard on outside tap |
 | `AppVersionText` | "v1.1.1 (UAT)" / "v1.1.1" at the drawer bottom or on the About page (section 4.2) |
@@ -538,138 +538,55 @@ fun AppButton(
     }
 }
 ```
-### 4.1 Alert dialog: a custom themed design, not the default look
+### 4.1 Dialogs: `ConfirmDialog`, `InfoDialog`, `ChoiceDialog`
 
-The app uses **one** dialog component, `MyAlertDialog` in `core/ui/customUI/MyAlert.kt`
-(keep the template's name). Never use a raw `AlertDialog` or a bare `Dialog` in a
-feature. Upgrade the template version: it paints `Color.White` (breaks dark mode),
-ignores its `okText`/`cancelText` parameters with hardcoded `"Cancel"`/`"Continue"`,
-and sets `fontFamily` on every `Text` instead of relying on the theme.
+The app's dialogs live in `core/ui/src/.../ui/dialog/AppDialogs.kt`. Features use
+only these three, never a raw `AlertDialog` or `Dialog`, so every dialog looks
+and behaves the same (Material 3 `AlertDialog`, theme colors, works in dark mode).
 
-**Design spec**
-- Container: `Surface` with `MaterialTheme.shapes.extraLarge` (28 dp),
-  `color = colorScheme.surfaceContainerHigh`, `tonalElevation = 6.dp`, inner
-  padding `spacing.xl`, and `widthIn(min = 280.dp, max = 400.dp)`, so it is never
-  full-width on tablets, desktop or web.
-- Header: a 56–64 dp circle with a tonal background holding the type icon,
-  centered. Below it, a centered title in `headlineSmall`, then a centered message
-  in `bodyMedium` with the `onSurfaceVariant` color, then an optional custom
-  content slot (a text field, a list, a checkbox).
-- Types set the icon and accent through theme roles only:
+| Dialog | Use it for | Buttons |
+|---|---|---|
+| `ConfirmDialog` | asking before an action | confirm + dismiss; `dismissText = null` for one button |
+| `ConfirmDialog(tone = DialogTone.Danger)` | delete, or anything that can't be undone | filled red confirm button and a warning icon (with a "Warning" description for screen readers) |
+| `InfoDialog` | telling something the user must see | one button (default `strings.ok`) |
+| `ChoiceDialog` | picking one of a few options (theme, language) | radio list + OK/Cancel; OK stays off until something is picked, and the pick is returned only on OK |
 
-  | `AlertType` | Icon (Rounded) | Circle bg / icon tint | Confirm button |
-  |---|---|---|---|
-  | `Info` | `Info` | `primaryContainer` / `onPrimaryContainer` | filled `primary` |
-  | `Success` | `CheckCircle` | `extendedColors.successContainer` / `onSuccessContainer` | filled `success` |
-  | `Warning` | `WarningAmber` | `extendedColors.warningContainer` / `onWarningContainer` | filled `primary` |
-  | `Error` | `ErrorOutline` | `errorContainer` / `onErrorContainer` | filled `error` |
-  | `Destructive` (delete, logout) | `DeleteOutline` | `errorContainer` / `onErrorContainer` | filled `error` |
-
-- Buttons: full width and stacked, with the confirm button (filled, `AppButton`
-  style, 48 dp min height) **above** the dismiss button (`OutlinedButton` or
-  `TextButton`), separated by `spacing.sm`. On widths above about 360 dp they can
-  sit side by side with equal weight. A single-button dialog shows only the
-  confirm button.
-- The confirm button supports `isLoading` (spinner, both buttons disabled) for
-  dialogs that run an action.
-- Motion: scale from 0.9 to 1 plus a fade in over about 200 ms. Use a scrim from
-  the theme (`colorScheme.scrim` at about 32% alpha).
-- Behavior: `dismissOnClickOutside`/`dismissOnBackPress` are parameters. They
-  default to `true`, and must be `false` for destructive or blocking dialogs and
-  while loading.
-- All text comes from `env.strings` (`strings.ok`, `strings.cancel`,
-  `strings.delete`...). The component itself has no default English text.
-
-**API**
 ```kotlin
-enum class AlertType { Info, Success, Warning, Error, Destructive }
+ConfirmDialog(
+    title = strings.deleteAccountConfirmTitle,
+    message = strings.deleteAccountWarning,
+    confirmText = strings.deleteMyAccount,
+    tone = DialogTone.Danger,
+    onConfirm = { onEvent(DeleteAccountEvents.Delete) },
+    onDismiss = { confirming = false },
+)
 
-@Composable
-fun MyAlertDialog(
-    title: String,
-    message: String,
-    confirmText: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    type: AlertType = AlertType.Info,
-    dismissText: String? = null,            // null = single-button dialog
-    isLoading: Boolean = false,
-    dismissOnClickOutside: Boolean = type != AlertType.Destructive,
-    icon: ImageVector? = null,               // override the type's icon
-    content: (@Composable ColumnScope.() -> Unit)? = null,
+ChoiceDialog(
+    title = strings.theme,
+    choices = listOf(DialogChoice(ThemeMode.Light, strings.light), DialogChoice(ThemeMode.Dark, strings.dark)),
+    selected = state.themeMode,
+    onChoose = { onEvent(SettingsEvents.ThemeChosen(it)) },
+    onDismiss = { onEvent(SettingsEvents.CloseThemePicker) },
 )
 ```
 
-**Skeleton**
-```kotlin
-Dialog(
-    onDismissRequest = { if (!isLoading) onDismiss() },
-    properties = DialogProperties(
-        dismissOnClickOutside = dismissOnClickOutside && !isLoading,
-        dismissOnBackPress = !isLoading,
-        usePlatformDefaultWidth = false,
-    ),
-) {
-    val visible = remember { MutableTransitionState(false) }.apply { targetState = true }
-    AnimatedVisibility(visibleState = visible, enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.9f)) {
-        Surface(
-            modifier = modifier.padding(AppTheme.spacing.xl).widthIn(min = 280.dp, max = 400.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
-        ) {
-            Column(
-                modifier = Modifier.padding(AppTheme.spacing.xl),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.md),
-            ) {
-                val style = alertStyle(type)          // icon + container/content/confirm colors from theme roles
-                Box(
-                    Modifier.size(64.dp).background(style.iconContainer, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(icon ?: style.icon, contentDescription = null, tint = style.iconTint, modifier = Modifier.size(32.dp)) }
-
-                Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                Text(
-                    message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                content?.invoke(this)
-
-                Spacer(Modifier.height(AppTheme.spacing.sm))
-                AppButton(
-                    text = confirmText, onClick = onConfirm, isLoading = isLoading,
-                    colors = ButtonDefaults.buttonColors(containerColor = style.confirmContainer, contentColor = style.onConfirm),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                dismissText?.let {
-                    OutlinedButton(onClick = onDismiss, enabled = !isLoading, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(it, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-        }
-    }
-}
-```
-
-**Showing a dialog the MVI way**
-- If the dialog must survive recomposition and rotation (a confirm delete or a
-  blocking error), keep it in `State`, e.g. `val dialog: DialogUi? = null`.
-  Show it with `state.dialog?.let { MyAlertDialog(...) }`. Confirm and dismiss
-  send `Events`, and the ViewModel clears it.
-- For fire-and-forget feedback, prefer a snackbar (`Action`) over a dialog. Use a
-  dialog only when the user must decide or acknowledge something.
-- Never stack two dialogs. The next one replaces the current one in state.
-
-**Previews:** one per `AlertType`, in light and dark, plus a long-text case and a
-loading case.
+Rules:
+- Every text comes from `Strings`. The defaults (`cancel`, `ok`) follow the app
+  language through `LocalizationManager`.
+- `dismissible = false` (back and outside taps don't close it) only for dialogs
+  the user must act on, such as a force update.
+- Where the state lives: a confirm in front of one event (delete, remove,
+  sign out) can be a `rememberSaveable` flag in the stateless content, so the
+  ViewModel only gets the confirmed event. A dialog the ViewModel decides on (an
+  error, an app-status alert) lives in `State`, and its buttons send `Events`.
+- Every path to a dangerous action goes through the confirm, including the
+  keyboard's Done key.
+- Never stack two dialogs, and prefer a snackbar for feedback that needs no answer.
+- Tests: Compose UI tests in `core/ui/test@jvm` (`runComposeUiTest`); the
+  screenshots are in `docs/screenshots/dialogs/` (`SCREENSHOTS=1 ./kotlin test -p jvm -m ui`).
 
 Before creating a component, check whether `core/ui` already has one (e.g.
-`ProgressUi`, `ErrorMessageWithIcon`, `MyAlertDialog`, `MyAsyncImage`). Extend or
+`ProgressUi`, `ErrorMessageWithIcon`, `ConfirmDialog`, `MyAsyncImage`). Extend or
 rename it rather than duplicating it.
 
 ### 4.2 App version label
@@ -756,7 +673,7 @@ class ProfileContentTest {
   interactions (clicks send the right `Event`, IME `Done` submits).
 - Find nodes with `Modifier.testTag("...")` or with semantics, not with
   hardcoded display text. Text changes with `Strings` and language.
-- Shared components in `core/ui` (`MyAlertDialog`, `AppButton`, `AppTextField`)
+- Shared components in `core/ui` (`ConfirmDialog`, `AppButton`, `AppTextField`)
   get their own tests: types render the right icon, loading disables buttons, and
   dismissal rules hold.
 - Add `$compose.uiTest` (or the catalog's `compose-ui-test` entry) under
@@ -770,7 +687,7 @@ class ProfileContentTest {
 - [ ] No copyrighted images, fonts, text, logos or image links; only own, Material Icons, OFL/Apache/CC0 assets, or placeholders
 - [ ] Missing icons, illustrations and backgrounds generated as original vectors (XML icons, theme-colored `ImageVector`s, `Canvas` backgrounds), registered in `Resources.Drawable`, previewed in light and dark
 - [ ] No `Strings` access in ViewModels
-- [ ] Dialogs use `MyAlertDialog` only (themed, typed, no raw `AlertDialog`, no `Color.White`); dialog state lives in MVI `State`
+- [ ] Dialogs use `ConfirmDialog` / `InfoDialog` / `ChoiceDialog` only (no raw `AlertDialog`); dangerous actions use `DialogTone.Danger`
 - [ ] Colors are M3 roles or `AppTheme.extendedColors`; full light and dark schemes exist
 - [ ] Typography uses roles (`titleMedium`, `bodyMedium`...), not custom `TextStyle`s
 - [ ] Spacing from `AppTheme.spacing`; content width capped on large windows
